@@ -596,12 +596,38 @@ async def api_wa_incoming(body: dict, authorization: str = Header("")):
     """Nachricht/Sprachnachricht vom Boss an Jarvis' eigenes WhatsApp."""
     if not hmac.compare_digest(authorization.removeprefix("Bearer "), os.environ.get("INTERNAL_TOKEN", "x")): raise HTTPException(401)
     asyncio.create_task(wa_in(body)); return {"ok": True}
+def media_duration(path: str) -> float:
+    import subprocess
+    try: return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path], capture_output=True, text=True, timeout=15).stdout.strip() or 0)
+    except Exception: return 0.0
+def media_sound(raw: bytes) -> str:
+    """Ton eines Videos: Gesprochenes mitschreiben (Whisper auf der VM, max. 90 s), sonst Musik/Geraeusch/Stille erkennen. '' = keine Tonspur."""
+    import re as _re, subprocess, tempfile
+    with tempfile.NamedTemporaryFile(suffix=".bin") as t:
+        t.write(raw); t.flush()
+        r = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", t.name, "-t", "90", "-vn", "-f", "s16le", "-ar", "16000", "-ac", "1", "pipe:1"], capture_output=True, timeout=60)
+        pcm = r.stdout
+        if r.returncode != 0 or len(pcm) < 16000: return ""
+        vol = subprocess.run(["ffmpeg", "-i", t.name, "-t", "90", "-vn", "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True, timeout=60).stderr
+    m = _re.search(r"mean_volume: (-?[\d.]+) dB", vol); mean = float(m.group(1)) if m else -91.0
+    if mean < -55: return "(Tonspur ist praktisch still)"
+    import numpy as np
+    from jarvis.voice import stt as S
+    a = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+    segs, info = S.model("small").transcribe(a, language=None, beam_size=1, vad_filter=True, condition_on_previous_text=False, initial_prompt="Jarvis, Boss."); segs = list(segs)
+    speech = " ".join(x.text.strip() for x in segs if x.no_speech_prob < .6 and x.avg_logprob > -1.0).strip()
+    if len(speech.split()) >= 3: return f"Gesprochener Text im Video ({info.language}): „{speech[:1500]}“"
+    return f"Kein klar verständliches Sprechen, aber hörbarer Ton (Lautstärke {mean:.0f} dB): vermutlich Musik oder Geräusche."
+
 def media_to_image(raw: bytes, kind: str):
     """WhatsApp-Medien -> (media_type, base64) fuer Claude. Bilder/Sticker: ein JPEG (max 1280 px); GIF/Video: 2x2-Raster aus 4 Bildern."""
     import base64, subprocess, tempfile
-    vf = {"gif": "fps=3,scale=420:-2,tile=2x2", "video": "fps=1,scale=420:-2,tile=2x2"}.get(kind, "scale='min(1280,iw)':-2")
     with tempfile.NamedTemporaryFile(suffix=".bin") as t:
         t.write(raw); t.flush()
+        dur = media_duration(t.name)
+        n = 6 if kind == "video" else 4
+        rate = f"{n}/{max(dur, .5):.3f}" if dur else ("3" if kind == "gif" else "1")
+        vf = {"gif": f"fps={rate},scale=420:-2,tile=2x2", "video": f"fps={rate},scale=420:-2,tile=3x2"}.get(kind, "scale='min(1280,iw)':-2")
         r = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", t.name, "-frames:v", "1", "-vf", vf, "-q:v", "4", "-f", "image2", "-c:v", "mjpeg", "pipe:1"], capture_output=True, timeout=40)
     if r.returncode == 0 and r.stdout: return ("image/jpeg", base64.b64encode(r.stdout).decode())
     if kind == "sticker" and raw[:4] == b"RIFF": return ("image/webp", base64.b64encode(raw).decode())    # animierter Sticker: ffmpeg kann ihn evtl. nicht, Claude nimmt WebP direkt
@@ -623,7 +649,7 @@ async def wa_in(body: dict):
             text = (r or {}).get("text") or await asyncio.to_thread(stt.transcribe_hybrid, pcm)
             if not text.strip():
                 await asyncio.to_thread(whatsapp.bot_text, "Da war leider nichts zu verstehen, Boss.", jid); return
-        if body.get("media_b64") and body.get("media_kind") in ("image", "sticker"):
+        if body.get("media_b64") and body.get("media_kind") in ("image", "sticker", "gif", "video"):
             LAST_MEDIA.update(t=time.time(), raw=base64.b64decode(body["media_b64"]), kind=body.get("media_kind"))
         asked = PFP.search(text) and re.search(r"\b(wie fändest|wie findest|gefällt|meinung|würdest du|willst du|magst du)\b", text, re.I)
         if asked and (body.get("media_b64") or LAST_MEDIA["raw"]): LAST_MEDIA["asked"] = time.time()      # Frage nach Meinung: merken, ein "ja, nimm" danach setzt es
@@ -639,7 +665,10 @@ async def wa_in(body: dict):
             kind = body.get("media_kind") or "image"; img = await asyncio.to_thread(media_to_image, base64.b64decode(body["media_b64"]), kind)
             if not img: await asyncio.to_thread(whatsapp.bot_text, "Das konnte ich leider nicht öffnen, Boss.", jid); return
             IMAGES.set([img])
-            what = {"image": "ein Bild", "sticker": "einen Sticker", "gif": "ein GIF (hier als 4 Einzelbilder nebeneinander)", "video": "ein Video (hier als 4 Einzelbilder aus den ersten Sekunden)"}.get(kind, "ein Bild")
+            what = {"image": "ein Bild", "sticker": "einen Sticker", "gif": "ein GIF (hier als 4 Einzelbilder gleichmäßig über die Länge, links oben zuerst)", "video": "ein Video (hier als 6 Einzelbilder gleichmäßig über die ganze Länge, zeilenweise von links oben)"}.get(kind, "ein Bild")
+            if kind == "video":
+                snd = await asyncio.to_thread(media_sound, base64.b64decode(body["media_b64"]))
+                if snd: what += f". Ton: {snd}"
             text = f"[Der Boss schickt dir auf WhatsApp {what}.] " + (text or "Reagier kurz und locker darauf, wie ein Kumpel im Chat. Sag, was du siehst, wenn es passt.")
         reply = await answer(text, "whatsapp")
         if not reply: return

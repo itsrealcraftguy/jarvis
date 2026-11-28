@@ -188,7 +188,7 @@ def square_jpeg(raw: bytes, zoom: float = 1.0) -> bytes | None:
     """Mittig quadratisch zuschneiden (zoom > 1 = naeher ran), 640x640 JPEG."""
     import subprocess, tempfile
     z = max(1.0, min(2.5, zoom))
-    vf = f"crop='min(iw,ih)/{z}':'min(iw,ih)/{z}',scale=640:640"
+    vf = f"thumbnail=90,crop='min(iw,ih)/{z}':'min(iw,ih)/{z}',scale=640:640"      # thumbnail: bei Video/GIF das typischste, scharfe Standbild
     with tempfile.NamedTemporaryFile(suffix=".bin") as t:
         t.write(raw); t.flush()
         r = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", t.name, "-frames:v", "1", "-vf", vf, "-q:v", "3", "-f", "image2", "-c:v", "mjpeg", "pipe:1"], capture_output=True, timeout=40)
