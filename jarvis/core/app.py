@@ -820,6 +820,22 @@ async def ws_brain(ws: WebSocket):
     except Exception: pass
     finally: flows.CLIENTS.discard(ws)
 
+@app.post("/api/owntracks")
+async def api_owntracks(request: Request):
+    """Standort von der OwnTracks-App (HTTP-Modus, Basic-Auth, nur ueber VPN/Heimnetz erreichbar)."""
+    import base64 as _b64
+    u, p = os.environ.get("OWNTRACKS_USER", ""), os.environ.get("OWNTRACKS_PASS", "")
+    got = request.headers.get("authorization", "")
+    try: gu, gp = _b64.b64decode(got.removeprefix("Basic ")).decode().split(":", 1)
+    except Exception: gu = gp = ""
+    if not (u and p and hmac.compare_digest(gu, u) and hmac.compare_digest(gp, p)): raise HTTPException(401)
+    try: body = await request.json()
+    except Exception: body = {}
+    from jarvis.integrations import location
+    try: await asyncio.to_thread(location.handle, body)
+    except Exception as e: log.warning("owntracks: %s", str(e)[:100])
+    return []
+
 @app.post("/api/ask_stream")
 async def api_ask_stream(body: dict, authorization: str = Header("")):
     """NDJSON: {"s": satz} fuer jeden fertigen Satz (nur bei Claude-Antworten), am Ende {"done": gesamttext}."""

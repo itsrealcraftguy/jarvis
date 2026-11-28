@@ -278,6 +278,18 @@ def route(text: str, device: str = 'pc'):
     for kind, rx in (("home", HOME), ("leave", LEAVE)):
         m = re.search(rf"erinner\w* mich,?\s+(?:wenn|sobald) ich (?:{rx}),?\s+(?:an |daran,?\s+|dass )?(.+)", text, re.I) or re.search(rf"erinner\w* mich\s+(?:an |daran,?\s+|dass )?(.+?),?\s+(?:wenn|sobald) ich (?:{rx})\b", text, re.I)
         if m: return _pr.add_place_reminder(kind, m.group(1).strip(" .!"))
+    mreg = re.search(r"erinner\w* mich,?\s+(?:wenn|sobald) ich (?:bei|beim|bei der|in der|im|am|an der|in|zum|zur)\s+(.+?)\s+(?:bin|ankomme|angekommen bin)\b,?\s+(?:an |daran,?\s+|dass )?(.+)", text, re.I) \
+        or re.search(r"erinner\w* mich\s+(?:an |daran,?\s+|dass )?(.+?),?\s+(?:wenn|sobald) ich (?:bei|beim|bei der|in der|im|am|an der|in|zum|zur)\s+(.+?)\s+(?:bin|ankomme)\b", text, re.I)
+    if mreg:
+        a, b = mreg.group(1), mreg.group(2)
+        region, what = (a, b) if re.search(r"(?:wenn|sobald) ich (?:bei|beim|bei der|in der|im|am|an der|in|zum|zur)\s+" + re.escape(a), text, re.I) else (b, a)
+        return _pr.add_region_reminder("enter", region, what.strip(" .!"))
+    mreg = re.search(r"erinner\w* mich,?\s+(?:wenn|sobald) ich (?:die |den |das )?(\w+) verlasse,?\s+(?:an |daran,?\s+|dass )?(.+)", text, re.I)
+    if mreg: return _pr.add_region_reminder("leave", mreg.group(1), mreg.group(2).strip(" .!"))
+    if re.search(r"\bwo bin ich\b|wie weit (bin ich|ist es) (von|bis) (zu ?hause|daheim|nach hause)", t):
+        from jarvis.integrations import location as _loc; return _loc.describe("wo")
+    if re.search(r"wann bin ich (zu ?hause|daheim|da)|wie lange (noch |brauch\w* ich )?(bis|nach) (nach hause|heim|zu ?hause)", t):
+        from jarvis.integrations import location as _loc; return _loc.describe("eta")
     if re.search(r"\b(strom|watt|kilowatt|energieverbrauch)\b", t) and re.search(r"(wie ?viel|was|verbrauch|zieh|gerade|jetzt|heute)", t):
         return _en.describe("today" if re.search(r"\bheute\b|tag", t) else "now")
     if re.search(r"was weißt du (alles )?über mich", t):

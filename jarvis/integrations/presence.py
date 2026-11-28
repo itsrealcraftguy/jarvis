@@ -59,6 +59,21 @@ def add_place_reminder(when: str, text: str) -> str:
     L = state.get("place_reminders", []) or []; L.append({"when": when, "text": text, "t": time.time()}); state.put("place_reminders", L)
     warn = "" if _host() else " Die Anwesenheit ist aber noch nicht eingerichtet."
     return f"Alles klar, Boss. Ich erinnere dich, {'wenn du nach Hause kommst' if when == 'home' else 'wenn du losgehst'}: {text}.{warn}"
+def add_region_reminder(ev: str, region: str, text: str) -> str:
+    text = _you(text); region = region.strip(" .")
+    L = state.get("place_reminders", []) or []; L.append({"when": f"{ev}:{region.lower()}", "text": text, "t": time.time()}); state.put("place_reminders", L)
+    known = [r for r in (state.get("loc_regions", {}) or {}) if region.lower() in r.lower() or r.lower() in region.lower()]
+    hint = "" if known else f" Leg dafür in OwnTracks einen Ort „{region.capitalize()}“ an, sonst merke ich es nicht."
+    return f"Alles klar, Boss. {'Wenn du bei ' + region.capitalize() + ' bist' if ev == 'enter' else 'Wenn du ' + region.capitalize() + ' verlässt'}, erinnere ich dich: {text}.{hint}"
+def take_region(name: str, ev: str) -> list:
+    """Erinnerungen fuer einen OwnTracks-Ort (enter/leave) herausnehmen; Name tolerant (Teilwort)."""
+    n = name.lower(); L = list_place_reminders(); due, rest = [], []
+    for x in L:
+        w = x.get("when", "")
+        if w.startswith(ev + ":") and (w[len(ev) + 1:] in n or n in w[len(ev) + 1:]): due.append(x)
+        else: rest.append(x)
+    if due: state.put("place_reminders", rest)
+    return due
 def list_place_reminders() -> list: return state.get("place_reminders", []) or []
 def _take(when: str) -> list:
     L = list_place_reminders(); due = [x for x in L if x["when"] == when]
