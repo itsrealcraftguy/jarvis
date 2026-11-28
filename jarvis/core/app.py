@@ -226,6 +226,7 @@ async def daily_status():
     except Exception as e: log.warning("daily_status: %s", str(e)[:100])
 
 async def _facts_warm():
+    import subprocess as _sp; _sp.run(["pkill", "-f", "[l]lama-server.*--port 8091"], capture_output=True)   # Reste des Notfall-Modells nach Neustart
     """Nach dem Start einmal still Kalender/Schule/Wetter abfragen: Google-Login, Kalenderliste, Wetter sind dann warm (erster Anruf sonst ~12 s)."""
     await asyncio.sleep(12)
     for q in ("was steht morgen an", "was steht heute an"):
