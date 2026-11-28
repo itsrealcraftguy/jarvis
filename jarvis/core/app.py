@@ -672,6 +672,8 @@ async def wa_in(body: dict):
             text = f"[Der Boss schickt dir auf WhatsApp {what}.] " + (text or "Reagier kurz und locker darauf, wie ein Kumpel im Chat. Sag, was du siehst, wenn es passt.")
         reply = await answer(text, "whatsapp")
         if not reply: return
+        if LAST_MEDIA["raw"] is not None and time.time() - LAST_MEDIA["t"] < 300 and "?" in reply and re.search(r"(profil\s*bild|gesicht|avatar)", reply, re.I):
+            LAST_MEDIA["asked"] = time.time()          # Jarvis fragt selbst, ob er das Bild nehmen soll -> ein "ja" setzt es wirklich
         for part in [p.strip() for p in reply.split("\n\n") if p.strip()]:
             await asyncio.to_thread(whatsapp.bot_text, part, jid)
         if voice_in:
