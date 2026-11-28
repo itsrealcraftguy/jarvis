@@ -1,0 +1,4 @@
+# /etc/sudoers.d/jarvis-svc  (chmod 440, vorher mit "visudo -cf <datei>" pruefen)
+# Jarvis darf nur seine eigenen Dienste steuern und Backups auspacken. Volle Verwaltung als root ueber den Hypervisor.
+Cmnd_Alias JARVIS_SVC = /usr/bin/systemctl restart jarvis-core, /usr/bin/systemctl restart jarvis-telegram, /usr/bin/systemctl restart jarvis-phone, /usr/bin/systemctl restart jarvis-whatsapp, /usr/bin/systemctl restart jarvis-wabot, /usr/bin/systemctl start jarvis-backup, /usr/bin/systemctl status jarvis-core
+jarvis ALL=(root) NOPASSWD: JARVIS_SVC, /usr/bin/tar --zstd -xf /var/backups/jarvis/jarvis-*.tar.zst -C /tmp/restore-*

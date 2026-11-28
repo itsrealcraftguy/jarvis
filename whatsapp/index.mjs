@@ -21,6 +21,10 @@ async function start() {
     sock.ev.on("call", async (calls) => { for (const c of calls) { if (c.status !== "offer") continue; try { await sock.rejectCall(c.id, c.from) } catch {}
       if (await isOwner([c.from, c.callerPn])) { const r = await sock.sendMessage(c.from, { text: "Anrufe über WhatsApp kann ich leider nicht annehmen, Boss. Ruf mich ganz normal auf meiner Telefonnummer an, da bin ich sofort dran." }); SENT.add(r?.key?.id) } } });
   }
+  if (MODE === "user") {
+    sock.ev.on("messages.upsert", async ({ messages, type }) => { if (type !== "notify") return; for (const m of messages) { try { await inboxAdd(m) } catch (e) { console.error("inbox", e?.message) } } });
+    sock.ev.on("chats.update", (ups) => { for (const u of ups) if (u.unreadCount === 0) INBOX.forEach(x => { if (x.chat === u.id) x.read = true }) });
+  }
   sock.ev.on("connection.update", (u) => {
     if (u.qr) lastQR = u.qr;
     if (u.connection === "open") { connected = true; lastQR = null; pairCode = null; me = sock.user?.id; console.log("WhatsApp verbunden als", me) }
@@ -28,6 +32,22 @@ async function start() {
       console.log("WhatsApp getrennt", code); if (code === DisconnectReason.loggedOut) { console.log("abgemeldet - neu koppeln noetig"); fs.rmSync(DIR, { recursive: true, force: true }); fs.mkdirSync(DIR, { mode: 0o700 }) }
       if (!restarting) setTimeout(start, 4000) }
   });
+}
+// ---- Posteingang (nur Konto des Boss): Nachrichten von anderen, nur im Arbeitsspeicher, fuer "wer hat mir geschrieben?"
+const INBOX = [], GROUPS = {};
+async function groupName(jid) { if (GROUPS[jid]) return GROUPS[jid]; try { GROUPS[jid] = (await sock.groupMetadata(jid)).subject || "Gruppe" } catch { GROUPS[jid] = "Gruppe" } return GROUPS[jid] }
+async function inboxAdd(m) {
+  const jid = m.key.remoteJid; if (!jid || jid === "status@broadcast" || jid.endsWith("@newsletter") || jid.endsWith("@broadcast")) return;
+  if (m.key.fromMe) { INBOX.forEach(x => { if (x.chat === jid) x.read = true }); return }     // Boss hat geantwortet -> gelesen
+  if (!m.message) return;
+  const msg = m.message.ephemeralMessage?.message || m.message;
+  const text = msg.conversation || msg.extendedTextMessage?.text || msg.imageMessage?.caption || msg.videoMessage?.caption || "";
+  const kind = msg.imageMessage ? "Bild" : msg.videoMessage ? "Video" : msg.audioMessage ? "Sprachnachricht" : msg.stickerMessage ? "Sticker" : msg.documentMessage ? "Datei" : msg.locationMessage ? "Standort" : null;
+  if (!text && !kind) return;
+  const grp = jid.endsWith("@g.us"), from = grp ? (m.key.participant || "") : jid;
+  INBOX.push({ chat: jid, group: grp ? await groupName(jid) : null, from, name: contacts[from]?.name || m.pushName || contacts[from]?.notify || "Unbekannt",
+               text: text.slice(0, 400), kind, ts: Number(m.messageTimestamp) || Math.floor(Date.now() / 1000), read: false });
+  if (INBOX.length > 300) INBOX.splice(0, INBOX.length - 300)
 }
 async function isOwner(ids) {
   for (const id of ids.filter(Boolean)) {
@@ -89,6 +109,7 @@ http.createServer(async (req, res) => {
       const { image_b64 } = await body(req); if (!image_b64) return send(400, { error: "bild" });
       await sock.updateProfilePicture(sock.user.id, Buffer.from(image_b64, "base64")); console.log("Profilbild gesetzt"); return send(200, { ok: true })
     }
+    if (url.pathname === "/inbox") { const all = url.searchParams.get("all") === "1", since = Date.now() / 1000 - 48 * 3600; return send(200, INBOX.filter(x => x.ts > since && (all || !x.read))) }
     if (url.pathname === "/qr") return send(200, { qr: lastQR });
     if (url.pathname === "/contacts") return send(200, findContacts(url.searchParams.get("q") || ""));
     if (url.pathname === "/send" && req.method === "POST") {

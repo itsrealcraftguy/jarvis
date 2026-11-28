@@ -200,6 +200,30 @@ def bot_profile_pic(raw: bytes, zoom: float = 1.0) -> str:
     try: r = httpx.post(BOT + "/profile_pic", json={"image_b64": base64.b64encode(jpg).decode()}, headers=_h(), timeout=40)
     except Exception: return "Mein WhatsApp antwortet gerade nicht, Boss."
     return "Erledigt, ist jetzt mein Profilbild. Sieht gut aus, oder?" if r.status_code == 200 else "Hat nicht geklappt, Boss, WhatsApp hat das Bild abgelehnt."
+def inbox(all_: bool = False) -> list:
+    """Ungelesene Nachrichten anderer an den Boss (letzte 48 h), ohne Jarvis' eigene Nachrichten."""
+    try: L = httpx.get(U + "/inbox", params={"all": "1" if all_ else "0"}, headers=_h(), timeout=8).json()
+    except Exception: return []
+    me = re.sub(r"\D", "", str(bot_status().get("me") or "").split(":")[0].split("@")[0])
+    return [x for x in L if not (me and me in re.sub(r"\D", "", str(x.get("from", "")) + str(x.get("chat", ""))))]
+def inbox_summary(spoken: bool = False) -> str:
+    import asyncio, collections
+    L = inbox()
+    if not L: return "Keine neuen Nachrichten, Boss. Alles gelesen."
+    by = collections.OrderedDict()
+    for x in L: by.setdefault((x.get("group") or x["name"]), []).append(x)
+    lines = []
+    for who, xs in by.items():
+        lines.append(f"{who}: " + " | ".join((f"{x['name']}: " if x.get("group") else "") + (x["text"] or f"[{x['kind']}]") + (f" [{x['kind']}]" if x["text"] and x["kind"] else "") for x in xs[-6:]))
+    from jarvis.core.brain_graph import mask_codes
+    raw = mask_codes("\n".join(lines))
+    from jarvis.brain import claude_bridge
+    prompt = (f"Fasse die ungelesenen WhatsApp-Nachrichten an den Boss zusammen ({len(L)} Nachrichten in {len(by)} Chats). Pro Chat ein kurzer Satz: wer, worum geht's, ob jemand auf eine Antwort wartet. "
+              "Wichtiges zuerst. Locker, kein Markdown. " + ("Gesprochen, höchstens 5 Sätze." if spoken else "Als kurze Zeilen, eine pro Chat.") + "\n\n" + raw)
+    try:
+        out, _ = asyncio.run(claude_bridge.ask(prompt, context="", effort="low")); return out.strip()
+    except Exception:
+        return f"{len(L)} neue Nachrichten von: " + ", ".join(by.keys()) + "."
 def bot_status_post(text: str) -> bool:
     try: return httpx.post(BOT + "/status_post", json={"text": text[:650]}, headers=_h(), timeout=40).status_code == 200
     except Exception: return False

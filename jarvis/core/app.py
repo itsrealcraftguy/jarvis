@@ -255,6 +255,9 @@ async def warmup():
     scheduler.sched.add_job(proactive.night_run, "cron", hour=3, minute=40, id="nightshift", replace_existing=True)
     scheduler.sched.add_job(weekly_job, "cron", day_of_week="sun", hour=18, minute=0, id="weekly", replace_existing=True)
     from jarvis.integrations import presence, energy
+    from jarvis.integrations import schoolhelp
+    scheduler.sched.add_job(schoolhelp.evening, "cron", hour=19, minute=0, id="hausaufgaben", replace_existing=True)
+    scheduler.sched.add_job(schoolhelp.exams, "cron", hour=17, minute=0, id="probealarm", replace_existing=True)
     scheduler.sched.add_job(daily_status, "cron", hour=20, minute=30, id="dailystatus", replace_existing=True)
     scheduler.sched.add_job(presence.poll, "interval", minutes=1, id="presence", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(energy.snapshot, "cron", minute=1, id="energy", replace_existing=True)
@@ -478,6 +481,9 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
         if r[1] == "voice": return await asyncio.to_thread(whatsapp.propose_voice, r[2]["to"], r[2]["text"])
     if isinstance(r, tuple) and r[0] == "proactive":
         from jarvis.core import proactive; return await proactive.weekly_text()
+    if isinstance(r, tuple) and r[0] == "wainbox":
+        from jarvis.integrations import whatsapp
+        return await asyncio.to_thread(whatsapp.inbox_summary, r[1])
     if isinstance(r, tuple) and r[0] == "music":
         if not CLIENTS.get("pc"): return "Dein PC ist gerade nicht an, Boss, da läuft kein Spotify."
         _, cmd, args, _x = r

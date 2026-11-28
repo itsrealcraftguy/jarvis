@@ -255,6 +255,8 @@ def route(text: str, device: str = 'pc'):
         try: return edupage.summary_for(day)
         except Exception: return "EduPage ist gerade nicht erreichbar, Boss."
     from jarvis.integrations import presence as _pr, energy as _en, wakecall as _wc
+    if re.search(r"wer hat (mir )?(geschrieben|whatsapp|auf whatsapp)|neue (whatsapp|whatsapps|nachrichten)|ungelesene (nachrichten|whatsapp)|hab(e)? ich (neue |ungelesene )?(nachrichten|whatsapp)|was (gibt'?s|gibts) neues (auf|bei) whatsapp|hat (mir )?(jemand|wer) geschrieben", t):
+        return ("wainbox", device in ("phone", "pc", "echo"), {}, "")
     m = re.search(r"\b(?:such|zeig|schick|find|gib)\w*\s+(?:mir\s+)?(?:mal\s+)?(?:bitte\s+)?(ein|eins|n|\d|zwei|drei|vier|ein paar|paar)?\s*(bild|bilder|foto|fotos|pic|pics)\s+(?:von|vom|von der|von dem|zu|zum|mit|aus)\s+(.+)", text, re.I)
     if m:
         k = (m.group(1) or "").lower(); nn = {"zwei": 2, "drei": 3, "vier": 4, "ein paar": 3, "paar": 3}.get(k) or (int(k) if k.isdigit() else (3 if m.group(2).lower() in ("bilder", "fotos", "pics") else 1))
