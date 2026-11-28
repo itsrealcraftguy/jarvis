@@ -563,7 +563,7 @@ async def naturalize(question: str, raw: str, device: str, on_sentence=None) -> 
     except Exception as e: log.warning("bday: %s", str(e)[:80])
     pt = await asyncio.to_thread(planned_text)
     prompt = (f"Der Boss fragt: „{question}“. Die Fakten (vollständig, nichts erfinden): {raw} {pt}\n"
-              "Antworte als Jarvis in 1-3 kurzen, natürlichen Sätzen mit „Boss“ (bei einer Tagesübersicht höchstens 4), warm und mit einem Hauch Witz, wie ein mitdenkender Butler. Ordne wie ein Mensch, ein Thema nach dem anderen, jedes in einem eigenen Satz: zuerst die direkte Antwort (Tag, Schule), dann Termine, dann Wetter. Stelle keine Fragen. Nenne nur, was zur Frage passt und wichtig ist, keine Stundenlisten herunterbeten, außer der Boss fragt genau danach. "
+              "Antworte als Jarvis in 1-3 kurzen, natürlichen Sätzen mit „Boss“ (bei einer Tagesübersicht höchstens 4), locker und mit einem Hauch Witz, wie ein guter Kumpel, der mitdenkt (Umgangssprache, kein Businesston, keine Floskeln wie „erfreulich“ oder „selbstverständlich“). Ordne wie ein Mensch, ein Thema nach dem anderen, jedes in einem eigenen Satz: zuerst die direkte Antwort (Tag, Schule), dann Termine, dann Wetter. Stelle keine Fragen. Nenne nur, was zur Frage passt und wichtig ist, keine Stundenlisten herunterbeten, außer der Boss fragt genau danach. "
               "Sag „heute“/„morgen“ statt Datum, wenn es passt. Kein Markdown." + (f""))
     try:
         if on_sentence:                                   # Telefon: Satz fuer Satz sprechen, sobald er fertig ist
