@@ -566,6 +566,53 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
     if isinstance(r, tuple) and r[0] == "wainbox":
         from jarvis.integrations import whatsapp
         return await asyncio.to_thread(whatsapp.inbox_summary, r[1])
+    if isinstance(r, tuple) and r[0] == "holidays":
+        from jarvis.integrations import student
+        try: return await asyncio.to_thread(student.holidays_text, text.lower())
+        except Exception as e: log.warning("ferien: %s", str(e)[:80]); return "Den Ferienkalender erreiche ich gerade nicht, Boss."
+    if isinstance(r, tuple) and r[0] == "learn":
+        from jarvis.integrations import student
+        from jarvis.core import scheduler
+        import datetime as _d
+        if r[1] == "stats": return student.learn_stats()
+        if r[1] == "stop":
+            s = state.get("learn_active")
+            if not s: return "Du bist gerade nicht im Lernmodus, Boss."
+            mins = max(1, round((time.time() - s["start"]) / 60)); state.put("learn_active", None); student.learn_log(mins, s["subj"])
+            try: scheduler.sched.remove_job("learn_end")
+            except Exception: pass
+            if CLIENTS.get("pc"): await pc_call("spotify", {"cmd": "pause"})
+            return f"Lernmodus aus. {student._m(mins)} notiert. " + student.learn_stats()
+        _, _, mins, subj = r; mins = max(5, min(mins, 120))
+        state.put("learn_active", {"start": time.time(), "min": mins, "subj": subj})
+        scheduler.sched.add_job(student.learn_end, "date", id="learn_end", replace_existing=True, run_date=_d.datetime.now(student.TZ) + _d.timedelta(minutes=mins), args=[mins, subj])
+        music = ""
+        if CLIENTS.get("pc"):
+            try:
+                await _answer("spiel lofi beats zum lernen", "pc"); music = " Lofi läuft am PC."
+            except Exception: pass
+        return f"Lernmodus an{': ' + subj if subj else ''}, {mins} Minuten. Handy weg, ich sag Bescheid, wenn Pause ist.{music}"
+    if isinstance(r, tuple) and r[0] == "transit":
+        from jarvis.integrations import transit
+        import datetime as _d
+        try:
+            if r[1] == "dep": return await asyncio.to_thread(transit.departures_text, r[2], r[3])
+            if r[1] == "route": return await asyncio.to_thread(transit.route_text, r[2], r[3])
+            _, _, dest, hh, mm, remind = r
+            if hh is None: return await asyncio.to_thread(transit.route_text, dest)
+            from jarvis.integrations import schedule as _sch
+            day = _sch.parse_date(text) or _d.date.today()
+            at = _d.datetime.combine(day, _d.time(hh, mm), transit.TZ)
+            if at < _d.datetime.now(transit.TZ): at += _d.timedelta(days=1)
+            start, msg = await asyncio.to_thread(transit.leave_time, dest, at)
+            if start and remind:
+                from jarvis.core import scheduler
+                when = start - _d.timedelta(minutes=5)
+                if when > _d.datetime.now(transit.TZ):
+                    scheduler.sched.add_job(scheduler.fire, "date", run_date=when, args=[f"In 5 Minuten musst du los nach {dest}. " + msg.split(". ", 1)[-1], "erinnerung"])
+                    msg += f" Ich erinnere dich um {when.hour}:{when.minute:02d}."
+            return msg
+        except Exception as e: log.warning("transit: %s", str(e)[:120]); return "Die MVV-Auskunft erreiche ich gerade nicht, Boss."
     if isinstance(r, tuple) and r[0] == "mailsort":
         from jarvis.integrations import life
         try: done, prompt = await asyncio.to_thread(life.mail_prompt)

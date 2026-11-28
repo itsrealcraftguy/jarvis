@@ -53,7 +53,10 @@ async def check(pc_call):
     state.put("pc_hist", hist)
     if actions.halted(): return
     seen = state.get("pc_alerts", {}) or {}; now = time.time(); new = []
+    netbad = (i.get("net") or {}).get("loss_pct", 0) >= LIMITS["loss"]
+    streak = (state.get("pc_net_bad", 0) or 0) + 1 if netbad else 0; state.put("pc_net_bad", streak)
     for k, msg in problems(i):
+        if k == "net" and streak < 2: continue          # einzelner Ausreisser (2 von 4 Pings weg) ist kein Internetproblem
         if now - seen.get(k, 0) > COOLDOWN: new.append(msg); seen[k] = now
     state.put("pc_alerts", seen)
     if new:

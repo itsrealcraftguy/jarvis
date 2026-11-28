@@ -145,6 +145,11 @@ async def weekly_text() -> str:
         fu = state.get("followups", []) or []
         if fu: p.append("Du wartest noch auf Antwort von " + ", ".join(x["who"] for x in fu) + ".")
     except Exception as e: log.warning("weekly life: %s", str(e)[:80])
+    try:                                    # Lernzeit + naechste Ferien
+        from jarvis.integrations import student
+        if [x for x in (state.get("study", []) or []) if x["ts"] > time.time() - 7 * 86400]: p.append(student.learn_stats())
+        p.append(student.holidays_text("").split(". Vorher")[0] + ".")
+    except Exception as e: log.warning("weekly student: %s", str(e)[:80])
     try:                                    # PC: heissester Moment der Woche
         h = [x for x in (state.get("pc_hist", []) or []) if x.get("gpu") and x["ts"] > time.time() - 7 * 86400]
         if h: p.append(f"Deine Grafikkarte war diese Woche höchstens {max(x['gpu'] for x in h)} Grad warm.")

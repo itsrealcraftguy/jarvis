@@ -52,6 +52,16 @@ def route(text: str, device: str = 'pc'):
         from jarvis.integrations import climate; return climate.describe(t)
     if re.search(r"hör nicht zu|hoer nicht zu|sei still|stumm", t):
         state.put("mute_until", -1); return "Verstanden, Boss. Ich höre nicht mehr zu."
+    from jarvis.integrations import transit as _tr
+    _c = _tr.parse(t)
+    if _c: return ("transit",) + _c
+    from jarvis.integrations import student as _stu
+    _c = _stu.grades_parse(t)
+    if _c: return _stu.grades(_c)
+    _c = _stu.learn_parse(t)
+    if _c: return ("learn",) + _c
+    if re.search(r"ferien\b|schultage (noch|bis)|wie (lange|viele tage) noch bis (weihnachten|ostern|pfingsten|sommer)", t) and not re.search(r"(erinner|trag|kalender ein)", t):
+        return ("holidays",)
     from jarvis.integrations import life as _life
     _c = _life.followup_parse(t)
     if _c: return _life.followup(_c)
