@@ -547,8 +547,18 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
         except Exception: pass
         return out
     except RuntimeError as e:
+        log.error("claude %s", str(e)[:200])
+        try:                                                 # Notbetrieb: lokales Modell auf der VM (Qwen2.5-3B)
+            from jarvis.brain import local_llm
+            loc = await local_llm.ask(locals().get("prompt") or text) if local_llm.available() else None
+            if loc:
+                HISTORY.setdefault("boss", []).append((time.time(), text, loc))
+                first = state.get("llm_note_day") != time.strftime("%F")
+                if first: state.put("llm_note_day", time.strftime("%F"))
+                return loc + ("\n\n(Notbetrieb: Claude ist gerade nicht erreichbar, ich denke lokal. Kalender, Mails und Websuche gehen so nicht.)" if first else "")
+        except Exception as ex: log.warning("notbetrieb: %s", str(ex)[:100])
         if "claude_limit" in str(e): return "Mein Denkkontingent ist aufgebraucht, Boss. Einfaches erledige ich weiter."
-        log.error("claude %s", e); return "Mein Gehirn hakt gerade, Boss."
+        return "Mein Gehirn hakt gerade, Boss."
 
 from fastapi import Header, HTTPException
 @app.get("/api/open")

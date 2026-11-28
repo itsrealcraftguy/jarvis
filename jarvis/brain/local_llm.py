@@ -50,6 +50,7 @@ async def ask(prompt: str, max_tokens: int = 320) -> str | None:
             r = await c.post(f"http://127.0.0.1:{PORT}/v1/chat/completions", json={"messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt[-6000:]}],
                                                                                    "max_tokens": max_tokens, "temperature": 0.6})
         _P["last"] = time.time()
-        return r.json()["choices"][0]["message"]["content"].strip()
+        import re
+        return re.sub(r"^(Jarvis|Boss)\s*:\s*", "", r.json()["choices"][0]["message"]["content"].strip())
     except Exception as e:
         log.warning("Notfall-Modell: %s", str(e)[:100]); return None
