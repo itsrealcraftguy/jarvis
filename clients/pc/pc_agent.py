@@ -1,5 +1,5 @@
 """PC-Steuerung unter KDE Plasma/Wayland: KWin-DBus, ydotool, wl-clipboard, spectacle, wpctl, playerctl."""
-import json, os, re, shlex, subprocess, tempfile, time
+import json, os, re, shlex, shutil, subprocess, tempfile, time
 SAFE_APPS = {"firefox": "firefox", "dolphin": "org.kde.dolphin", "konsole": "org.kde.konsole", "spotify": "spotify", "discord": "discord",
              "claude": "claude-desktop", "einstellungen": "systemsettings", "spectacle": "org.kde.spectacle", "kate": "org.kde.kate"}
 def sh(*a, inp=None, timeout=15): 
@@ -38,7 +38,11 @@ def type_text(text: str):
     sh("wl-copy", inp=text); time.sleep(0.05)
     sh("ydotool", "key", "29:1", "47:1", "47:0", "29:0"); return f"{len(text)} Zeichen getippt"
 def key(combo: str):
-    codes = {"enter": 28, "tab": 15, "esc": 1, "backspace": 14, "ctrl": 29, "alt": 56, "shift": 42, "super": 125, "space": 57, "left": 105, "right": 106, "up": 103, "down": 108, "f5": 63}
+    codes = {"enter": 28, "tab": 15, "esc": 1, "backspace": 14, "ctrl": 29, "alt": 56, "shift": 42, "super": 125, "space": 57, "left": 105, "right": 106, "up": 103, "down": 108,
+             "delete": 111, "home": 102, "end": 107, "pageup": 104, "pagedown": 109, "altgr": 100, "print": 99}
+    codes.update({f"f{i}": 58 + i for i in range(1, 11)}); codes.update({"f11": 87, "f12": 88}); codes.update({str(i): 1 + i for i in range(1, 10)}); codes["0"] = 11
+    codes.update(dict(zip("qwertzuiopasdfghjklyxcvbnm", [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 30, 31, 32, 33, 34, 35, 36, 37, 38, 44, 45, 46, 47, 48, 49, 50])))   # deutsches Layout (z/y getauscht)
+    codes.update({"strg": 29, "entf": 111, "eingabe": 28, "win": 125, "meta": 125})
     seq = [codes[k] for k in combo.lower().split("+")]
     sh("ydotool", "key", *[f"{c}:1" for c in seq], *[f"{c}:0" for c in reversed(seq)]); return combo
 def run_readonly(cmd: str):
@@ -106,7 +110,120 @@ def spotify(a: dict):
     md = sh(*P, "metadata", "--format", "{{artist}}|{{title}}|{{status}}").stdout.strip().split("|")
     vol = sh(*P, "volume").stdout.strip()
     return {"running": True, "artist": md[0] if md else "", "title": md[1] if len(md) > 1 else "", "status": md[2] if len(md) > 2 else "", "volume": vol}
-ACTIONS = {"spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]),
+# ---------- PC-Ueberwachung ----------
+def _cpu_pct():
+    def rd():
+        f = open("/proc/stat").readline().split()[1:]; v = list(map(int, f)); return sum(v), v[3] + v[4]
+    t1, i1 = rd(); time.sleep(0.4); t2, i2 = rd(); return round(100 * (1 - (i2 - i1) / max(1, t2 - t1)))
+def sysinfo():
+    out = {}
+    try:
+        d = json.loads(sh("sensors", "-j").stdout)
+        ct = d.get("coretemp-isa-0000", {}); pk = ct.get("Package id 0", {})
+        out["cpu_temp"] = round(next(v for k, v in pk.items() if k.endswith("_input")))
+        nv = next((v for k, v in d.items() if k.startswith("nvme")), {}).get("Composite", {})
+        out["_nvme_temp"] = round(next(v for k, v in nv.items() if k.endswith("_input")))
+    except Exception: pass
+    out["cpu_pct"] = _cpu_pct(); out["load"] = round(os.getloadavg()[0], 2); out["cores"] = os.cpu_count()
+    mi = {l.split(":")[0]: int(l.split()[1]) for l in open("/proc/meminfo")}
+    out["ram_used_gb"] = round((mi["MemTotal"] - mi["MemAvailable"]) / 1048576, 1); out["ram_total_gb"] = round(mi["MemTotal"] / 1048576, 1)
+    try:
+        g = sh("nvidia-smi", "--query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total,power.draw,fan.speed", "--format=csv,noheader,nounits").stdout.strip().split(", ")
+        out["gpu"] = {"name": g[0], "temp": int(float(g[1])), "util": int(float(g[2])), "vram_used_mb": int(float(g[3])), "vram_total_mb": int(float(g[4])), "power_w": round(float(g[5])), "fan": g[6]}
+    except Exception: pass
+    try:
+        drv = [l.split()[0] for l in sh("busctl", "--system", "tree", "--list", "org.freedesktop.UDisks2").stdout.split() if "/drives/" in l]
+        for dp in drv[:2]:
+            r = sh("busctl", "--system", "call", "org.freedesktop.UDisks2", dp, "org.freedesktop.UDisks2.NVMe.Controller", "SmartGetAttributes", "a{sv}", "0").stdout
+            g = lambda k: (re.search(rf'"{k}" \w+ (\d+)', r) or [None, None])[1]
+            if g("percent_used") is None: continue
+            t = int(g("temp_sensors") or 0) if False else None
+            temps = re.search(r'"temp_sensors" aq \d+ ((?:\d+ ?)+)', r); temps = [int(x) - 273 for x in temps.group(1).split() if int(x) > 0] if temps else []
+            out.setdefault("ssd", []).append({"name": dp.rsplit("/", 1)[1].rsplit("_", 1)[0].replace("_", " "), "wear_pct": int(g("percent_used")), "spare_pct": int(g("avail_spare")),
+                                             "media_errors": int(g("media_errors")), "unsafe_shutdowns": int(g("unsafe_shutdowns")), "temp": out.pop("_nvme_temp", None),
+                                             "written_tb": round(int(g("total_data_written")) / 1e12, 1)})
+    except Exception: pass
+    out["disks"] = []
+    for m in ("/", "/home"):
+        try:
+            u = shutil.disk_usage(m); out["disks"].append({"mount": m, "free_gb": round(u.free / 1e9), "total_gb": round(u.total / 1e9), "used_pct": round(100 * u.used / u.total)})
+        except Exception: pass
+    out["uptime_h"] = round(float(open("/proc/uptime").read().split()[0]) / 3600, 1)
+    try:
+        r = sh("ping", "-c", "4", "-i", "0.25", "-W", "2", "1.1.1.1", timeout=8).stdout
+        loss = re.search(r"(\d+)% packet loss", r); avg = re.search(r"= [\d.]+/([\d.]+)/", r)
+        out["net"] = {"loss_pct": int(loss.group(1)) if loss else 100, "ping_ms": round(float(avg.group(1))) if avg else None}
+    except Exception: out["net"] = {"loss_pct": 100, "ping_ms": None}
+    try:
+        ps = sh("ps", "-eo", "comm,%cpu,%mem", "--sort=-%cpu", "--no-headers").stdout.splitlines()[:5]
+        out["top"] = [dict(zip(("name", "cpu", "mem"), l.split())) for l in ps]
+    except Exception: pass
+    return out
+
+# ---------- PC bedienen (Computer Use) ----------
+def monitors():
+    d = json.loads(sh("kscreen-doctor", "-j").stdout); M = []
+    for o in d["outputs"]:
+        if not o.get("enabled"): continue
+        m = next(x for x in o["modes"] if x["id"] == o["currentModeId"])
+        M.append({"name": o["name"], "x": o["pos"]["x"], "y": o["pos"]["y"], "w": m["size"]["width"], "h": m["size"]["height"]})
+    return sorted(M, key=lambda m: (m["x"], m["y"]))
+_CP_JS = os.path.expanduser("~/.cache/jarvis-curpos.js")
+def cursor_pos():
+    os.makedirs(os.path.dirname(_CP_JS), exist_ok=True); tag = f"JCUR{os.getpid()}{int(time.time()*1000)%100000}"
+    open(_CP_JS, "w").write(f'print("{tag} " + workspace.cursorPos.x + " " + workspace.cursorPos.y);')
+    name = "jcur" + tag[4:]
+    sid = sh("qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.loadScript", _CP_JS, name).stdout.strip()
+    sh("qdbus6", "org.kde.KWin", f"/Scripting/Script{sid}", "org.kde.kwin.Script.run"); time.sleep(0.15)
+    sh("qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", name)
+    for _ in range(6):
+        m = re.search(tag + r" (-?\d+) (-?\d+)", sh("journalctl", "--user", "-n", "80", "-o", "cat", "--since", "-10s").stdout)
+        if m: return int(m.group(1)), int(m.group(2))
+        time.sleep(0.1)
+    return None
+def _flat_accel():
+    try:
+        for d in sh("qdbus6", "org.kde.KWin", "/org/kde/KWin/InputDevice", "org.kde.KWin.InputDeviceManager.ListPointers").stdout.split():
+            P = f"/org/kde/KWin/InputDevice/{d}"
+            if "ydotoold" in sh("busctl", "--user", "get-property", "org.kde.KWin", P, "org.kde.KWin.InputDevice", "name").stdout:
+                sh("busctl", "--user", "set-property", "org.kde.KWin", P, "org.kde.KWin.InputDevice", "pointerAccelerationProfileFlat", "b", "true")
+                sh("busctl", "--user", "set-property", "org.kde.KWin", P, "org.kde.KWin.InputDevice", "pointerAcceleration", "d", "0")
+    except Exception: pass
+def move_to(x: int, y: int):
+    _flat_accel()
+    sh("ydotool", "mousemove", "-x", "-20000", "-y", "-20000"); sh("ydotool", "mousemove", "-x", str(x), "-y", str(y))
+    for _ in range(2):
+        p = cursor_pos()
+        if not p or (abs(p[0] - x) <= 2 and abs(p[1] - y) <= 2): break
+        sh("ydotool", "mousemove", "-x", str(x - p[0]), "-y", str(y - p[1]))
+    return cursor_pos()
+SHOT_W = 1456
+def screen(monitor=1):
+    """Bildschirmfoto eines Monitors (1 = links), verkleinert, als JPEG-Base64. Koordinaten fuer Klicks beziehen sich auf DIESES Bild."""
+    import base64, io
+    from PIL import Image
+    M = monitors(); monitor = max(1, min(len(M), int(monitor))); m = M[monitor - 1]
+    p = os.path.expanduser("~/.cache/jarvis-shot.png")
+    if os.path.exists(p): os.remove(p)
+    sh("spectacle", "-b", "-n", "-f", "-o", p, timeout=20)
+    im = Image.open(p).convert("RGB"); os.remove(p)
+    ox = m["x"] - min(x["x"] for x in M); im = im.crop((ox, m["y"], ox + m["w"], m["y"] + m["h"]))
+    sc = SHOT_W / m["w"]; im = im.resize((SHOT_W, round(m["h"] * sc)))
+    b = io.BytesIO(); im.save(b, "JPEG", quality=70)
+    cur = cursor_pos()
+    return {"b64": base64.b64encode(b.getvalue()).decode(), "w": im.width, "h": im.height, "monitor": monitor, "monitors": len(M),
+            "cursor": [round((cur[0] - m["x"]) * sc), round((cur[1] - m["y"]) * sc)] if cur and m["x"] <= cur[0] < m["x"] + m["w"] else None}
+def _abs(monitor, x, y):
+    M = monitors(); m = M[max(1, min(len(M), int(monitor))) - 1]; sc = m["w"] / SHOT_W
+    return round(m["x"] + float(x) * sc), round(m["y"] + float(y) * sc)
+def click(monitor, x, y, button="left", double=False):
+    ax, ay = _abs(monitor, x, y); move_to(ax, ay); time.sleep(0.05)
+    code = {"left": "0xC0", "right": "0xC1", "middle": "0xC2"}[button]
+    sh("ydotool", "click", *(["-r", "2", "-D", "60"] if double else []), code); return f"{'Doppel' if double else ''}klick {button} bei {x},{y} (Monitor {monitor})"
+def scroll(amount: int):
+    sh("ydotool", "mousemove", "-w", "-x", "0", "-y", str(-int(amount))); return f"gescrollt {amount}"
+
+ACTIONS = {"sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]),
            "open_url": lambda a: open_url(a["url"]), "screenshot": lambda a: screenshot(a.get("mode", "full")), "volume": lambda a: volume(a.get("pct"), a.get("delta"), a.get("mute")),
            "media": lambda a: media(a["cmd"]), "type": lambda a: type_text(a["text"]), "key": lambda a: key(a["combo"]), "shell_ro": lambda a: run_readonly(a["cmd"])}
 def do(action: str, args: dict):

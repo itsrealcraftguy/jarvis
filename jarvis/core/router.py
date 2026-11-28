@@ -23,7 +23,7 @@ def schedule_ev(text):
 VOCAB = ["morgen", "übermorgen", "heute", "termin", "termine", "kalender", "stundenplan", "hausaufgaben", "hausaufgabe", "unterricht", "vertretung", "montag", "dienstag",
          "mittwoch", "donnerstag", "freitag", "samstag", "sonntag", "wochenende", "nächste", "woche", "licht", "lampe", "wohnzimmer", "schlafzimmer", "badezimmer", "minecraft",
          "erinnerung", "erinnere", "wecker", "timer", "notiz", "notizen", "briefing", "wetter", "geburtstag", "proben", "schulaufgabe", "eintragen"]
-KEEP = {"sorgen", "borgen", "worden", "morgens", "gestern", "letzte", "letzten", "nächsten", "wetten", "lichter", "termins", "dienst", "tagen", "monat", "kalenders", "lampen", "noten"}
+KEEP = {"nicht", "nichts", "dicht", "recht", "leicht", "sicht", "pflicht", "gedicht", "wochen", "woche", "heute", "mögen", "morgen", "bogen", "wagen", "fragen", "tragen", "sagen", "notiz", "rotes", "zimmer", "immer", "nimmer", "timer", "meter", "weiter", "wetter", "retten", "probe", "proben", "lampe", "wecken", "decken", "schrank", "kalt", "jetzt", "sorgen", "borgen", "worden", "morgens", "gestern", "letzte", "letzten", "nächsten", "wetten", "lichter", "termins", "dienst", "tagen", "monat", "kalenders", "lampen", "noten"}
 def fix_typos(text: str) -> str:
     """'was steht moprgen im kalnder an' -> 'was steht morgen im kalender an' (nur bekannte Fachwoerter, max. 1-2 Tippfehler)."""
     from rapidfuzz.distance import DamerauLevenshtein
@@ -52,6 +52,19 @@ def route(text: str, device: str = 'pc'):
         from jarvis.integrations import climate; return climate.describe(t)
     if re.search(r"hör nicht zu|hoer nicht zu|sei still|stumm", t):
         state.put("mute_until", -1); return "Verstanden, Boss. Ich höre nicht mehr zu."
+    from jarvis.integrations import life as _life
+    _c = _life.followup_parse(t)
+    if _c: return _life.followup(_c)
+    _c = _life.money_parse(t)
+    if _c: return _life.money(_c)
+    _c = _life.health_parse(t)
+    if _c: return _life.health(_c)
+    if re.search(r"(sortier\w*|ordne?\w*)\s+(mir\s+)?(meine\s+|die\s+)?(e-?)?mails|(e-?)?mails\s+sortier|was (ist|gibt'?s) (neues )?in meinen (e-?)?mails|mail-?überblick|posteingang sortier", t):
+        return ("mailsort",)
+    if re.search(r"(wie geht'?s|status|zustand|werte)\s+(von\s+)?(meinem|meines|dem|des|vom)\s+(pc|rechner|computer)s?|\b(pc|rechner)[- ]?(status|zustand|werte|check)|(wie (warm|heiß|heiss)|temperatur|auslastung).{0,30}\b(grafikkarte|gpu|cpu|prozessor|pc|rechner|ssd|festplatte)|\b(ssd|festplatte)\b.{0,25}(gesund|zustand|abgenutzt|kaputt|ok)|wie (gut|schnell) ist (mein |das )?(internet|wlan)|\bping\b|wie voll ist (meine |die )?(festplatte|ssd)", t):
+        return ("pcstat",)
+    if re.search(r"(spiel|mach|leg)\w*\s+(mir\s+)?(mal\s+)?(was|etwas|irgendwas)\s+(passendes|gutes|zur situation|zur stimmung)|passende musik|musik (für|zur|nach) (die |der |meiner )?(situation|stimmung|lage)|(such|wähl)\w* (du )?(mir )?(die )?musik aus", t):
+        return ("music_auto",)
     m = re.match(r"(?:spiel|spiele|mach|leg)\w*\s+(?:mir\s+)?(.+?)(?:\s+(?:an|ab|auf))?$", t)
     if m and re.match(r"(spiel|spiele)", t):
         if device == "echo": return ("echo", "play", {"query": m.group(1)}, "")
@@ -132,11 +145,14 @@ def route(text: str, device: str = 'pc'):
     if re.search(r"(lies|lese|was stand|zeig)\w*.*(meine )?notizen", t):
         from jarvis.brain import knowledge; r = knowledge.search("notiz", k=4, maxchars=600)
         return speakable(r, 400) or "Du hast keine Notizen, Boss."
-    mnight = re.match(r"(?:heute nacht|über nacht|nachtschicht)[:,]?\s+(.{6,})", text.strip(), re.I)
-    if mnight and not re.match(r"(?:leeren|löschen|aufgaben)", mnight.group(1)):
-        from jarvis.core import proactive; return proactive.add_night(mnight.group(1))
-    if re.fullmatch(r"(was steht )?(in der )?nachtschicht( an)?", t): from jarvis.core import proactive; return proactive.list_night()
-    if re.fullmatch(r"nachtschicht (leeren|löschen)", t): from jarvis.core import proactive; return proactive.clear_night()
+    from jarvis.core import tasks as _tk
+    mnight = re.match(r"(?:heute nacht|über nacht|nachtschicht|nachtauftrag)[:,]?\s+(.{6,})", text.strip(), re.I)
+    if mnight: return _tk.add(mnight.group(1), "night")
+    mnow = re.match(r"(?:auftrag|hintergrundauftrag|im hintergrund)[:,]\s*(.{6,})", text.strip(), re.I) or re.match(r"(?:recherchier\w*|finde? heraus|vergleich\w*)\s+(?:mir\s+)?(?:mal\s+)?(?:im hintergrund|nebenbei)\s+(.{6,})", text.strip(), re.I)
+    if mnow: return ("task_now", mnow.group(1), {}, "")
+    if re.search(r"(was machst du gerade|welche aufträge|auftragsstatus|wie weit bist du mit|was läuft (gerade )?im hintergrund|(was steht )?(in der )?nachtschicht( an)?$)", t): return _tk.status_text()
+    mc2 = re.search(r"(?:brich|stopp|lösch)\w*\s+(?:den\s+)?auftrag\s+(?:nr\.?\s*)?(\d+)", t)
+    if mc2: return _tk.cancel(mc2.group(1))
     if re.search(r"wochenrückblick|wochenübersicht|rückblick auf die woche", t): return ("proactive", "weekly", {}, "")
     if re.search(r"reisemodus (aus|beenden|ende)|ich bin (wieder )?(zurück|zuhause|da)\b", t) and "reisemodus" in t:
         from jarvis.core import state; state.put("away_until", ""); return "Reisemodus aus, Boss. Die Schule melde ich wieder."
@@ -255,6 +271,42 @@ def route(text: str, device: str = 'pc'):
         try: return edupage.summary_for(day)
         except Exception: return "EduPage ist gerade nicht erreichbar, Boss."
     from jarvis.integrations import presence as _pr, energy as _en, wakecall as _wc
+    from jarvis.core import actions as _act
+    if re.search(r"^(jarvis[, ]+)?(not.?aus|notstopp|stopp alles|stop alles|halt alles|hör auf mit allem)( an| aktivieren)?$", t): return _act.halt(True)
+    if re.search(r"^(jarvis[, ]+)?(not.?aus (aus|aufheben|beenden|deaktivieren)|mach (wieder )?weiter mit allem|du darfst wieder|alles wieder an)$", t): return _act.halt(False)
+    if re.search(r"was hast du (heute|alles|heute alles) (gemacht|erledigt|getan)|aktionsprotokoll|was hast du von dir aus", t): return _act.today_text(spoken=device in ("phone", "pc", "echo"))
+    from jarvis.integrations import lists as _li
+    if re.search(r"(bescheid|melde?|sag).{0,40}(neue[sn]?|nächste[sn]?) minecraft.?(update|version)|minecraft.?(update|version)s? (überwach|beobacht)", t):
+        from jarvis.integrations import watch as _wt; return _wt.add("minecraft", "minecraft", label="Minecraft-Updates")
+    mw = re.search(r"(?:github\.com/)?([\w.-]+/[\w.-]+)", raw) if re.search(r"(überwach|beobacht|bescheid|folge|verfolg).{0,60}(repo|github|release)", t) or "github.com/" in raw else None
+    if mw and re.search(r"(überwach|beobacht|bescheid|verfolg|folge)", t):
+        from jarvis.integrations import watch as _wt; return _wt.add("github", mw.group(1).removesuffix(".git"), label=f"GitHub {mw.group(1)}")
+    mw = re.search(r"(https?://\S+)", raw)
+    if mw and re.search(r"(überwach|beobacht|bescheid|melde)", t):
+        from jarvis.integrations import watch as _wt
+        cond = re.search(r"(?:wenn|sobald|falls)\s+(.+)$", re.sub(r"https?://\S+", "", raw), re.I)
+        lab = re.sub(r"^www\.", "", mw.group(1).split("/")[2])
+        c = cond.group(1).strip(" .!") if cond else ""
+        if re.search(r"(sich (was|etwas|da was)? ?ändert|was neues|änderung|neu ist)", c, re.I): c = ""
+        return _wt.add("web", mw.group(1).rstrip(".,!)"), c, label=lab)
+    if re.search(r"(was|welche).{0,20}(beobachtest|überwachst|überwachungen)", t):
+        from jarvis.integrations import watch as _wt; return _wt.describe()
+    mw = re.search(r"(?:hör auf|stopp|beende|lösch)\w*\s+(?:die\s+)?(?:überwachung|beobachtung)?\s*(?:nr\.?\s*|nummer\s*)?(.+?)(?:\s+zu (?:beobachten|überwachen))?$", t) if re.search(r"überwach|beobacht", t) else None
+    if mw:
+        from jarvis.integrations import watch as _wt; return _wt.remove(mw.group(1))
+    mli = re.search(r"\b(?:erstell|mach|schreib)\w*\s+(?:mir\s+)?(?:eine\s+)?packliste\s+(?:für\s+)?(.+)$", t) or re.match(r"packliste\s+(?:für\s+)?(.+)$", t)
+    if mli: return ("packlist", mli.group(1).strip(" .!?"), {}, "")
+    mli = re.search(r"^(?:schreib|setz|pack|tu|füg|trag)\w*\s+(.+?)\s+(?:auf|zur|zu|in)\s+(?:die |meine |der |unsere )?(\w*)\s*liste(?:\s+(?:drauf|ein|hinzu))?$", t)
+    if mli: return _li.add(_li.split_items(mli.group(1)), mli.group(2) or "einkauf")
+    mli = re.match(r"(?:wir brauchen|ich brauche|uns fehlt|es fehlt)\s+(?:noch\s+)?(.+?)(?:\s+(?:aus dem|vom|beim)\s+(?:laden|supermarkt|edeka))?$", t)
+    if mli and not re.search(r"\b(hilfe|zeit|ruhe|geld|idee)\b", t): return _li.add(_li.split_items(mli.group(1)), "einkauf")
+    mli = re.match(r"(?:hab|habe|ich hab|ich habe)\s+(?:die |den |das )?(.+?)\s+(?:gekauft|geholt|gepackt|eingepackt|besorgt)$", t) or re.search(r"(?:streich|lösch|entfern)\w*\s+(.+?)\s+(?:von|aus)\s+der\s+\w*\s*liste", t)
+    if mli: return _li.remove_any(_li.split_items(mli.group(1)))
+    if re.search(r"(einkauf erledigt|einkaufs?liste (leeren|löschen|leer machen))", t): return _li.clear("einkauf")
+    mli = re.search(r"(?:was steht|zeig|lies|was ist)\w*\s+(?:mir\s+)?(?:auf|in)?\s*(?:der |meiner |die |meine )?(\w*)\s*liste|^(\w*)liste\??$|was muss ich (einkaufen|kaufen|besorgen)", t)
+    if mli and re.search(r"liste|einkaufen|kaufen|besorgen", t):
+        nm = (mli.group(1) or mli.group(2) or "einkauf") if mli.lastindex and mli.lastindex < 3 else "einkauf"
+        return _li.show(nm, spoken=device in ("phone", "pc", "echo"))
     if re.search(r"\b(dein|deine[ns]?|jarvis)\s+(aktuelle[ns]?\s+)?(profilbild|profilfoto|pb|avatar)\b", t) and re.search(r"\b(schick|send|zeig|gib|wie sieht|kannst du)\w*", t):
         return ("pfpget", None, {}, "")
     mvx = re.search(r"\b(?:nimm|nutz|benutz|wechsel|stell|änder)\w*\s+(?:(?:mal|wieder|bitte|die|deine|eine)\s+)*(?:telefon)?stimme\s+(?:auf\s+|zu\s+)?(.+)$", t) or re.search(r"\b(?:nimm|nutz)\w*\s+(?:wieder\s+)?(?:die\s+)?(alte)\s+stimme", t)

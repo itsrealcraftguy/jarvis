@@ -1,46 +1,91 @@
-"""Alle 2 Min: Dienste/Health pruefen, neu starten, Telegram bei Problemen, Anruf bei laengerem Totalausfall. Zustand in /var/lib/jarvis/wd.json."""
-import json, shutil, subprocess, time, httpx
+"""Alle 2 Min: alle Systeme pruefen. Dienste neu starten; nach 2 Fehlschlaegen hintereinander kurz melden, bei Erholung Entwarnung.
+Meldungen gehen ueber Jarvis' WhatsApp (faellt das aus: Telegram). Zustand in /var/lib/jarvis/wd.json."""
+import json, os, shutil, socket, subprocess, time, httpx
 from jarvis.core import notify
 from jarvis.core.config import DATA
-SERVICES = ["jarvis-core", "jarvis-telegram", "jarvis-phone"]
-RESTARTABLE = {"jarvis-core", "jarvis-telegram", "jarvis-phone"}
+SERVICES = ["jarvis-core", "jarvis-telegram", "jarvis-phone", "jarvis-whatsapp", "jarvis-wabot"]
+NICE = {"jarvis-core": "Mein Kern", "jarvis-telegram": "Telegram", "jarvis-phone": "Das Telefon", "jarvis-whatsapp": "WhatsApp (dein Konto)", "jarvis-wabot": "Mein WhatsApp"}
 F = DATA / "wd.json"
+def _load_env():                                   # der Timer-Dienst bekommt /etc/jarvis/.env nicht mit -> selbst lesen
+    try:
+        for l in open("/etc/jarvis/.env"):
+            if "=" in l and not l.startswith("#"): k, v = l.rstrip("\n").split("=", 1); os.environ.setdefault(k, v)
+    except Exception: pass
+_load_env()
 def sh(*a): return subprocess.run(a, capture_output=True, text=True).stdout.strip()
-def main():
-    st = json.loads(F.read_text()) if F.exists() else {"fails": {}, "alerted": {}, "down_since": {}}
-    st.setdefault("down_since", {}); problems = []; now = time.time()
+def _tok(): return {"Authorization": "Bearer " + os.environ.get("INTERNAL_TOKEN", "")}
+
+def checks(st) -> dict:
+    """-> {name: fehlertext oder None}"""
+    out = {}
     for s in SERVICES:
         if sh("systemctl", "is-active", s) != "active":
-            n = st["fails"].get(s, 0) + 1; st["fails"][s] = n; st["down_since"].setdefault(s, now)
-            if s in RESTARTABLE: subprocess.run(["sudo", "systemctl", "restart", s])
-            problems.append(f"{s} war aus (Neustart {n})")
-            if n >= 3 and now - st["down_since"][s] > 600: problems.append(f"{s} laeuft trotz Neustarts seit ueber 10 Minuten nicht")
-        else: st["fails"][s] = 0; st["down_since"].pop(s, None)
+            subprocess.run(["sudo", "-n", "systemctl", "restart", s], capture_output=True)
+            out[NICE[s]] = "ist abgestürzt (ich starte neu)"
+        else: out[NICE[s]] = None
     health = {}
-    try:
-        health = httpx.get("http://127.0.0.1:8080/health", timeout=5).json()
-        if not health.get("ok"): problems.append("Core-Health nicht ok")
+    try: health = httpx.get("http://127.0.0.1:8080/health", timeout=6).json(); out["Mein Kern"] = out["Mein Kern"] or (None if health.get("ok") else "meldet einen Fehler")
     except Exception:
-        problems.append("Core antwortet nicht"); subprocess.run(["sudo", "systemctl", "restart", "jarvis-core"])
+        out["Mein Kern"] = "antwortet nicht"; subprocess.run(["sudo", "-n", "systemctl", "restart", "jarvis-core"], capture_output=True)
     try:
         ph = httpx.get("http://127.0.0.1:8081/status", timeout=4).json()
-        if ph.get("reg") != "OK": problems.append(f"Telefon nicht bei der FRITZ!Box angemeldet ({ph.get('reg')})")
+        out["Das Telefon"] = out["Das Telefon"] or (None if ph.get("reg") == "OK" else "ist nicht bei der FRITZ!Box angemeldet")
     except Exception: pass
-    if health and "echo" not in health.get("clients", []) and now - st.get("echo_seen", now) > 900: problems.append("Echo Show ist seit ueber 15 Minuten nicht verbunden")
-    if health and "echo" in health.get("clients", []): st["echo_seen"] = now
+    for port, name in ((8082, "WhatsApp (dein Konto)"), (8083, "Mein WhatsApp")):
+        try:
+            c = httpx.get(f"http://127.0.0.1:{port}/status", headers=_tok(), timeout=5).json().get("connected")
+            out[name] = out[name] or (None if c else "ist getrennt")
+        except Exception: out[name] = out[name] or "antwortet nicht"
+    try: socket.create_connection(("1.1.1.1", 443), timeout=5).close(); out["Das Internet"] = None
+    except Exception: out["Das Internet"] = "ist weg"
+    try:
+        from jarvis.integrations import lights
+        import urllib.request; urllib.request.urlopen(lights.CCU.rsplit(":", 1)[0] + ":8181/", timeout=5); out["Die Lampen-Zentrale (Homematic)"] = None
+    except Exception as e: out["Die Lampen-Zentrale (Homematic)"] = None if "HTTP Error" in str(e) else "ist nicht erreichbar"
+    try:
+        from jarvis.integrations import google
+        google.cal().calendarList().list(maxResults=1).execute(); out["Google (Kalender/Mail)"] = None
+    except Exception as e: out["Google (Kalender/Mail)"] = "geht nicht (Anmeldung abgelaufen?)" if ("invalid_grant" in str(e) or "401" in str(e)) else None
+    try:
+        b = sorted((DATA.parent.parent / "backups" / "jarvis").glob("jarvis-*.tar.zst"))
+        age = (time.time() - b[-1].stat().st_mtime) / 3600 if b else 999
+        out["Das Backup"] = None if age < 30 else f"ist {age:.0f} Stunden alt"
+    except Exception: pass
     du = shutil.disk_usage("/"); pct = du.used / du.total * 100
-    if pct > 90: problems.append(f"Platte {pct:.0f}% voll")
-    from jarvis.core import topics
-    problems = [p for p in problems if not ((("Echo" in p) and topics.muted("echo")) or (("Telefon" in p) and topics.muted("telefon")))]
-    critical = [p for p in problems if "seit ueber 10 Minuten" in p or "Platte" in p and pct > 95]
-    for p in problems:
-        if now - st["alerted"].get(p, 0) > 1800:
-            st["alerted"][p] = now
-            try: notify.text(f"Watchdog, Boss: {p}.")
-            except Exception: pass
-    if critical and now - st.get("call_alert", 0) > 3600:
-        st["call_alert"] = now
-        try: notify.call("Ein Kerndienst von mir ist ausgefallen und startet nicht mehr.", urgent=False)
-        except Exception: pass
+    out["Die Festplatte"] = None if pct < 90 else f"ist {pct:.0f} % voll"
+    try:
+        from jarvis.brain import claude_bridge
+        out["Claude"] = "Kontingent ist leer, ich laufe im Notbetrieb" if time.time() < claude_bridge.limited_until() else None
+    except Exception: pass
+    try:
+        from jarvis.voice import eleven
+        if eleven._key():
+            left = 10000 - eleven.used()
+            out["ElevenLabs-Stimme"] = f"hat nur noch {left} Zeichen, danach alte Stimme" if left < 1500 else None
+    except Exception: pass
+    return out
+
+def _ago(sec):
+    m = int(sec // 60); return f"{m} Min" if m < 90 else f"{m // 60} Std"
+
+def main():
+    st = json.loads(F.read_text()) if F.exists() else {}
+    st.setdefault("bad", {}); st.setdefault("alerted", {}); now = time.time()
+    try: res = checks(st)
+    except Exception as e: res = {}; print("checks:", e)
+    for name, err in res.items():
+        b = st["bad"].get(name)
+        if err:
+            if not b: st["bad"][name] = {"since": now, "n": 1, "err": err}; continue
+            b["n"] += 1; b["err"] = err
+            if b["n"] >= 2 and not st["alerted"].get(name):
+                st["alerted"][name] = now
+                try: notify.text(f"⚠️ {name} {err}.")
+                except Exception: pass
+        elif b:
+            if st["alerted"].get(name):
+                try: notify.text(f"✅ {name} läuft wieder (war {_ago(now - b['since'])} weg).")
+                except Exception: pass
+            st["bad"].pop(name, None); st["alerted"].pop(name, None)
     F.write_text(json.dumps(st))
 if __name__ == "__main__": main()

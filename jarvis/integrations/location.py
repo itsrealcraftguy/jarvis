@@ -86,7 +86,10 @@ def _enter(name: str, quiet: bool = False):
     cur = set(state.get("loc_in", []) or [])
     if name in cur and quiet: return
     cur.add(name); state.put("loc_in", sorted(cur)); log.info("Ort betreten: %s", name)
-    from jarvis.integrations import presence
+    from jarvis.integrations import presence, lists
+    shop = lists.at_shop(name)
+    if shop:
+        from jarvis.core import notify; notify.text(shop)
     due = presence.take_region(name, "enter")
     if due:
         from jarvis.core import notify; notify.text(f"📍 Du bist bei {name}, Boss. Du wolltest daran denken: " + "; ".join(x["text"] for x in due) + ".")

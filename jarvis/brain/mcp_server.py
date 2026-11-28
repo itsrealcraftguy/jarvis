@@ -101,4 +101,57 @@ def jarvis_befehl(befehl: str) -> str:
     r = httpx.post("http://127.0.0.1:8080/api/local", json={"text": befehl, "pc": " am pc" in befehl.lower()}, headers={"Authorization": "Bearer " + os.environ.get("INTERNAL_TOKEN", "")}, timeout=60)
     return r.json().get("reply", "Fehler")
 
+def _pc(action: str, args: dict | None = None, timeout=60) -> dict:
+    import os, httpx
+    try: return httpx.post("http://127.0.0.1:8080/api/pc", json={"action": action, "args": args or {}}, headers={"Authorization": "Bearer " + os.environ.get("INTERNAL_TOKEN", "")}, timeout=timeout).json()
+    except Exception as e: return {"ok": False, "error": str(e)[:120]}
+def _r(res: dict) -> str: return str(res.get("result")) if res.get("ok") else "Fehler: " + str(res.get("error"))
+
+@mcp.tool()
+def pc_status() -> str:
+    """Zustand des PCs des Boss (Arch Linux, KDE, RTX 5070): CPU/GPU-Temperatur und Auslastung, RAM, Grafikspeicher, SSD-Gesundheit und -Temperatur, freier Speicher, Internet-Ping, groesste Prozesse."""
+    res = _pc("sysinfo", timeout=30)
+    if not res.get("ok"): return "Fehler: " + str(res.get("error"))
+    from jarvis.integrations import pcmon
+    i = res["result"]; bad = pcmon.problems(i)
+    return pcmon.summary(i) + (" Probleme: " + "; ".join(m for _, m in bad) if bad else " Keine Probleme.")
+
+from mcp.server.fastmcp import Image as _Img
+@mcp.tool()
+def pc_bildschirm(monitor: int = 1) -> list:
+    """Bildschirmfoto eines Monitors am PC des Boss (1 = links, 2 = rechts), verkleinert auf 1456 Pixel Breite.
+    Alle Koordinaten fuer pc_klicken beziehen sich auf genau dieses Bild (x nach rechts, y nach unten) und denselben Monitor."""
+    res = _pc("screen", {"monitor": monitor}, timeout=40)
+    if not res.get("ok"): return ["Fehler: " + str(res.get("error"))]
+    x = res["result"]; import base64
+    return [_Img(data=base64.b64decode(x["b64"]), format="jpeg"), f"Monitor {x['monitor']} von {x['monitors']}, Bild {x['w']}x{x['h']}, Mauszeiger: {x['cursor']}"]
+
+@mcp.tool()
+def pc_klicken(x: int, y: int, monitor: int = 1, taste: str = "left", doppelklick: bool = False) -> str:
+    """Klickt am PC an Position (x, y) im zuletzt gemachten Bildschirmfoto dieses Monitors. taste: left, right oder middle.
+    Mach danach wieder ein pc_bildschirm, um zu pruefen, ob es geklappt hat."""
+    return _r(_pc("click", {"x": x, "y": y, "monitor": monitor, "button": taste, "double": doppelklick}))
+
+@mcp.tool()
+def pc_tippen(text: str) -> str:
+    """Tippt Text ins gerade aktive Feld am PC (ueber die Zwischenablage, Umlaute gehen). Vorher ins Feld klicken."""
+    return _r(_pc("type", {"text": text}))
+
+@mcp.tool()
+def pc_taste(kombination: str) -> str:
+    """Drueckt eine Taste oder Kombination am PC, z. B. "enter", "esc", "tab", "ctrl+l", "ctrl+t", "alt+tab", "ctrl+w", "super", "f5", "pagedown"."""
+    return _r(_pc("key", {"combo": kombination}))
+
+@mcp.tool()
+def pc_scrollen(menge: int) -> str:
+    """Scrollt am PC an der aktuellen Mausposition. Positiv = nach unten, negativ = nach oben (etwa 3 bis 10 pro Bildschirm)."""
+    return _r(_pc("scroll", {"amount": menge}))
+
+@mcp.tool()
+def pc_oeffnen(app_oder_url: str) -> str:
+    """Oeffnet am PC eine App (firefox, dolphin, konsole, spotify, discord, kate, einstellungen) oder eine URL (https://...) im Firefox."""
+    s = app_oder_url.strip()
+    if s.startswith("http"): return _r(_pc("open_url", {"url": s}))
+    return _r(_pc("open_app", {"name": s.lower()}))
+
 if __name__ == "__main__": mcp.run()

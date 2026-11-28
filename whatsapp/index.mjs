@@ -45,8 +45,10 @@ async function inboxAdd(m) {
   const kind = msg.imageMessage ? "Bild" : msg.videoMessage ? "Video" : msg.audioMessage ? "Sprachnachricht" : msg.stickerMessage ? "Sticker" : msg.documentMessage ? "Datei" : msg.locationMessage ? "Standort" : null;
   if (!text && !kind) return;
   const grp = jid.endsWith("@g.us"), from = grp ? (m.key.participant || "") : jid;
-  INBOX.push({ chat: jid, group: grp ? await groupName(jid) : null, from, name: contacts[from]?.name || m.pushName || contacts[from]?.notify || "Unbekannt",
-               text: text.slice(0, 400), kind, ts: Number(m.messageTimestamp) || Math.floor(Date.now() / 1000), read: false });
+  const item = { chat: jid, group: grp ? await groupName(jid) : null, from, name: contacts[from]?.name || m.pushName || contacts[from]?.notify || "Unbekannt",
+               text: text.slice(0, 400), kind, ts: Number(m.messageTimestamp) || Math.floor(Date.now() / 1000), read: false };
+  INBOX.push(item);
+  if (text) fetch("http://127.0.0.1:8080/api/wa/inbox_event", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + TOKEN }, body: JSON.stringify(item) }).catch(() => {});
   if (INBOX.length > 300) INBOX.splice(0, INBOX.length - 300)
 }
 async function isOwner(ids) {

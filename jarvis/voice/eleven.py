@@ -46,7 +46,7 @@ def _cache_path(text: str):
 async def stream(text: str):
     """PCM s16le 24 kHz in Stuecken. Wirft Exception bei Fehler (Aufrufer faellt zurueck)."""
     text = text.strip()
-    cp = _cache_path(text) if len(text) <= 90 else None
+    cp = _cache_path(text) if len(text) <= 200 else None
     if cp and cp.exists():
         data = cp.read_bytes()
         for i in range(0, len(data), 4800): yield data[i:i + 4800]

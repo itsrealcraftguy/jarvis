@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b0f14"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>Jarvis</title>
+<style>
+:root{--bg:#0b0f14;--fg:#e6f1ff;--dim:#7d8fa6;--c:#7fd4ff;--line:rgba(127,212,255,.18);--panel:rgba(16,22,30,.82);--red:#ff6b7a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:15px/1.45 "JetBrains Mono",ui-monospace,monospace;overflow:hidden}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;display:none;filter:saturate(.9)}
+body.camon #cam{display:block}
+body.camon #log{background:linear-gradient(transparent,rgba(11,15,20,.85) 30%)}
+header{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;z-index:3}
+header h1{font-size:13px;letter-spacing:.35em;white-space:nowrap;margin:0;flex:1;color:var(--c);font-weight:600}
+.ib{background:var(--panel);border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:8px 11px;font:inherit;font-size:12px}
+.ib.on{border-color:var(--c);color:var(--c)}
+#log{position:fixed;left:0;right:0;bottom:calc(150px + env(safe-area-inset-bottom));top:60px;overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:10px;z-index:2}
+.m{max-width:88%;padding:9px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);white-space:pre-wrap;word-wrap:break-word}
+.m.me{align-self:flex-end;border-color:rgba(255,255,255,.12)}
+.m.j{align-self:flex-start;border-color:var(--c)}
+.m img{max-width:140px;border-radius:8px;display:block;margin-bottom:6px}
+.hint{color:var(--dim);font-size:13px;text-align:center;margin:auto 0}
+footer{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px;z-index:3}
+#talk{width:84px;height:84px;border-radius:50%;border:2px solid var(--c);background:radial-gradient(circle,rgba(127,212,255,.25),rgba(127,212,255,.05));color:var(--c);font:inherit;font-size:11px;letter-spacing:.2em;touch-action:none;user-select:none;-webkit-user-select:none}
+#talk.rec{background:radial-gradient(circle,rgba(255,107,122,.5),rgba(255,107,122,.1));border-color:var(--red);color:#fff;transform:scale(1.08)}
+#talk.busy{opacity:.5}
+#row{display:flex;gap:8px;width:100%}
+#txt{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:10px;font:inherit}
+#st{font-size:11px;color:var(--dim);min-height:14px}
+#login{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;z-index:9;background:var(--bg)}
+#login div{width:100%;max-width:360px}
+</style></head><body>
+<video id="cam" playsinline muted autoplay></video>
+<header><h1>JARVIS</h1><button class="ib" id="camb">Kamera</button><button class="ib" id="flip" style="display:none">↺</button><button class="ib" id="mute">Ton an</button></header>
+<div id="log"><div class="hint" id="hint">Halte den Knopf und sprich.<br>Mit „Kamera“ sieht Jarvis, was du ihm zeigst.</div></div>
+<footer><div id="st"></div><button id="talk">HALTEN</button>
+<div id="row"><input id="txt" placeholder="oder schreiben …" enterkeyhint="send"><button class="ib" id="send">➤</button></div></footer>
+<div id="login"><div><p>Schlüssel fürs Kontrollzentrum (kommt von Jarvis per WhatsApp):</p><input id="key" type="password" style="width:100%;padding:10px;background:#111;color:#fff;border:1px solid #333;border-radius:8px"><p><button class="ib" onclick="saveKey()">Öffnen</button></p></div></div>
+<script>
+const $=s=>document.querySelector(s);
+function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+let KEY=new URLSearchParams(location.search).get("k")||store("dk")||"";
+if(KEY){store("dk",KEY);history.replaceState(null,"",location.pathname)}else $("#login").style.display="flex";
+function saveKey(){KEY=$("#key").value.trim();store("dk",KEY);$("#login").style.display="none"}
+let speak=store("speak")!=="0";const setMute=()=>{$("#mute").textContent=speak?"Ton an":"Ton aus";$("#mute").classList.toggle("on",speak)};setMute();
+$("#mute").onclick=()=>{speak=!speak;store("speak",speak?"1":"0");setMute()};
+function add(cls,text,img){$("#hint")&&$("#hint").remove();const d=document.createElement("div");d.className="m "+cls;if(img){const i=new Image();i.src=img;d.appendChild(i)}d.appendChild(document.createTextNode(text));$("#log").appendChild(d);$("#log").scrollTop=1e9;return d}
+const st=t=>$("#st").textContent=t||"";
+// ---- Kamera ----
+let stream=null,facing="environment";
+async function camOn(){try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280}},audio:false});$("#cam").srcObject=stream;document.body.classList.add("camon");$("#camb").classList.add("on");$("#flip").style.display=""}catch(e){st("Kamera geht nicht: "+e.message)}}
+function camOff(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;document.body.classList.remove("camon");$("#camb").classList.remove("on");$("#flip").style.display="none"}
+$("#camb").onclick=()=>stream?camOff():camOn();
+$("#flip").onclick=()=>{facing=facing==="environment"?"user":"environment";camOff();camOn()};
+function snap(){if(!stream)return null;const v=$("#cam"),c=document.createElement("canvas"),s=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight));c.width=v.videoWidth*s;c.height=v.videoHeight*s;c.getContext("2d").drawImage(v,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.8)}
+// ---- Mikrofon: 16 kHz PCM ----
+let ac=null,micS=null,proc=null,chunks=[],recording=false;
+async function recStart(){
+  if(busy)return;try{
+  if(!micS)micS=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}});
+  ac=ac||new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
+  const src=ac.createMediaStreamSource(micS);proc=ac.createScriptProcessor(4096,1,1);chunks=[];
+  proc.onaudioprocess=e=>{if(recording)chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)))};
+  src.connect(proc);proc.connect(ac.destination);recording=true;$("#talk").classList.add("rec");$("#talk").textContent="HÖRE";st("");
+  if(navigator.vibrate)navigator.vibrate(20)}catch(e){st("Mikrofon geht nicht: "+e.message)}}
+function toPcm16(){const n=chunks.reduce((a,c)=>a+c.length,0),all=new Float32Array(n);let o=0;for(const c of chunks){all.set(c,o);o+=c.length}
+  const r=ac.sampleRate/16000,m=Math.floor(n/r),out=new Int16Array(m);for(let i=0;i<m;i++){const v=all[Math.floor(i*r)];out[i]=Math.max(-1,Math.min(1,v))*32767}
+  let b="";const u=new Uint8Array(out.buffer);for(let i=0;i<u.length;i+=32768)b+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return [btoa(b),m/16000]}
+async function recStop(){if(!recording)return;recording=false;$("#talk").classList.remove("rec");$("#talk").textContent="HALTEN";if(proc){proc.disconnect();proc=null}
+  const [pcm,sec]=toPcm16();if(sec<0.5){st("Zu kurz, halt den Knopf beim Sprechen.");return}send({pcm_b64:pcm})}
+const T=$("#talk");T.addEventListener("pointerdown",e=>{e.preventDefault();recStart()});["pointerup","pointercancel","pointerleave"].forEach(ev=>T.addEventListener(ev,recStop));
+// ---- Senden ----
+let busy=false,audio=null;
+async function send(body){
+  if(busy)return;busy=true;T.classList.add("busy");const img=snap();if(img)body.img_b64=img.split(",")[1];body.speak=speak;
+  const me=body.text?add("me",body.text,img):(img?add("me","🎙 …",img):add("me","🎙 …"));st("Jarvis denkt …");
+  try{const r=await fetch("/api/app/talk",{method:"POST",headers:{"content-type":"application/json","x-dash-key":KEY},body:JSON.stringify(body)});
+    if(r.status===401){$("#login").style.display="flex";throw new Error("Schlüssel falsch")}
+    const d=await r.json();if(!body.text)me.lastChild.textContent=d.heard||"(nichts verstanden)";
+    add("j",d.reply||"…");st("");
+    if(d.audio_b64){if(audio)audio.pause();audio=new Audio("data:"+d.mime+";base64,"+d.audio_b64);audio.play().catch(()=>{})}}
+  catch(e){st("Fehler: "+e.message)}finally{busy=false;T.classList.remove("busy")}}
+$("#send").onclick=()=>{const t=$("#txt").value.trim();if(t){$("#txt").value="";send({text:t})}};
+$("#txt").addEventListener("keydown",e=>{if(e.key==="Enter")$("#send").onclick()});
+</script></body></html>

@@ -75,6 +75,9 @@ def beep_file():
         with wave.open(p, "wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(sig.tobytes())
     return p
 def beep(): subprocess.Popen(["paplay", beep_file()], stderr=subprocess.DEVNULL)
+def soft_beep(): subprocess.Popen(["paplay", "--volume=24000", beep_file()], stderr=subprocess.DEVNULL)      # leiser: "ich hoere noch zu"
+FOLLOWUP_MAX = int(os.environ.get("JARVIS_FOLLOWUP", "3"))    # Nachfragen ohne Wakeword (0 = aus)
+FOLLOWUP_WIN = float(os.environ.get("JARVIS_FOLLOWUP_WIN", "6"))
 def call_app_active() -> bool:
     try: return bool(CALL_APPS.search(subprocess.run(["pactl", "list", "source-outputs"], capture_output=True, text=True, timeout=3).stdout))
     except Exception: return False
@@ -169,10 +172,13 @@ async def dictate(mic, floor):
         txt = dict_text(t); log(f"diktat: {txt!r}"); await asyncio.to_thread(pc_agent.type_text, txt + " ")
 
 async def main():
-    path = [x for x in openwakeword.get_pretrained_model_paths() if "hey_jarvis" in x]
-    oww = Model(wakeword_model_paths=path, vad_threshold=0.5)
+    WAKE = os.environ.get("JARVIS_WAKE", "1") != "0"          # 0 = kein Mikrofon/kein "Hey Jarvis", PC bleibt fernsteuerbar
+    if WAKE:
+        path = [x for x in openwakeword.get_pretrained_model_paths() if "hey_jarvis" in x]
+        oww = Model(wakeword_model_paths=path, vad_threshold=0.5)
     log("lade Whisper ..."); await asyncio.to_thread(warmup); log("Whisper bereit")
-    mic = Mic(); mtask = asyncio.create_task(mic.run())
+    if WAKE: mic = Mic(); mtask = asyncio.create_task(mic.run())
+    else: mic = None; mtask = asyncio.create_task(asyncio.sleep(0)); log("Wakeword AUS: nur Fernsteuerung, Mikrofon bleibt zu")
     ring = collections.deque(maxlen=int(1.6 / FR_S)); hits = 0; st = {"muted": False, "play": None}; strict = False; last = 0; last_log = 0; mx_lv = mx_sc = 0.0; last_pegel = time.time(); floor = 250.0
     async with websockets.connect(f"{CFG['server']}?device=pc", additional_headers={"Authorization": f"Bearer {CFG['token']}"}, max_size=2**24) as ws:
         log("verbunden")
@@ -238,6 +244,10 @@ async def main():
                     res = await asyncio.to_thread(pc_agent.do, d["action"], d.get("args", {}))
                     await ws.send(json.dumps({"type": "pc_result", "id": d["id"], "result": res}))
         lt = asyncio.create_task(listener())
+        if not WAKE:
+            try: await lt
+            finally: lt.cancel()
+            return
         try:
             while True:
                 if lt.done(): break
@@ -278,10 +288,20 @@ async def main():
                 if cmd:
                     save_snip(cmd, "cmd"); log(f"cmd-Audio {len(cmd)/32000:.2f}s, wake_end={wend:.2f}s, tail={len(tail)} Frames")
                     t1 = time.time(); text = await asyncio.to_thread(stt_cmd, cmd); log(f"befehl {text!r} (STT {time.time()-t1:.2f}s)")
-                    if text.strip():
+                    rounds = 0
+                    while text.strip():                                     # Gespraech: nach der Antwort ohne Wakeword nachfragen
                         evt["done"].clear(); await ws.send(json.dumps({"type": "text", "text": text}))
                         try: await asyncio.wait_for(evt["done"].wait(), 60)
                         except asyncio.TimeoutError: pass
+                        rounds += 1
+                        if rounds > FOLLOWUP_MAX or strict or st["muted"] or st.get("dict"): break
+                        await asyncio.sleep(0.25); mic.flush(); soft_beep()
+                        nxt = await record_command(mic, (), floor, start_window=FOLLOWUP_WIN)
+                        if not nxt: log("nachfrage: nichts gesagt"); break
+                        sp = await speaker_score(nxt)
+                        if sp is not None and sp < SPK_THR["normal"] - 0.05: log(f"nachfrage: andere Stimme ({sp:.2f})"); break
+                        text = await asyncio.to_thread(stt_cmd, nxt); log(f"nachfrage {text!r}")
+                        if re.fullmatch(r"(danke|danke schön|dankeschön|danke dir|nein|nö|ne|nee|passt|das wars|das war's|das war es|nichts|okay|ok|alles klar|gut)[ .!]*", text.lower().strip()): break
                 mic.flush(); oww.reset(); ring.clear()
         finally: lt.cancel(); mtask.cancel(); mic.stop()
 

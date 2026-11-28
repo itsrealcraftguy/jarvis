@@ -37,6 +37,7 @@ TOOL_PHRASE = {"kalender_termine": "Ich schaue in deinen Kalender.", "kalender_e
                "hausaufgaben": "Ich sehe bei den Hausaufgaben nach.", "gmail_suchen": "Ich durchsuche deine Mails.", "gmail_lesen": "Ich lese die Mail kurz.", "gmail_entwurf": "Ich schreibe den Entwurf.",
                "whatsapp_vorschlagen": "Ich formuliere die Nachricht.", "whatsapp_sprachnachricht_vorschlagen": "Ich spreche die Nachricht ein.", "jarvis_befehl": "Ich kümmere mich drum.",
                "WebSearch": "Ich schaue kurz im Internet nach.", "web_search": "Ich schaue kurz im Internet nach.", "WebFetch": "Ich lese mir das kurz durch.", "web_fetch": "Ich lese mir das kurz durch."}
+GUARD_TEXT = "Hallo, hier ist Jarvis, der persönliche Assistent meines Besitzers. Ich spreche ausschließlich mit ihm. Bitte kontaktiere ihn direkt. Auf Wiederhören."
 KEEPALIVE = ["Bin gleich so weit, Boss.", "Noch einen kleinen Moment.", "Fast fertig, Boss.", "Ich bin noch dran."]
 _FILL: dict = {}
 def filler_pcm(phrase: str) -> bytes:
@@ -54,7 +55,7 @@ def quick_reply(text: str):
         if re.match(rx, t): return random.choice(opts)
     return None
 def warm_fillers():
-    for p in list(HINT_PHRASE.values()) + list(TOOL_PHRASE.values()) + KEEPALIVE + [o for _, opts in QUICK for o in opts]:
+    for p in [GUARD_TEXT] + list(HINT_PHRASE.values()) + list(TOOL_PHRASE.values()) + KEEPALIVE + [o for _, opts in QUICK for o in opts]:
         try: filler_pcm(p)
         except Exception: pass
 
@@ -122,7 +123,9 @@ class Call(pj.Call):
         for i, mi in enumerate(ci.media):
             if mi.type == pj.PJMEDIA_TYPE_AUDIO and mi.status == pj.PJSUA_CALL_MEDIA_ACTIVE:
                 if self.port is None: self.port = Port()
-                am = pj.AudioMedia.typecastFromMedia(self.getMedia(i)); am.startTransmit(self.port); self.port.startTransmit(am)
+                am = pj.AudioMedia.typecastFromMedia(self.getMedia(i))
+                if getattr(self, "guard", False): self.port.startTransmit(am)          # Call Guard: nur sprechen, Anrufer-Audio wird NICHT angeschlossen
+                else: am.startTransmit(self.port); self.port.startTransmit(am)
     def hang(self):
         try: p = pj.CallOpParam(); self.hangup(p)
         except Exception: pass
@@ -202,11 +205,26 @@ class Call(pj.Call):
         msg = (f"📞 Bestätigungsanruf mitgehört. Code: {code[:3]}-{code[3:]}" if code else "📞 Bestätigungsanruf mitgehört, aber keinen sicheren Code erkannt.") + (f"\nGehört: „{txt[:220]}“" if txt else "")
         try: notify.text(msg)
         except Exception: pass
+    def guard_speak(self):
+        """JARVIS Call Guard: fremde/unbekannte Nummer. Kein Zuhoeren, keine Aufnahme, kein STT, kein Claude."""
+        try:
+            time.sleep(0.8)
+            self.port.speak(filler_pcm(GUARD_TEXT))
+            t0 = time.time()
+            while self.port.speaking() and time.time() - t0 < 20: time.sleep(0.05)
+            time.sleep(0.6)
+        except Exception as e: log.warning("Call Guard: %s", e)
+        finally:
+            self.hang()
+            who = getattr(self, "caller", "") or "unterdrückte Nummer"
+            log.info("Call Guard: Anruf von %s abgewiesen", who)
+            threading.Thread(target=lambda: notify.text(f"🛡️ Call Guard: {who} hat um {time.strftime('%H:%M')} angerufen. Ich habe nur kurz gesagt, dass ich ausschließlich mit dir spreche, und aufgelegt."), daemon=True).start()
     def talk(self):
         ep.libRegisterThread("talk"); t0 = time.time()
         while self.port is None and time.time() - t0 < 5: time.sleep(0.05)
         if self.port is None: return
         if getattr(self, "verify", False): return self.verify_listen()
+        if getattr(self, "guard", False): return self.guard_speak()
         try:
             t1 = time.time()                                  # erst sprechen, wenn der Audiopfad zum Anrufer steht (eingehende Pakete) + Puffer
             while self.port.rx.qsize() < 5 and time.time() - t1 < 3: time.sleep(0.05)
@@ -262,9 +280,10 @@ class Acc(pj.Account):
         from jarvis.core import state as _st
         if time.time() < float(_st.get("verify_until", 0) or 0):          # Bestaetigungsmodus (z. B. WhatsApp-Anruf mit Code): annehmen, zuhoeren, Code an den Boss
             log.info("Bestaetigungsmodus: nehme Anruf an"); c.verify = True; op = pj.CallOpParam(); op.statusCode = 200; c.answer(op); return
-        if ALLOW and not any(caller.endswith(a[-9:]) for a in ALLOW):
-            log.warning("Anruf abgelehnt (nicht erlaubt): %s", caller); op = pj.CallOpParam(); op.statusCode = 403; c.answer(op)
-            threading.Thread(target=lambda: notify.text(f"📞 Anruf von unbekannter Nummer abgewiesen: {caller}"), daemon=True).start(); return
+        digits = re.sub(r"\D", "", caller)
+        if not ALLOW or len(digits) < 6 or not any(caller.endswith(a[-9:]) for a in ALLOW):       # fremd, unbekannt oder unterdrueckt
+            log.warning("Call Guard: fremder Anruf von %s", caller); c.guard = True; c.caller = caller if len(digits) >= 6 else ""
+            op = pj.CallOpParam(); op.statusCode = 200; c.answer(op); return
         if not ALLOW: threading.Thread(target=lambda: notify.text(f"📞 Jarvis wurde angerufen von {caller}"), daemon=True).start()
         op = pj.CallOpParam(); op.statusCode = 200; c.answer(op)
 

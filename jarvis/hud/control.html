@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jarvis · Kontrollzentrum</title>
+<style>
+:root{--bg:#06090e;--fg:#e8f1f8;--dim:#8494a3;--ice:#bfe9ff;--ok:#7dffb0;--bad:#ff7a8a;--warn:#ffd27a;--panel:rgba(14,22,32,.66);--line:rgba(200,230,255,.13)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:radial-gradient(ellipse at 50% -10%,#14202e 0%,#06090e 60%) fixed,var(--bg);color:var(--fg);font-family:"JetBrains Mono","IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;min-height:100%}
+body{padding:max(16px,env(safe-area-inset-top)) 16px 40px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1400px;margin:0 auto 14px}
+h1{font-size:12px;letter-spacing:.42em;font-weight:500;text-shadow:0 0 14px rgba(160,220,255,.5)}h1::before{content:"[ ";color:var(--dim)}h1::after{content:" ]";color:var(--dim)}
+#clock{color:var(--dim);letter-spacing:.2em;font-size:11px}
+.sp{flex:1}
+a.btn,button{font:inherit;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--fg);background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:2px;padding:7px 11px;cursor:pointer;text-decoration:none}
+button:hover,a.btn:hover{border-color:var(--ice);box-shadow:0 0 12px rgba(160,220,255,.2)}
+button.halt{border-color:rgba(255,122,138,.5);color:#ffd0d6}button.halt.on{background:rgba(255,122,138,.18);border-color:var(--bad)}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;max-width:1400px;margin:0 auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:14px 15px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);min-width:0}
+.card.wide{grid-column:span 2}@media(max-width:720px){.card.wide{grid-column:auto}}
+h2{font-size:10.5px;letter-spacing:.38em;text-transform:uppercase;color:var(--ice);font-weight:500;margin-bottom:10px;display:flex;gap:8px;align-items:center}
+h2 small{margin-left:auto;color:var(--dim);letter-spacing:.08em;text-transform:none;font-size:10.5px}
+.row{display:flex;gap:8px;align-items:baseline;padding:5px 0;border-bottom:1px dashed rgba(200,230,255,.07)}.row:last-child{border-bottom:0}
+.row .k{color:var(--dim);min-width:84px;flex-shrink:0}.row .v{flex:1;min-width:0;overflow-wrap:anywhere}
+.dot{width:7px;height:7px;transform:rotate(45deg);display:inline-block;flex-shrink:0;margin-right:2px}.dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}.dot.bad{background:var(--bad);box-shadow:0 0 8px var(--bad)}.dot.dim{background:#3a4654}
+.x{margin-left:auto;background:none;border:0;color:var(--dim);font-size:13px;padding:0 4px;letter-spacing:0;cursor:pointer}.x:hover{color:var(--bad);box-shadow:none}
+.chk{cursor:pointer}.chk:hover .v{text-decoration:line-through;color:var(--dim)}
+.big{font-size:28px;letter-spacing:.04em;font-weight:500}.big small{font-size:12px;color:var(--dim);margin-left:6px}
+.bar{height:4px;background:rgba(255,255,255,.07);margin-top:6px}.bar i{display:block;height:100%;background:linear-gradient(90deg,#7fd0ff,#e6f6ff)}
+.muted{color:var(--dim)}.tag{font-size:10px;color:var(--dim);border:1px solid var(--line);padding:1px 5px;margin-left:6px;letter-spacing:.08em}
+input{font:inherit;width:100%;background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--fg);padding:7px 9px;border-radius:2px;outline:none}input:focus{border-color:var(--ice)}
+.add{display:flex;gap:6px;margin-top:8px}.add input{flex:1}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:rgba(10,18,28,.92);border:1px solid var(--line);padding:9px 16px;opacity:0;transition:opacity .25s;max-width:min(560px,calc(100vw - 32px));z-index:9}#toast.on{opacity:1}
+#login{max-width:380px;margin:18vh auto;display:none}#login .card{padding:22px}
+.mem{padding:7px 0;border-bottom:1px dashed rgba(200,230,255,.07)}.mem b{font-weight:500}.mem p{color:var(--dim);margin-top:3px;font-size:12px}
+</style></head><body>
+<div id="login"><div class="card"><h2>Zugang</h2><p class="muted" style="margin-bottom:10px">Schlüssel fürs Kontrollzentrum (bekommst du von Jarvis per WhatsApp).</p><input id="key" type="password" autocomplete="off"><div class="add"><button onclick="saveKey()">Öffnen</button></div></div></div>
+<header id="hdr" style="display:none"><h1 id="t">JARVIS · KONTROLLZENTRUM</h1><span id="clock"></span><span class="sp"></span>
+<a class="btn" href="/brain">Gehirn</a><button id="haltb" class="halt" onclick="toggleHalt()">Not-Aus</button><button onclick="load()">↻</button></header>
+<main id="m" style="display:none"></main><div id="toast"></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);let K="";try{K=new URLSearchParams(location.search).get("k")||localStorage.getItem("dashKey")||"";if(K)localStorage.setItem("dashKey",K)}catch(e){}
+if(location.search.includes("k="))history.replaceState(null,"",location.pathname);
+let D=null;
+const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const SCR="-=+*/\\<>_#:.";function scramble(el,txt){const t0=performance.now(),L=txt.length;clearInterval(el._s);el._s=setInterval(()=>{const k=Math.min(1,(performance.now()-t0)/600),n=Math.floor(k*L);let o=txt.slice(0,n);for(let i=n;i<L;i++)o+=txt[i]===" "?" ":SCR[(Math.random()*SCR.length)|0];el.textContent=o;if(k>=1){clearInterval(el._s);el.textContent=txt}},33)}
+function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),3500)}
+function saveKey(){K=$("#key").value.trim();try{localStorage.setItem("dashKey",K)}catch(e){}load()}
+async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",headers:{"X-Dash-Key":K,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});if(r.status===401){$("#login").style.display="block";$("#hdr").style.display=$("#m").style.display="none";throw new Error("auth")}return r.json()}
+async function act(a){try{const r=await api("/api/control/action",a);toast(r.msg||"ok");load()}catch(e){}}
+function toggleHalt(){act({action:"halt",on:!D.halt})}
+const ago=s=>{if(s==null)return"–";s=Math.max(0,s);return s<90?`vor ${Math.round(s)} s`:s<5400?`vor ${Math.round(s/60)} Min`:`vor ${Math.round(s/3600)} Std`};
+const dfmt=d=>{const x=new Date(d+"T00:00");const t=new Date();t.setHours(0,0,0,0);const k=Math.round((x-t)/864e5);return k===0?"heute":k===1?"morgen":["So","Mo","Di","Mi","Do","Fr","Sa"][x.getDay()]+" "+x.getDate()+"."+(x.getMonth()+1)+"."};
+function card(title,inner,cls="",extra=""){return `<section class="card ${cls}"><h2>${title}${extra?`<small>${extra}</small>`:""}</h2>${inner}</section>`}
+function rows(arr,empty){return arr.length?arr.join(""):`<div class="muted">${empty}</div>`}
+function render(){
+  const d=D,h=[];
+  $("#haltb").classList.toggle("on",d.halt);$("#haltb").textContent=d.halt?"Not-Aus AN":"Not-Aus";
+  h.push(card("Systeme",rows(d.systems.map(s=>`<div class="row"><span class="dot ${s.ok?"ok":s.name==="Echo Show"||s.name==="PC"?"dim":"bad"}"></span><span class="k">${esc(s.name)}</span><span class="v muted">${esc(s.info)}</span></div>`),""),"",d.systems.every(s=>s.ok||s.name==="Echo Show"||s.name==="PC")?"alles ok":"Achtung"));
+  const p=d.presence;h.push(card("Boss",`<div class="big">${p.home?"zu Hause":p.home===false?"unterwegs":"?"}<small>${p.since?ago(Date.now()/1000-p.since):""}</small></div><div class="muted" style="margin-top:6px">${esc(p.where)}</div><div class="muted" style="margin-top:4px">Standort ${ago(p.loc_age)}</div>`));
+  const T=d.today;h.push(card("Heute & Woche",`<div class="muted" style="margin-bottom:8px">${esc(T.weather)}</div>`+rows(T.events.map(e=>`<div class="row"><span class="k">${dfmt(e.d)} ${e.t}</span><span class="v">${esc(e.n)}</span></div>`),"Keine Termine in den nächsten 7 Tagen.")+(T.exams.length?`<h2 style="margin-top:12px">Proben</h2>`+T.exams.map(e=>`<div class="row"><span class="k">${dfmt(e.d)}</span><span class="v">${esc(e.n)}</span></div>`).join(""):"")+(T.homework.length?`<h2 style="margin-top:12px">Hausaufgaben</h2>`+T.homework.map(e=>`<div class="row"><span class="k">bis ${dfmt(e.d)}</span><span class="v">${esc(e.n)}</span></div>`).join(""):""),"wide"));
+  const L=d.lists,names=Object.keys(L);if(!names.includes("einkauf"))names.unshift("einkauf");
+  h.push(card("Listen",names.map(n=>`<h2 style="margin-top:6px">${esc(d.list_titles[n]||n)}${(L[n]||[]).length?`<small><a href="#" onclick="act({action:'list_clear',list:'${esc(n)}'});return false" style="color:var(--dim)">leeren</a></small>`:""}</h2>`+rows((L[n]||[]).map(it=>`<div class="row chk" title="abhaken" onclick='act({action:"list_done",list:${JSON.stringify(n)},item:${JSON.stringify(it)}})'><span class="k">☐</span><span class="v">${esc(it)}</span></div>`),"leer")).join("")+`<div class="add"><input id="li" placeholder="Auf die Einkaufsliste …"><button onclick="if($('#li').value)act({action:'list_add',list:'einkauf',item:$('#li').value})">+</button></div>`));
+  h.push(card("Aufträge",rows(d.tasks.slice().reverse().map(x=>`<div class="row"><span class="k">${x.id}. ${esc(x.status)}</span><span class="v">${esc(x.t)}<span class="tag">${x.mode==="night"?"Nacht":"sofort"}</span></span>${x.status==="wartet"||x.status==="läuft"?`<button class="x" title="abbrechen" onclick="act({action:'task_cancel',id:${x.id}})">✕</button>`:""}</div>`),"Keine Aufträge.")+`<div class="add"><input id="ti" placeholder="Nachtauftrag: recherchier …"><button onclick="if($('#ti').value)act({action:'task_add',mode:'night',t:$('#ti').value})">🌙</button></div>`));
+  h.push(card("Beobachte ich",rows(d.watches.map(w=>`<div class="row"><span class="k">${w.id}.</span><span class="v">${esc(w.label)}${w.cond?`<span class="tag">wenn: ${esc(w.cond)}</span>`:""}</span><button class="x" onclick="act({action:'watch_remove',id:${w.id}})">✕</button></div>`),"Nichts. Sag z. B. „sag Bescheid, wenn ein neues Minecraft-Update kommt“.")));
+  h.push(card("Erinnerungen",rows(d.reminders.map(r=>`<div class="row"><span class="k">${esc(r.when)}</span><span class="v">${esc(r.kind)} ${esc(r.what)}</span><button class="x" onclick='act({action:"reminder_remove",id:${JSON.stringify(r.id)}})'>✕</button></div>`).concat(d.place_reminders.map(r=>`<div class="row"><span class="k">📍 ${esc(r.when.replace("enter:","bei ").replace("leave:","weg von ").replace(/^home$/,"heimkommen").replace(/^leave$/,"losgehen"))}</span><span class="v">${esc(r.text)}</span><button class="x" onclick='act({action:"place_reminder_remove",when:${JSON.stringify(r.when)},text:${JSON.stringify(r.text)}})'>✕</button></div>`)),"Keine.")));
+  h.push(card("Orte",rows(d.places.map(p=>`<div class="row"><span class="k">📍 ${esc(p.name)}</span><span class="v muted">${esc(p.addr||"")}</span>${p.name!=="Zuhause"?`<button class="x" onclick='act({action:"place_remove",name:${JSON.stringify(p.name)}})'>✕</button>`:""}</div>`),"Keine Orte.")));
+  if(d.pc&&d.pc.i){const i=d.pc.i,g=i.gpu||{},s=(i.ssd||[])[0]||{},n=i.net||{},age=Math.round((Date.now()/1000-d.pc.ts)/60);
+    const R=(k,v)=>`<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`;
+    h.push(card("PC",R("CPU",`${i.cpu_temp??"–"} °C <span class="muted">· ${i.cpu_pct} %</span>`)+R("Grafikkarte",`${g.temp??"–"} °C <span class="muted">· ${g.util??0} % · ${g.power_w??0} W</span>`)
+      +R("RAM",`${String(i.ram_used_gb).replace(".",",")} / ${Math.round(i.ram_total_gb)} GB`)+R("SSD",`${s.temp??"–"} °C <span class="muted">· ${s.wear_pct??"–"} % abgenutzt</span>`)
+      +(i.disks||[]).map(x=>R(x.mount=="/"?"System":"Home",`${x.free_gb} GB frei`)).join("")+R("Internet",n.ping_ms!=null?`${n.ping_ms} ms Ping`:"weg"),"",age<=1?"gerade":`vor ${age} Min`))}
+  h.push(card("Zuhause",`<div class="big">${d.energy_w!=null?d.energy_w+"<small>Watt gerade</small>":"–"}</div>`+rows(d.climate.map(c=>`<div class="row"><span class="k">${esc(c.room)}</span><span class="v">${String(c.t).replace(".",",")} °C <span class="muted">· ${c.h} %</span></span></div>`),"")));
+  if(d.eleven){const u=d.eleven.used,l=d.eleven.limit;h.push(card("Stimme",`<div class="row"><span class="k">ElevenLabs</span><span class="v">${esc(d.eleven.voice)} · ${u} / ${l} Zeichen</span></div><div class="bar"><i style="width:${Math.min(100,u/l*100)}%"></i></div>`))}
+  h.push(card("Was ich heute gemacht habe",rows(d.actions.slice().reverse().map(a=>`<div class="row"><span class="k">${new Date(a.ts*1000).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})} ${esc(a.k)}</span><span class="v muted">${esc(a.d)}</span></div>`),"Noch nichts heute."),"wide"));
+  h.push(card("Gedächtnis",`<input id="mq" placeholder="Suchen …" oninput="filterMem()" style="margin-bottom:6px"><div id="mem">`+d.memory.map(m=>`<div class="mem" data-s="${esc((m.title+" "+m.text).toLowerCase())}"><b>${esc(m.title)}</b> <span class="tag">${esc(m.area)}</span><button class="x" title="vergessen" onclick='if(confirm("Wirklich vergessen: "+${JSON.stringify(m.title)}+"?"))act({action:"memory_delete",path:${JSON.stringify(m.path)}})'>✕</button><p>${esc(m.text)}</p></div>`).join("")+`</div>`,"wide",d.memory.length+" Einträge"));
+  $("#m").innerHTML=h.join("");
+}
+function filterMem(){const q=$("#mq").value.toLowerCase();document.querySelectorAll(".mem").forEach(e=>e.style.display=!q||e.dataset.s.includes(q)?"":"none")}
+async function load(){try{D=await api("/api/control");$("#login").style.display="none";$("#hdr").style.display="flex";$("#m").style.display="grid";const q=$("#mq")?$("#mq").value:"";render();if(q){$("#mq").value=q;filterMem()}if(!load.s){load.s=1;scramble($("#t"),"JARVIS · KONTROLLZENTRUM")}}catch(e){if(String(e.message)!=="auth")toast("Verbindung zu Jarvis fehlt …")}}
+setInterval(()=>{$("#clock").textContent=new Date().toLocaleTimeString("de-DE")},1000);
+if(!K)$("#login").style.display="block";else load();setInterval(()=>{if(K&&document.visibilityState==="visible"&&!(document.activeElement&&document.activeElement.tagName==="INPUT"))load()},20000);
+</script></body></html>
