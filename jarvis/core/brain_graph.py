@@ -120,7 +120,7 @@ def _system(nodes, ctx):
     items = [("Telefon", f"SIP-Konto bei der FRITZ!Box: {ph.get('reg', 'unbekannt')}. Anruf bei mir und ich rufe bei Wichtigem an."),
              ("PC", "verbunden" if "pc" in cl else "nicht verbunden"), ("Echo Show", "verbunden" if "echo" in cl else "nicht verbunden (ausgesteckt)"),
              ("Claude", "Denkkontingent aufgebraucht" if lim else "bereit (Sonnet 5.5)"), ("Stimme", "Charon verfügbar" if gem else "Charon für heute verbraucht – Google-Stimme springt ein"),
-             ("Google", f"Anmeldung {age} Tage alt (läuft nach 7 Tagen ab)" if age is not None else "nicht angemeldet"), ("Telegram", "nur dein Chat darf mit mir schreiben"), ("WhatsApp", _wa_state()),
+             ("Google", f"angemeldet seit {age} Tagen (Produktion, kein Ablauf)" if age is not None else "nicht angemeldet"), ("Telegram", "nur dein Chat darf mit mir schreiben"), ("WhatsApp", _wa_state()),
              ("EduPage", "Stundenplan, Vertretung, Proben, Hausaufgaben alle 15 Minuten"), ("Homematic", "Lampen über die CCU, unabhängig von Amazon")]
     for lab, txt in items: _node(nodes, f"y:{lab}", lab, "system", txt, 0.9, "Zustand jetzt")
 

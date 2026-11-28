@@ -64,6 +64,7 @@ def speak_stream_to(port, text: str):
         new = _update_gain(float(np.sqrt(ss / cnt))); log.info("Telefon-Ausgabe: Satz %.1fs, Gain %.2f -> naechster %.2f", cnt / 24000, g, new)
 PHONE_SPK_THR = float(os.environ.get("PHONE_SPK_THR", 0.22))     # Telefonband: niedrigere Schwelle als am Mikro
 USE_PC = os.environ.get("PHONE_USE_PC", "0") == "1"             # optional schneller ueber PC-GPU; Standard: alles allein auf dem HP Mini
+PHONE_PROMPT = "Jarvis, Boss, Witz, Kalender, Termin, Timer, Licht, Wetter, Mails, WhatsApp, Hausaufgaben, Probe, Stundenplan."   # Woerterliste: weniger Verhoerer (Meis->Mails, Sitz->Witz)
 def stt(pcm: bytes) -> str:
     if USE_PC:
         try:
@@ -72,7 +73,7 @@ def stt(pcm: bytes) -> str:
             if j.get("text") is not None: return j["text"]
         except Exception: pass
     from jarvis.voice import stt as S
-    t0 = time.time(); r = S.transcribe_hybrid(pcm); log.info("STT lokal %.2fs: %r", time.time() - t0, r); return r
+    t0 = time.time(); r = S.transcribe_phone(pcm, prompt=PHONE_PROMPT); log.info("STT lokal %.2fs: %r", time.time() - t0, r); return r
 
 class Port(pj.AudioMediaPort):
     def __init__(self):

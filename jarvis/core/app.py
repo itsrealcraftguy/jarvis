@@ -105,14 +105,12 @@ async def mail_watch():
     state.put("mail_seen", sorted(seen)[-300:])
 
 async def google_check():
-    """Token-Gesundheit: Testmodus-Token laufen nach 7 Tagen ab -> rechtzeitig warnen."""
+    """Token-Gesundheit: 2x taeglich pruefen, bei Fehler (widerrufen/abgelaufen) Bescheid geben."""
     from jarvis.integrations import google
     import datetime as dt
     try:
         await asyncio.to_thread(google.creds); await asyncio.to_thread(google.cal().calendarList().list(maxResults=1).execute)
-        age = (time.time() - google.TOKEN.stat().st_mtime) / 86400
-        if age > 5.5 and time.time() - (state.get("google_warned", 0)) > 20 * 3600:
-            state.put("google_warned", time.time()); await asyncio.to_thread(notify.text, f"🔑 Die Google-Anmeldung ist {age:.1f} Tage alt und läuft im Testmodus nach 7 Tagen ab. Sag am PC „Hey Jarvis, Google neu anmelden“ und stimme im Firefox einmal zu, Boss.")
+        pass                                   # App ist seit 28.11. 'In Produktion': kein 7-Tage-Ablauf mehr, gewarnt wird nur noch bei echtem Fehler
     except Exception as e:
         if time.time() - state.get("google_warned", 0) > 6 * 3600:
             state.put("google_warned", time.time()); await asyncio.to_thread(notify.text, "🔑 Die Google-Anmeldung ist abgelaufen oder ungültig. Sag am PC „Hey Jarvis, Google neu anmelden“ und stimme im Firefox zu, Boss.")
