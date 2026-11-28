@@ -636,8 +636,12 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
         except Exception: _orte = ""
         _wo = f"[Der Boss wohnt in {CFG.get('ort', {}).get('name', '?')}" + (f"; seine gespeicherten Orte: {_orte}" if _orte else "") + ". Für Fahrzeiten/Wege ist das der Startort, außer er sagt etwas anderes.]\n"
         prompt = _wo + ((_pt + "\n") if _pt else "") + (("Bisheriges Gespräch:\n" + ctx + "\n") if ctx else "") + (("[Telefongespräch: höchstens 3 kurze, natürliche Sätze] " if device == "phone" else "[Sprachausgabe, kurz und natürlich sprechbar] ") if voice else ("[Chat per " + ("WhatsApp" if device == "whatsapp" else "Telegram") + ": wird gelesen, nicht gesprochen. Locker und kurz wie im Chat. Kein Markdown (keine Sternchen-Überschriften, keine [Text](Link)-Links), Links einfach als nackte URL. Code IMMER als Codeblock mit Sprache und Dateiname in der ersten Zeile, z. B. ```python flappy.py – Jarvis schickt ihn automatisch als Datei. Code nie als Mail-Entwurf.] " if device in ("whatsapp", "telegram") else "")) + "Boss: " + text
-        if on_sentence and voice: out = await claude_bridge.ask_stream(prompt, effort="low", on_sentence=on_sentence, on_tool=on_tool, images=IMAGES.get())
-        else: out, _ = await claude_bridge.ask(prompt, effort="low" if device == "phone" else "medium", images=IMAGES.get())
+        _imgs = IMAGES.get()
+        if not _imgs:
+            _fi, _note = _follow_image(device)
+            if _fi: _imgs = [_fi]; prompt = prompt.replace("Boss: " + text, _note + "Boss: " + text)
+        if on_sentence and voice: out = await claude_bridge.ask_stream(prompt, effort="low", on_sentence=on_sentence, on_tool=on_tool, images=_imgs)
+        else: out, _ = await claude_bridge.ask(prompt, effort="low" if device == "phone" else "medium", images=_imgs)
         from jarvis.core import proactive; proactive.count('claude')
         out = out or "Da bin ich gerade überfragt, Boss."
         if voice:                                              # gesprochen nicht zu lang: hoechstens ~5 Saetze / 520 Zeichen
@@ -814,7 +818,31 @@ def media_to_image(raw: bytes, kind: str):
     if raw[:8] == b"\x89PNG\r\n\x1a\n": return ("image/png", base64.b64encode(raw).decode())
     log.warning("media_to_image: %s nicht umwandelbar (%s)", kind, r.stderr[:120]); return None
 
-LAST_MEDIA = {"t": 0.0, "raw": None, "kind": None}
+LAST_MEDIA = {"t": 0.0, "raw": None, "kind": None, "img": None, "img_t": 0.0, "img_what": ""}
+FOLLOW_WIN = 600          # so lange gehoert das letzte Bild noch zu Nachfragen (WhatsApp und Telefon)
+
+def _follow_image(device: str):
+    """Letztes WhatsApp-Bild fuer Nachfragen ("und was ist das links?") -> (bild, hinweis) oder (None, "")."""
+    if device not in ("whatsapp", "phone") or not LAST_MEDIA.get("img") or time.time() - LAST_MEDIA.get("img_t", 0) > FOLLOW_WIN: return None, ""
+    mins = max(1, round((time.time() - LAST_MEDIA["img_t"]) / 60))
+    return LAST_MEDIA["img"], f"[Das ist {LAST_MEDIA.get('img_what') or 'ein Bild'}, das der Boss dir vor {mins} Minute{'n' if mins > 1 else ''} auf WhatsApp geschickt hat. Es liegt nochmal bei. Nutze es nur, wenn die Frage dazu passt.] "
+
+async def _phone_owner_call() -> bool:
+    import httpx
+    try: return bool((await asyncio.to_thread(httpx.get, "http://127.0.0.1:8081/status", timeout=2)).json().get("owner_call"))
+    except Exception: return False
+
+async def _phone_about_image(what: str, text: str):
+    """Waehrend eines Telefonats geschicktes Bild: Antwort am Telefon sprechen."""
+    import httpx
+    tok = IMAGES.set([LAST_MEDIA["img"]])
+    try:
+        q = f"[Der Boss telefoniert gerade mit dir und schickt dir dabei auf WhatsApp {what}. Antworte am Telefon: höchstens 3 kurze, natürliche Sätze, sprechbar, ohne Listen.] " + (text or "Sag kurz, was du siehst.")
+        out = await answer(q, "phone")
+    finally: IMAGES.reset(tok)
+    if out:
+        try: await asyncio.to_thread(httpx.post, "http://127.0.0.1:8081/say", json={"text": out}, timeout=60)
+        except Exception as e: log.warning("phone say: %s", str(e)[:80])
 PFP = re.compile(r"(profil\s*bild|profilfoto|\bpb\b|avatar)", re.I)
 EXT = {"python": "py", "py": "py", "javascript": "js", "js": "js", "html": "html", "css": "css", "java": "java", "bash": "sh", "sh": "sh", "json": "json", "c": "c", "cpp": "cpp", "rust": "rs", "go": "go", "typescript": "ts", "ts": "ts", "lua": "lua", "yaml": "yml", "sql": "sql", "kotlin": "kt", "csharp": "cs", "cs": "cs"}
 def chat_out(text: str):
@@ -864,11 +892,15 @@ async def wa_in(body: dict):
         if body.get("media_b64"):
             kind = body.get("media_kind") or "image"; img = await asyncio.to_thread(media_to_image, base64.b64decode(body["media_b64"]), kind)
             if not img: await asyncio.to_thread(whatsapp.bot_text, "Das konnte ich leider nicht öffnen, Boss.", jid); return
-            IMAGES.set([img])
+            IMAGES.set([img]); LAST_MEDIA["img"] = img; LAST_MEDIA["img_t"] = time.time()
             what = {"image": "ein Bild", "sticker": "einen Sticker", "gif": "ein GIF (hier als 4 Einzelbilder gleichmäßig über die Länge, links oben zuerst)", "video": "ein Video (hier als 6 Einzelbilder gleichmäßig über die ganze Länge, zeilenweise von links oben)"}.get(kind, "ein Bild")
             if kind == "video":
                 snd = await asyncio.to_thread(media_sound, base64.b64decode(body["media_b64"]))
                 if snd: what += f". Ton: {snd}"
+            LAST_MEDIA["img_what"] = what
+            if await _phone_owner_call():                       # er telefoniert gerade mit Jarvis -> Antwort kommt am Telefon
+                asyncio.create_task(_phone_about_image(what, text))
+                await asyncio.to_thread(whatsapp.bot_text, "👀 Hab's, erzähl ich dir am Telefon.", jid); return
             text = f"[Der Boss schickt dir auf WhatsApp {what}.] " + (text or "Reagier kurz und locker darauf, wie ein Kumpel im Chat. Sag, was du siehst, wenn es passt.")
         reply = await answer(text, "whatsapp")
         if not reply: return

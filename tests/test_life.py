@@ -52,4 +52,13 @@ class Typos(unittest.TestCase):
         self.assertIn("nicht", fix_typos("er antwortet nicht"))
         self.assertEqual(fix_typos("mach das lciht an"), "mach das licht an")
 
+class FollowImage(unittest.TestCase):
+    def test_window(self):
+        import time
+        import jarvis.core.app as a
+        a.LAST_MEDIA.update(img=("image/jpeg", "x"), img_t=time.time() - 60, img_what="ein Bild")
+        img, note = a._follow_image("whatsapp"); self.assertTrue(img); self.assertIn("1 Minute", note)
+        self.assertIsNone(a._follow_image("pc")[0])
+        a.LAST_MEDIA["img_t"] = time.time() - 700; self.assertIsNone(a._follow_image("phone")[0])
+
 if __name__ == "__main__": unittest.main()

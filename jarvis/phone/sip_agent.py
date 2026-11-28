@@ -299,13 +299,30 @@ def start():
     ac.sipConfig.authCreds.append(pj.AuthCredInfo("digest", "*", USER, 0, PASSWORD)); ac.mediaConfig.srtpUse = pj.PJMEDIA_SRTP_DISABLED
     acc = Acc(); acc.create(ac)
 
+def _owner_call():
+    """Laufendes Gespraech mit dem Boss (nicht Call Guard, nicht Bestaetigungsanruf)."""
+    for c in CALLS:
+        try:
+            if c.active and getattr(c, "port", None) and not getattr(c, "guard", False) and not getattr(c, "verify", False): return c
+        except Exception: pass
+    return None
+
 class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         d = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}"); ep.libRegisterThread("http")
         if self.path == "/call":
             num = re.sub(r"[^0-9+]", "", d["number"]); c = Call(acc, greeting=d.get("message"), hangup_after=d.get("hangup_after", False)); CALLS.append(c)
             op = pj.CallOpParam(True); c.makeCall(f"sip:{num}@{REG}", op); out = {"ok": True}
-        elif self.path == "/status": out = {"reg": acc.getInfo().regStatusText, "calls": len([c for c in CALLS if c.active])}
+        elif self.path == "/status": out = {"reg": acc.getInfo().regStatusText, "calls": len([c for c in CALLS if c.active]), "owner_call": bool(_owner_call())}
+        elif self.path == "/say":                       # waehrend des Gespraechs mit dem Boss etwas sagen (z. B. zu einem WhatsApp-Bild)
+            c = _owner_call()
+            if c and c.port and d.get("text"):
+                try:
+                    t0 = time.time()
+                    while c.port.speaking() and time.time() - t0 < 15: time.sleep(0.1)
+                    speak_stream_to(c.port, d["text"]); out = {"ok": True}
+                except Exception as e: out = {"ok": False, "error": str(e)[:100]}
+            else: out = {"ok": False, "error": "kein Gespraech"}
         else: out = {"ok": False}
         b = json.dumps(out).encode(); self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     do_GET = do_POST
