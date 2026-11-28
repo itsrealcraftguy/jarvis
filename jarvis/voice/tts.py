@@ -121,9 +121,9 @@ async def _charon_sparsam(text: str):
         pcm = polish(await asyncio.wait_for(asyncio.to_thread(_gemini, t, 150), 6)); f.write_bytes(pcm); return pcm
     except Exception: return None
 
-async def synth_stream(text: str):
+async def synth_stream(text: str, charon: bool = True):
     """Server-Stimme: je nach Config 'google' (Standard nach Wahl) oder 'edge'; bei Fehler Edge."""
-    pcm = await _charon_sparsam(text)
+    pcm = await _charon_sparsam(text) if charon else None
     if pcm:
         for i in range(0, len(pcm), 4800): yield pcm[i:i + 4800]
         return

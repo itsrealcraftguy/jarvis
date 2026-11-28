@@ -76,6 +76,13 @@ http.createServer(async (req, res) => {
       for (let i = 0; i < 60 && !lastQR; i++) await sleep(250);
       await sleep(1500); pairCode = await sock.requestPairingCode(d); console.log("Kopplungscode erzeugt"); return send(200, { code: pairCode })
     }
+    if (url.pathname === "/status_post" && req.method === "POST") {     // WhatsApp-Status (Story) - nur Jarvis-Konto, nur fuer den Boss sichtbar
+      if (MODE !== "bot") return send(403, { error: "nur Jarvis-Konto" });
+      if (!connected) return send(503, { error: "nicht verbunden" });
+      const { text } = await body(req); if (!text) return send(400, { error: "text" });
+      const viewers = [OWNER + "@s.whatsapp.net"];
+      const r = await sock.sendMessage("status@broadcast", { text }, { statusJidList: viewers, backgroundColor: "#0b1a2b", font: 3, broadcast: true }); SENT.add(r?.key?.id); console.log("Status gepostet"); return send(200, { ok: true })
+    }
     if (url.pathname === "/profile_pic" && req.method === "POST") {
       if (MODE !== "bot") return send(403, { error: "nur Jarvis-Konto" });
       if (!connected) return send(503, { error: "nicht verbunden" });

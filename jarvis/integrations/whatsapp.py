@@ -200,6 +200,9 @@ def bot_profile_pic(raw: bytes, zoom: float = 1.0) -> str:
     try: r = httpx.post(BOT + "/profile_pic", json={"image_b64": base64.b64encode(jpg).decode()}, headers=_h(), timeout=40)
     except Exception: return "Mein WhatsApp antwortet gerade nicht, Boss."
     return "Erledigt, ist jetzt mein Profilbild. Sieht gut aus, oder?" if r.status_code == 200 else "Hat nicht geklappt, Boss, WhatsApp hat das Bild abgelehnt."
+def bot_status_post(text: str) -> bool:
+    try: return httpx.post(BOT + "/status_post", json={"text": text[:650]}, headers=_h(), timeout=40).status_code == 200
+    except Exception: return False
 def bot_document(data: bytes, name: str, to: str | None = None) -> bool:
     import base64, mimetypes
     mt = mimetypes.guess_type(name)[0] or "text/plain"

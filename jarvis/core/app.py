@@ -205,6 +205,32 @@ async def weekly_job():
     from jarvis.core import proactive
     await proactive.weekly(announce)
 
+async def daily_status():
+    """20:30: kurzer Tagebuch-Status von Jarvis im eigenen WhatsApp-Status (nur der Boss sieht ihn)."""
+    from jarvis.integrations import whatsapp
+    if not whatsapp.bot_status().get("connected"): return
+    lines = []
+    try:
+        for l in (DATA_DIR / "convlog" / (time.strftime("%Y-%m-%d") + ".jsonl")).read_text().splitlines():
+            d = json.loads(l); lines.append(f"{d['t']} Boss: {d['user'][:80]} | Jarvis: {d['jarvis'][:80]}")
+    except Exception: pass
+    from jarvis.core.brain_graph import mask_codes
+    convo = mask_codes("\n".join(lines[-60:]))
+    prompt = ("Schreib den heutigen WhatsApp-Status von Jarvis: ein kurzes, lockeres Tagebuch (2 bis 4 kurze Zeilen, höchstens 300 Zeichen, gern 1-2 Emojis), "
+              "was Jarvis heute für den Boss gemacht hat oder was los war, mit einem Hauch Humor. Keine Codes, keine Telefonnummern, keine Mail-Inhalte, keine Namen Dritter. "
+              "Wenn kaum was los war, mach einen kurzen Witz darüber. Nur der Statustext, nichts sonst.\n\nHeutige Gespräche:\n" + (convo or "(heute keine)"))
+    try:
+        txt, _ = await claude_bridge.ask(prompt, context="", effort="low")
+        txt = mask_codes(txt.strip().strip('"„“'))
+        if txt and await asyncio.to_thread(whatsapp.bot_status_post, f"📓 Jarvis, {time.strftime('%d.%m.')}\n\n" + txt): log.info("Tagesstatus gepostet")
+    except Exception as e: log.warning("daily_status: %s", str(e)[:100])
+
+async def _facts_warm():
+    """Nach dem Start einmal still Kalender/Schule/Wetter abfragen: Google-Login, Kalenderliste, Wetter sind dann warm (erster Anruf sonst ~12 s)."""
+    await asyncio.sleep(12)
+    for q in ("was steht morgen an", "was steht heute an"):
+        try: t0 = time.time(); await _answer(q, "telegram"); log.info("Vorwaermen %r: %.1fs", q, time.time() - t0)
+        except Exception as e: log.warning("vorwaermen: %s", str(e)[:80])
 async def _claude_warm():
     """Haelt je einen Claude-Prozess (low/medium) bereit: spart ~0,7 s pro Antwort. Alle 5 Min alte (>15 Min) ersetzen."""
     await asyncio.sleep(8)
@@ -214,8 +240,8 @@ async def _claude_warm():
         await asyncio.sleep(300)
 @app.on_event("startup")
 async def warmup():
-    scheduler.start(announce); asyncio.create_task(hud_loop()); asyncio.create_task(build_acks()); asyncio.create_task(phrasebank.build()); asyncio.create_task(_warm_edge()); asyncio.create_task(_lag_probe()); asyncio.create_task(_claude_warm())
-    scheduler.sched.add_job(phrasebank.build, "cron", hour=9, minute=15, id="phrasebank", replace_existing=True)
+    scheduler.start(announce); asyncio.create_task(hud_loop()); asyncio.create_task(build_acks()); asyncio.create_task(phrasebank.build()); asyncio.create_task(_warm_edge()); asyncio.create_task(_lag_probe()); asyncio.create_task(_claude_warm()); asyncio.create_task(_facts_warm())
+    scheduler.sched.add_job(phrasebank.build, "cron", hour=21, minute=15, id="phrasebank", replace_existing=True)
     scheduler.sched.add_job(morning, "cron", hour=7, minute=0, id="briefing", replace_existing=True)
     scheduler.sched.add_job(mc_watch, "interval", minutes=2, id="mc", replace_existing=True)
     scheduler.sched.add_job(learn_nightly, "cron", hour=3, minute=10, id="learn", replace_existing=True)
@@ -228,6 +254,7 @@ async def warmup():
     scheduler.sched.add_job(proactive.night_run, "cron", hour=3, minute=40, id="nightshift", replace_existing=True)
     scheduler.sched.add_job(weekly_job, "cron", day_of_week="sun", hour=18, minute=0, id="weekly", replace_existing=True)
     from jarvis.integrations import presence, energy
+    scheduler.sched.add_job(daily_status, "cron", hour=20, minute=30, id="dailystatus", replace_existing=True)
     scheduler.sched.add_job(presence.poll, "interval", minutes=1, id="presence", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(energy.snapshot, "cron", minute=1, id="energy", replace_existing=True)
     from jarvis.core import brain_graph, flows; brain_graph.warm(); flows.LOOP = asyncio.get_running_loop()
@@ -450,6 +477,28 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
         if r[1] == "voice": return await asyncio.to_thread(whatsapp.propose_voice, r[2]["to"], r[2]["text"])
     if isinstance(r, tuple) and r[0] == "proactive":
         from jarvis.core import proactive; return await proactive.weekly_text()
+    if isinstance(r, tuple) and r[0] == "music":
+        if not CLIENTS.get("pc"): return "Dein PC ist gerade nicht an, Boss, da läuft kein Spotify."
+        _, cmd, args, _x = r
+        if cmd == "play" and args.get("query"):
+            q = args["query"]; cache = state.get("spotify_cache", {}) or {}; uri = cache.get(q.lower())
+            if not uri:
+                try:
+                    out, _ = await claude_bridge.ask(f"Finde auf Spotify den passendsten Treffer für: „{q}“. Ist es ein Song, nimm den Song; ist es ein Künstler, nimm die offizielle „This Is <Künstler>“-Playlist (sonst seinen bekanntesten Song); ist es eine Stimmung/ein Genre, nimm eine passende Spotify-Playlist. Antworte NUR mit der open.spotify.com-URL, sonst nichts.", context="", effort="low")
+                    mu = re.search(r"open\.spotify\.com/(?:intl-[a-z]+/)?(track|album|playlist|artist)/([A-Za-z0-9]{22})", out or "")
+                    if mu: uri = f"spotify:{mu.group(1)}:{mu.group(2)}"; cache[q.lower()] = uri; state.put("spotify_cache", dict(list(cache.items())[-100:]))
+                except Exception as e: log.warning("spotify suche: %s", str(e)[:80])
+            if not uri: return f"Zu „{q}“ hab ich auf Spotify nichts gefunden, Boss."
+            res = await pc_call("spotify", {"cmd": "open", "uri": uri}, timeout=40)
+        else: res = await pc_call("spotify", dict(args, cmd=cmd))
+        if not res.get("ok"): return "Spotify am PC reagiert gerade nicht, Boss."
+        x = res.get("result") or {}
+        if not x.get("running"): return "Spotify ist am PC nicht offen, Boss. Sag „spiel …“, dann starte ich es."
+        now = f"{x.get('title', '')} von {x.get('artist', '')}".strip(" von")
+        if cmd == "status": return (f"Gerade läuft {now}." if x.get("status") == "Playing" else f"Pausiert: {now}.") if now else "Gerade läuft nichts."
+        if cmd == "pause": return "Pausiert."
+        if cmd in ("volume", "volstep"): return f"Lautstärke {round(float(x.get('volume') or 0) * 100)} Prozent."
+        return f"Läuft: {now}." if now else "Läuft."
     if isinstance(r, tuple) and r[0] == "imgsearch":
         import httpx
         from jarvis.integrations import imagesearch, whatsapp
@@ -860,7 +909,9 @@ async def api_tts_stream(body: dict, authorization: str = Header("")):
 async def api_tts(body: dict, authorization: str = Header("")):
     if not hmac.compare_digest(authorization.removeprefix("Bearer "), os.environ.get("INTERNAL_TOKEN", "x")): raise HTTPException(401)
     from fastapi.responses import Response
-    pcm = phrasebank.compose(body["text"], "edge") or await tts.synth(body["text"], live=True)
+    if body.get("engine") == "fast":                           # Telefon-Ansagen/Fuellsaetze: Google-Stimme, kein Gemini-Kontingent
+        pcm = phrasebank.compose(body["text"], "edge") or b"".join([c async for c in tts.synth_stream(body["text"], charon=False)])
+    else: pcm = phrasebank.compose(body["text"], "edge") or await tts.synth(body["text"], live=True)
     return Response(content=pcm, media_type="application/octet-stream", headers={"X-Rate": "24000"})
 
 @app.websocket("/ws/hud")

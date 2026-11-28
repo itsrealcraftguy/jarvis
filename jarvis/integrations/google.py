@@ -78,6 +78,27 @@ def find_code(sender_hint: str) -> str | None:
         mt = re.search(r"(?:code|Code|Bestätigungscode|verification)[^0-9A-Za-z]{0,40}([0-9]{4,8})", body) or re.search(r"\b([0-9]{6})\b", body)
         if mt: return mt.group(1)
     return None
+CODE_KW = re.compile(r"(code|bestätigung|verifizier|verification|einmal|anmelde|login|sign.?in|passcode|otp|tan\b|pin\b|sicherheits)", re.I)
+def latest_code(hint: str = "", hours: int = 2):
+    """Neueste Mail mit Bestaetigungscode (optional von 'hint') -> (absender, code, minuten_alt) oder None. Wird nie geloggt/gespeichert."""
+    import email.utils, time as _t
+    g = gm(); q = f"newer_than:{hours}h" + (f" {hint}" if hint else "")
+    for m in g.users().messages().list(userId="me", q=q, maxResults=10).execute().get("messages", []):
+        d = g.users().messages().get(userId="me", id=m["id"], format="full").execute()
+        subj = _hdr(d, "Subject"); body = subj + " " + d.get("snippet", "")
+        parts = [d["payload"]] + d["payload"].get("parts", []) + [pp for p in d["payload"].get("parts", []) for pp in p.get("parts", [])]
+        for part in parts:
+            data = part.get("body", {}).get("data")
+            if data and part.get("mimeType", "").startswith("text/"): body += " " + re.sub(r"<[^>]+>", " ", base64.urlsafe_b64decode(data).decode("utf-8", "ignore"))
+        if not CODE_KW.search(body): continue
+        mt = (re.search(r"(?:code|Code|CODE|Bestätigungscode|verification|Einmal\w*|PIN|TAN|OTP)[^0-9A-Za-z]{0,60}?\b(\d{3}[ -]?\d{3}|\d{4,8}|[A-Z0-9]{3}-[A-Z0-9]{3,4})\b", body)
+              or re.search(r"\b(\d{3}[ -]\d{3})\b", body) or re.search(r"(?<![\d.,:/])\b(\d{6})\b(?![\d.,:/])", body))
+        if not mt: continue
+        who = re.sub(r"<.*?>", "", _hdr(d, "From")).strip(' "') or "unbekannt"
+        try: age = int((_t.time() - int(d.get("internalDate", "0")) / 1000) / 60)
+        except Exception: age = 0
+        return who, mt.group(1).replace(" ", ""), age
+    return None
 def draft(to: str, subject: str, body: str) -> str:
     m = MIMEText(body); m["to"] = to; m["subject"] = subject
     d = gm().users().drafts().create(userId="me", body={"message": {"raw": base64.urlsafe_b64encode(m.as_bytes()).decode()}}).execute(); return d["id"]

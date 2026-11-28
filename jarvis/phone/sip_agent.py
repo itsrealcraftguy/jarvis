@@ -25,7 +25,7 @@ def _update_gain(rms: float):
     return _G["v"]
 def say_pcm(text) -> bytes:
     """-> PCM 16 kHz s16le"""
-    r = httpx.post(f"{CORE}/api/tts", json={"text": text}, headers=TOK(), timeout=60); a = np.frombuffer(r.content, dtype=np.int16).astype(np.float32)
+    r = httpx.post(f"{CORE}/api/tts", json={"text": text, "engine": "fast"}, headers=TOK(), timeout=60); a = np.frombuffer(r.content, dtype=np.int16).astype(np.float32)
     from jarvis.core import state
     g = _update_gain(float(np.sqrt(np.mean(a ** 2)))) * float(state.get("phone_gain", 1.0))
     a, _ = _to16(a * g); a = _softclip(a)
@@ -43,8 +43,18 @@ def filler_pcm(phrase: str) -> bytes:
     """Kurze Zwischensaetze, einmal erzeugt und dann sofort abspielbar."""
     if phrase not in _FILL: _FILL[phrase] = say_pcm(phrase)
     return _FILL[phrase]
+QUICK = [(r"^(hallo|hi|hey|hey jarvis|hallo jarvis|jarvis|servus|moin|na|yo|jo|guten (morgen|tag|abend))( jarvis)?$", ["Hey Boss, was geht?", "Jo, bin da. Was brauchst du?", "Hey, ich hör dich."]),
+         (r"^(danke|dankeschön|danke dir|danke jarvis|merci|thx)$", ["Kein Ding.", "Immer gern, Boss.", "Passt schon."]),
+         (r"^(ok|okay|alles klar|gut|passt|super|cool|nice|geil)$", ["Alles klar.", "Läuft.", "Top."]),
+         (r"^(bist du (noch )?da|hörst du mich|hallo\?)$", ["Ja, bin da, Boss.", "Klar, ich hör dich."])]
+def quick_reply(text: str):
+    import random
+    t = re.sub(r"[^\wäöüß ?]", "", text.lower()).strip()
+    for rx, opts in QUICK:
+        if re.match(rx, t): return random.choice(opts)
+    return None
 def warm_fillers():
-    for p in list(HINT_PHRASE.values()) + list(TOOL_PHRASE.values()) + KEEPALIVE:
+    for p in list(HINT_PHRASE.values()) + list(TOOL_PHRASE.values()) + KEEPALIVE + [o for _, opts in QUICK for o in opts]:
         try: filler_pcm(p)
         except Exception: pass
 
@@ -222,7 +232,10 @@ class Call(pj.Call):
                     if not text.strip(): continue
                     if re.search(r"(tschüss|auflegen|das war'?s|bis später|danke jarvis|ende)", text.lower()):
                         self.port.speak(say_pcm("Bis später, Boss.")); self.wait_speech_done(); time.sleep(0.4); self.hang(); return
-                    self.answer_streamed(text); self.wait_speech_done(barge=True); last_act = time.time()
+                    q = quick_reply(text)
+                    if q: self.port.speak(filler_pcm(q)); log.info("Sofort-Antwort: %r", q)
+                    else: self.answer_streamed(text)
+                    self.wait_speech_done(barge=True); last_act = time.time()
                     if getattr(self, "barge", None): buf = list(self.barge); voiced = len(buf); silent = 0; started = True; self.barge = []
                 elif started and time.time() - last_act > 12: buf = []; voiced = 0; silent = 0; started = False
                 if time.time() - last_act > 45 and not started: self.port.speak(say_pcm("Ich lege dann mal auf, Boss.")); self.wait_speech_done(); self.hang(); return

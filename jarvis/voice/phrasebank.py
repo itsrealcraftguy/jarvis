@@ -26,7 +26,9 @@ def _trim(pcm: bytes) -> bytes:
     if len(idx): a = a[max(0, idx[0] - 600): idx[-1] + 2400]
     n = min(len(a), 1800); a[-n:] *= np.linspace(1, 0, n); return a.astype(np.int16).tobytes()
 def _gpath(key): return D / f"{key}.g.pcm"
-async def build(max_gemini: int = 25):
+async def build(max_gemini: int = 3):
+    import datetime as _dt
+    if _dt.datetime.now().hour < 21: max_gemini = 0         # tagsueber kein Charon-Verbrauch: Kontingent gehoert dem Boss
     """1) fehlende Clips sofort mit Edge (Notloesung), 2) Clips mit Charon (Gemini) - korrekte deutsche Aussprache; stoppt bei erstem Tageslimit."""
     keys = _keys()
     for k, t in keys.items():

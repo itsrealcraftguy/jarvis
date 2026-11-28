@@ -25,7 +25,7 @@ def transcribe_hybrid(pcm16: bytes, prompt=None, strict=False) -> str:
 def transcribe_phone(pcm16: bytes, prompt=None) -> str:
     """Telefon: kurze Saetze (< 3 s, dort passieren die meisten Verhoerer) direkt mit 'small' (~1,1 s, 12/15 statt 8/15 richtig), lange mit hybrid (~0,5 s)."""
     import numpy as np
-    if len(pcm16) / 32000 >= 3.0: return transcribe_hybrid(pcm16, prompt=prompt)
+    if len(pcm16) / 32000 >= 3.0 or len(pcm16) / 32000 < 1.2: return transcribe_hybrid(pcm16, prompt=prompt)   # ganz kurz (Hallo/Ja/Danke): base reicht, ~0,4 s
     a = np.frombuffer(pcm16, dtype=np.int16).astype(np.float32) / 32768.0
     segs, _ = model("small").transcribe(a, language="de", beam_size=1, vad_filter=True, condition_on_previous_text=False, initial_prompt=prompt); segs = list(segs)
     t = " ".join(x.text.strip() for x in segs).strip()

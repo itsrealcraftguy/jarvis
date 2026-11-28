@@ -85,7 +85,28 @@ def workspaces(plan, dry=False):
         desktop_set(int(n)); r = open_app(app); done.append(f"{n}:{app}"); time.sleep(3.5)
     if not dry: desktop_set(int(plan[0][0]))
     return ", ".join(done)
-ACTIONS = {"news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]),
+def spotify(a: dict):
+    """Dein Spotify am PC steuern (MPRIS/playerctl, kein Spotify-Login noetig)."""
+    import time
+    cmd = a.get("cmd", "status"); P = ["playerctl", "-p", "spotify"]
+    running = sh(*P, "status").returncode == 0
+    if cmd == "open":
+        if not running:
+            subprocess.Popen(["setsid", "spotify"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            for _ in range(30):
+                time.sleep(0.5)
+                if sh(*P, "status").returncode == 0: break
+            time.sleep(2)
+        sh(*P, "open", a["uri"]); time.sleep(1.5); sh(*P, "play")
+    elif not running: return {"running": False}
+    elif cmd in ("play", "pause", "next", "previous", "play-pause"): sh(*P, cmd); time.sleep(0.6)
+    elif cmd == "volume": sh(*P, "volume", str(max(0.0, min(1.0, float(a["value"])))))
+    elif cmd == "volstep":
+        cur = float(sh(*P, "volume").stdout.strip() or 0.5); sh(*P, "volume", str(max(0.0, min(1.0, cur + float(a["delta"])))))
+    md = sh(*P, "metadata", "--format", "{{artist}}|{{title}}|{{status}}").stdout.strip().split("|")
+    vol = sh(*P, "volume").stdout.strip()
+    return {"running": True, "artist": md[0] if md else "", "title": md[1] if len(md) > 1 else "", "status": md[2] if len(md) > 2 else "", "volume": vol}
+ACTIONS = {"spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]),
            "open_url": lambda a: open_url(a["url"]), "screenshot": lambda a: screenshot(a.get("mode", "full")), "volume": lambda a: volume(a.get("pct"), a.get("delta"), a.get("mute")),
            "media": lambda a: media(a["cmd"]), "type": lambda a: type_text(a["text"]), "key": lambda a: key(a["combo"]), "shell_ro": lambda a: run_readonly(a["cmd"])}
 def do(action: str, args: dict):

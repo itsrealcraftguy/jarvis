@@ -53,7 +53,20 @@ def route(text: str, device: str = 'pc'):
     if re.search(r"hör nicht zu|hoer nicht zu|sei still|stumm", t):
         state.put("mute_until", -1); return "Verstanden, Boss. Ich höre nicht mehr zu."
     m = re.match(r"(?:spiel|spiele|mach|leg)\w*\s+(?:mir\s+)?(.+?)(?:\s+(?:an|ab|auf))?$", t)
-    if m and re.match(r"(spiel|spiele)", t): return ("echo", "play", {"query": m.group(1)}, "")
+    if m and re.match(r"(spiel|spiele)", t):
+        if device == "echo": return ("echo", "play", {"query": m.group(1)}, "")
+        q = re.sub(r"\s+(auf|bei|über|mit|in)\s+(spotify|dem pc|meinem pc|pc)$|\s+am pc$", "", m.group(1)).strip()
+        if not re.match(r"^(mit mir|was mit mir|ein spiel|minecraft)\b", q): return ("music", "play", {"query": q}, "")
+    if device != "echo" and (re.search(r"\b(spotify|musik|song|lied|track|playlist)\b", t) or re.fullmatch(r"(pause|weiter|nächster|skip|was läuft( gerade)?|wer singt( das)?)", t)):
+        if re.search(r"was (läuft|hör ich|spielt|ist das für ein)|welche[rs]? (song|lied|track)|wer singt|wie heißt (der song|das lied)", t): return ("music", "status", {}, "")
+        if re.search(r"\b(nächste[rns]?|skip|skippe?|überspring\w*|anderen? (song|lied))\b", t): return ("music", "next", {}, "")
+        if re.search(r"\b(vorherige[rns]?|zurück|letzten? (song|lied) nochmal)\b", t): return ("music", "previous", {}, "")
+        mv = re.search(r"lautstärke\s+(?:auf\s+)?(\d{1,3})", t)
+        if mv: return ("music", "volume", {"value": min(100, int(mv.group(1))) / 100}, "")
+        if re.search(r"\blauter\b", t): return ("music", "volstep", {"delta": .12}, "")
+        if re.search(r"\bleiser\b", t): return ("music", "volstep", {"delta": -.12}, "")
+        if re.search(r"\b(pause|pausier\w*|stopp\w*|stop|aus|anhalten|ruhe)\b", t): return ("music", "pause", {}, "")
+        if re.search(r"\b(weiter|fortsetzen|play|an|abspielen|mach (die )?musik an)\b", t): return ("music", "play", {}, "")
     if device == "echo":
         if re.search(r"^(pause|stopp|halt|musik aus|musik stopp)$", t): return ("echo", "pause", {}, "Pausiert.")
         if re.search(r"^(weiter|fortsetzen|play|musik weiter)$", t): return ("echo", "resume", {}, "Weiter.")
@@ -212,12 +225,17 @@ def route(text: str, device: str = 'pc'):
             if not day or not explicit_day(t) or len(t.split()) > 9: return None          # unklar oder komplex -> Claude mit Kalender-Werkzeugen
             return f"{['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'][day.weekday()]}: " + google.speak_events(google.day_events(day)) + "."
         except Exception as e: return "Den Kalender erreiche ich gerade nicht, Boss."
-    if re.search(r"\bcode\b.*\b(von|der|vom)\b", t):
+    if re.search(r"\b(code|codes|bestätigungscode|verifizierungscode|einmalcode|anmeldecode|sicherheitscode|tan|otp)\b", t) and re.search(r"\b(sag|sagen|nenn|gib|schick|lies|les|wie lautet|was ist|was war|welche[rns]?|brauch|hast du|kam|gekommen|neueste|letzte|aktuelle|von|vom|kannst du)\b", t) \
+            and not re.search(r"(bestätigungs(anruf|modus)|code.?anruf|voice.?cod|programmier|schreib\w* (mir )?(einen |ein )?(code|skript))", t):
         from jarvis.integrations import google
-        hint = re.sub(r".*\b(?:von|vom)\s+(?:der\s+|dem\s+)?", "", t).replace("mail", "").strip()
-        try: c = google.find_code(hint)
+        hm = re.search(r"\b(?:von|vom|bei|für)\s+(?:der\s+|dem\s+|den\s+)?([\w.-]+)", t)
+        hint = hm.group(1) if hm and hm.group(1) not in ("mir", "mich", "heute", "gerade", "eben", "mail", "email") else ""
+        try: r = google.latest_code(hint, hours=24 if hint else 3)
         except Exception: return "Gmail erreiche ich gerade nicht, Boss."
-        return f"Der Code lautet {' '.join(c)}, Boss." if c else "Ich finde keine passende Mail der letzten Stunde, Boss."
+        if not r: return f"In den letzten {'24' if hint else 'drei'} Stunden ist keine Mail mit Code{(' von ' + hint) if hint else ''} gekommen, Boss."
+        who, c, age = r; when = "gerade eben" if age < 2 else f"vor {age} Minuten" if age < 90 else f"vor {round(age / 60)} Stunden"
+        if device in ("phone", "pc", "echo"): return f"Der Code von {who} lautet: " + ", ".join(" ".join(c[i:i + 3]) for i in range(0, len(c), 3)) + f". Kam {when}."
+        return f"Code von {who} ({when}):\n\n{c}"
     m = re.match(r"(?:antworte|schreib|schreibe)\w*\s+(?:auf\s+)?(?:die\s+)?(?:mail|e-?mail|nachricht)\s+von\s+(.+?)\s+(?:mit|dass|und sag(?:e)?(?: ihm| ihr)?(?: dass)?)\s+(.+)", t)
     if m: return ("mail", "reply", {"who": m.group(1), "instr": m.group(2)}, "")
     m = re.match(r"(?:lies|lese|was steht in)\w*\s*(?:mir\s+)?(?:die\s+)?(?:mail|e-?mail|nachricht)\s+von\s+(.+?)(?:\s+vor)?$", t)
