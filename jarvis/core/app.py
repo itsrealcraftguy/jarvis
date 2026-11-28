@@ -191,9 +191,15 @@ async def announce(text: str, voice_telegram: bool = False):
     try: await asyncio.to_thread(notify.text, text)
     except Exception as e: log.error("telegram: %s", e)
     ws = CLIENTS.get("pc")
-    if ws:
-        try: await ws.send_json({"type": "say", "text": text, "keys": phrasebank.keys_for(text)})
-        except Exception: pass
+    if ws:                                   # PC spricht mit der Konrad-Stimme (ElevenLabs) - nur wenn genug Kontingent, sonst still (WhatsApp kommt ja)
+        try:
+            from jarvis.voice import eleven
+            if eleven.active(text + " " * 3000):
+                await ws.send_json({"type": "audio_start", "rate": 24000})
+                try:
+                    async for c in eleven.stream(text): await ws.send_bytes(c)
+                finally: await ws.send_json({"type": "audio_end"})
+        except Exception as e: log.warning("pc-ansage: %s", str(e)[:80])
     ws = CLIENTS.get("echo")
     if ws:
         try:
@@ -1128,9 +1134,18 @@ async def do_command(ws, text: str, device: str, echo: bool):
     if reply is None:
         await ws.send_json({"type": "silent"}); await hud_push({"type": "mode", "mode": "idle", "say": ""}); return
     await ws.send_json({"type": "reply", "text": reply, "heard": text, "mute": state.muted()})
-    if device == "pc":                                      # PC spricht selbst (lokale Qwen-Stimme Dylan + Satzbausteine); Server nur als Fallback
+    if device == "pc":                                      # PC (Sprechtaste): Konrad-Stimme (ElevenLabs), sonst Server-Stimme
         await hud_push({"type": "speak", "env": [], "text": reply})
-        await ws.send_json({"type": "say", "text": reply, "keys": phrasebank.keys_for(reply)}); return
+        from jarvis.voice import eleven
+        if eleven.active(reply):
+            try:
+                await ws.send_json({"type": "audio_start", "rate": 24000})
+                try:
+                    async for c in eleven.stream(reply): await ws.send_bytes(c)
+                finally: await ws.send_json({"type": "audio_end"})
+                return
+            except Exception as e: log.warning("pc konrad: %s", str(e)[:80])
+        await edge_speak(ws, reply); return
     banked = phrasebank.compose(reply, "edge")
     if banked:
         await hud_push({"type": "speak", "env": envelope(banked), "text": reply})

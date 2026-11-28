@@ -67,28 +67,29 @@ def stt_cmd(pcm: bytes) -> str:
 
 # ---------------- Audio ----------------
 def beep_file():
-    p = os.path.expanduser("~/jarvis-pc/beep.wav")
+    p = os.path.expanduser("~/jarvis-pc/beep3.wav")
     if not os.path.exists(p):
         sr = 24000
-        def tone(f, d): t = np.arange(int(sr * d)) / sr; return np.sin(2 * np.pi * f * t) * np.minimum(1, np.minimum(t / .01, (d - t) / .03))
-        sig = (np.concatenate([tone(880, .09), np.zeros(int(sr * .015)), tone(1318, .12)]) * 0.35 * 32767).astype(np.int16)
+        def tone(f, d): t = np.arange(int(sr * d)) / sr; return np.sin(2 * np.pi * f * t) * np.sin(np.pi * t / d) ** 2      # weich ein- und ausblenden
+        sig = (np.concatenate([tone(523, .09), tone(784, .11)]) * 0.45 * 32767).astype(np.int16)                                # sanftes "Blopp" (C5 -> G5)
         with wave.open(p, "wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(sig.tobytes())
     return p
-def beep(): subprocess.Popen(["paplay", beep_file()], stderr=subprocess.DEVNULL)
-def soft_beep(): subprocess.Popen(["paplay", "--volume=24000", beep_file()], stderr=subprocess.DEVNULL)      # leiser: "ich hoere noch zu"
+VOL = os.environ.get("JARVIS_VOL", "78000")       # 65536 = 100 %
+def beep(): subprocess.Popen(["paplay", "--volume=60000", beep_file()], stderr=subprocess.DEVNULL)
+def soft_beep(): subprocess.Popen(["paplay", "--volume=60000", beep_file()], stderr=subprocess.DEVNULL)      # leiser: "ich hoere noch zu"
 FOLLOWUP_MAX = int(os.environ.get("JARVIS_FOLLOWUP", "3"))    # Nachfragen ohne Wakeword (0 = aus)
 FOLLOWUP_WIN = float(os.environ.get("JARVIS_FOLLOWUP_WIN", "6"))
 def call_app_active() -> bool:
     try: return bool(CALL_APPS.search(subprocess.run(["pactl", "list", "source-outputs"], capture_output=True, text=True, timeout=3).stdout))
     except Exception: return False
 async def play_pcm(pcm: bytes, rate=24000):
-    p = await asyncio.create_subprocess_exec("paplay", "--raw", f"--rate={rate}", "--format=s16le", "--channels=1", stdin=asyncio.subprocess.PIPE); await p.communicate(pcm)
+    p = await asyncio.create_subprocess_exec("paplay", f"--volume={VOL}", "--raw", f"--rate={rate}", "--format=s16le", "--channels=1", stdin=asyncio.subprocess.PIPE); await p.communicate(pcm)
 BANK = os.path.expanduser("~/jarvis-pc/bank_q")
 async def qwen_speak(text: str) -> bool:
     """Lokaler Qwen-Dienst: Satz fuer Satz abspielen. False wenn Dienst nicht erreichbar."""
     try: r, w = await asyncio.wait_for(asyncio.open_connection("127.0.0.1", 8765), 1.5)
     except Exception: return False
-    p = await asyncio.create_subprocess_exec("paplay", "--raw", "--rate=24000", "--format=s16le", "--channels=1", stdin=asyncio.subprocess.PIPE)
+    p = await asyncio.create_subprocess_exec("paplay", f"--volume={VOL}", "--raw", "--rate=24000", "--format=s16le", "--channels=1", stdin=asyncio.subprocess.PIPE)
     try:
         w.write((json.dumps({"text": text}) + "\n").encode()); await w.drain()
         while True:
@@ -171,6 +172,63 @@ async def dictate(mic, floor):
         if re.search(r"\b(diktat (ende|aus|beenden)|ende des diktats|fertig diktiert)\b", t.lower()): log("Diktat aus"); beep(); return
         txt = dict_text(t); log(f"diktat: {txt!r}"); await asyncio.to_thread(pc_agent.type_text, txt + " ")
 
+PTT_KEY = int(os.environ.get("JARVIS_PTT_KEY", "54"))       # 54 = rechte Shift-Taste
+PTT_HOLD = 0.35                                              # erst nach so langem Halten (allein) hoert Jarvis zu
+async def ptt_loop(ws, evt, st):
+    """Sprechtaste: Taste ALLEIN halten -> Mikro an (nur waehrend des Haltens), loslassen -> Jarvis antwortet. Andere Taste dazwischen = Abbruch (z. B. Grossschreiben)."""
+    import evdev
+    from evdev import ecodes
+    devs = []
+    for pth in evdev.list_devices():
+        try:
+            d = evdev.InputDevice(pth)
+            if "ydotool" not in d.name and PTT_KEY in d.capabilities().get(ecodes.EV_KEY, []): devs.append(d)
+        except Exception: pass
+    log("Sprechtaste aktiv auf: " + ", ".join(sorted({d.name.strip() for d in devs})))
+    q: asyncio.Queue = asyncio.Queue()
+    async def pump(d):
+        try:
+            async for e in d.async_read_loop():
+                if e.type == ecodes.EV_KEY and e.value in (0, 1): await q.put((e.code, e.value))
+        except Exception as ex: log("Sprechtaste Geraet weg:", d.name, type(ex).__name__)
+    pumps = [asyncio.create_task(pump(d)) for d in devs]
+    rec = {"on": False, "cancel": False, "task": None}
+    async def record():
+        await asyncio.sleep(PTT_HOLD)
+        if rec["cancel"]: return
+        rec["on"] = True; rec["t0"] = time.time()
+        if st.get("play") and st["play"].returncode is None:
+            try: st["play"].kill()
+            except Exception: pass
+        mic = Mic(); mt = asyncio.create_task(mic.run()); buf = []; beep(); t0 = time.time()
+        try:
+            while rec["on"] and time.time() - t0 < 30:
+                try: buf.append(await asyncio.wait_for(mic.next(), 0.2))
+                except asyncio.TimeoutError: pass
+        finally: mt.cancel(); mic.stop()
+        if rec["cancel"] or not buf: log("Sprechtaste: abgebrochen"); return
+        pcm = np.concatenate(buf).tobytes()
+        if len(pcm) < 16000: log("Sprechtaste: zu kurz"); return
+        soft_beep(); t1 = time.time(); text = (await asyncio.to_thread(stt_cmd, pcm)).strip()
+        log(f"Sprechtaste: {text!r} (Aufnahme {len(pcm)/32000:.1f}s, STT {time.time()-t1:.2f}s)")
+        if not text: return
+        evt["done"].clear(); await ws.send(json.dumps({"type": "text", "text": text}))
+        try: await asyncio.wait_for(evt["done"].wait(), 90)
+        except asyncio.TimeoutError: pass
+    try:
+        while True:
+            code, val = await q.get()
+            if code == PTT_KEY and val == 1:
+                if rec["task"] and not rec["task"].done(): continue
+                rec.update(on=False, cancel=False); rec["task"] = asyncio.create_task(record())
+            elif code == PTT_KEY and val == 0:
+                if rec["on"]: rec["on"] = False                    # loslassen -> auswerten
+                else: rec["cancel"] = True                         # kurz getippt -> nichts
+            elif val == 1 and rec["task"] and not rec["task"].done() and (not rec["on"] or time.time() - rec.get("t0", 0) < 1.0):
+                rec["cancel"] = True; rec["on"] = False            # Shift + Buchstabe = Grossschreiben, kein Jarvis
+    finally:
+        for t in pumps: t.cancel()
+
 async def main():
     WAKE = os.environ.get("JARVIS_WAKE", "1") != "0"          # 0 = kein Mikrofon/kein "Hey Jarvis", PC bleibt fernsteuerbar
     if WAKE:
@@ -228,7 +286,7 @@ async def main():
                         finally: st["speaking"] = False
                     asyncio.create_task(speak())
                 elif t == "audio_start":
-                    st["play"] = await asyncio.create_subprocess_exec("paplay", "--raw", f"--rate={d.get('rate', 24000)}", "--format=s16le", "--channels=1", stdin=asyncio.subprocess.PIPE)
+                    st["play"] = await asyncio.create_subprocess_exec("paplay", f"--volume={VOL}", "--raw", f"--rate={d.get('rate', 24000)}", "--format=s16le", "--channels=1", stdin=asyncio.subprocess.PIPE)
                 elif t == "audio_end":
                     p = st["play"]; st["play"] = None
                     if p and p.stdin: p.stdin.close(); await p.wait()
@@ -245,8 +303,9 @@ async def main():
                     await ws.send(json.dumps({"type": "pc_result", "id": d["id"], "result": res}))
         lt = asyncio.create_task(listener())
         if not WAKE:
+            pt = asyncio.create_task(ptt_loop(ws, evt, st))
             try: await lt
-            finally: lt.cancel()
+            finally: lt.cancel(); pt.cancel()
             return
         try:
             while True:
