@@ -61,4 +61,16 @@ class FollowImage(unittest.TestCase):
         self.assertIsNone(a._follow_image("pc")[0])
         a.LAST_MEDIA["img_t"] = time.time() - 700; self.assertIsNone(a._follow_image("phone")[0])
 
+class Greeted(unittest.TestCase):
+    def test_self_greeted(self):
+        import datetime as dt, time
+        from jarvis.integrations import whatsapp as w
+        class R:
+            def __init__(self, d): self.d = d
+            def json(self): return self.d
+        mine = [{"chat": "49111@s.whatsapp.net", "name": "Max Test", "text": "Alles Gute zum Geburtstag 🎉", "ts": time.time()}]
+        with mock.patch.object(w.httpx, "get", return_value=R(mine)), mock.patch("jarvis.core.state.get", return_value=[]):
+            self.assertTrue(w.already_greeted("Max", dt.date.today()))
+            self.assertFalse(w.already_greeted("Tom", dt.date.today()))
+
 if __name__ == "__main__": unittest.main()

@@ -42,16 +42,31 @@ class CodeTests(unittest.TestCase):
 class Fallback(unittest.TestCase):
     def test_notbetrieb_springt_ein(self):
         from jarvis.core import app as A
-        from jarvis.brain import claude_bridge as B, local_llm as L
+        from jarvis.brain import claude_bridge as B, local_llm as L, gemini_chat as G
         async def boom(*a, **k): raise RuntimeError("claude_limit")
         async def local(prompt, max_tokens=320): return "Lokal geantwortet."
         tmp = tempfile.TemporaryDirectory(); old = state.F; state.F = Path(tmp.name) / "s.json"
         try:
-            with mock.patch.object(B, "ask", boom), mock.patch.object(B, "ask_stream", boom), mock.patch.object(L, "available", return_value=True), mock.patch.object(L, "ask", local):
+            with mock.patch.object(B, "ask", boom), mock.patch.object(B, "ask_stream", boom), mock.patch.object(L, "available", return_value=True), mock.patch.object(L, "ask", local), mock.patch.object(G, "available", return_value=False):
                 out = asyncio.run(A._answer("erklär mir kurz photosynthese bitte ausführlich", "telegram"))
                 self.assertTrue(out.startswith("Lokal geantwortet.")); self.assertIn("Notbetrieb", out)
                 out2 = asyncio.run(A._answer("und warum ist der himmel blau, erklär mal", "telegram"))
                 self.assertEqual(out2, "Lokal geantwortet.")              # Hinweis nur einmal pro Tag
+        finally: state.F = old; tmp.cleanup()
+
+    def test_gemini_zuerst(self):
+        from jarvis.core import app as A
+        from jarvis.brain import claude_bridge as B, local_llm as L, gemini_chat as G
+        async def boom(*a, **k): raise RuntimeError("claude_limit")
+        seen = {}
+        async def gem(prompt, images=None): seen["p"] = prompt; return "Gemini sagt hi."
+        async def local(*a, **k): raise AssertionError("lokal darf nicht laufen")
+        tmp = tempfile.TemporaryDirectory(); old = state.F; state.F = Path(tmp.name) / "s.json"
+        try:
+            with mock.patch.object(B, "ask", boom), mock.patch.object(B, "ask_stream", boom), mock.patch.object(G, "available", return_value=True), mock.patch.object(G, "ask", gem), mock.patch.object(L, "ask", local):
+                out = asyncio.run(A._answer("erklär mir kurz photosynthese bitte ausführlich", "whatsapp"))
+                self.assertTrue(out.startswith("Gemini sagt hi.")); self.assertIn("Gemini", out)
+                self.assertNotIn("Geplante", seen["p"])                    # schlanker Prompt ohne geplante Nachrichten
         finally: state.F = old; tmp.cleanup()
 
 

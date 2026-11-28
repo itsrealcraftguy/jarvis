@@ -7,7 +7,7 @@ DIR = DATA / "llm"; PORT = 8091; IDLE = 600
 _P = {"proc": None, "last": 0.0, "watch": None}
 SYSTEM = ("Du bist Jarvis, ein lockerer, hilfsbereiter Assistent. Du sprichst den Nutzer mit „Boss“ an und duzt ihn. "
           "Antworte auf Deutsch, kurz und natürlich (1 bis 4 Sätze), ohne Markdown. Erfinde keine Termine, Mails oder Fakten über den Boss; "
-          "wenn du etwas nicht weißt oder nachschauen müsstest, sag ehrlich, dass das im Notbetrieb gerade nicht geht.")
+          "wenn du etwas nicht weißt oder nachschauen müsstest, sag ehrlich, dass das im Notbetrieb gerade nicht geht. Behaupte nie, etwas getan, gesendet oder gratuliert zu haben.")
 
 def _bin():
     for root, _, files in os.walk(DIR / "bin"):

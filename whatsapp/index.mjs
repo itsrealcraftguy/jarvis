@@ -17,7 +17,7 @@ async function start() {
   sock.ev.on("contacts.upsert", upsert); sock.ev.on("contacts.update", upsert);
   sock.ev.on("messaging-history.set", ({ contacts: cs }) => upsert(cs));
   if (MODE === "bot") {
-    sock.ev.on("messages.upsert", async ({ messages, type }) => { if (type !== "notify") return; for (const m of messages) { try { await onIncoming(m) } catch (e) { console.error("eingang", e?.message) } } });
+    sock.ev.on("messages.upsert", async ({ messages, type }) => { if (type !== "notify") { for (const m of messages) if (m.key?.fromMe) mineAdd(m); return } for (const m of messages) { try { await onIncoming(m) } catch (e) { console.error("eingang", e?.message) } } });
     sock.ev.on("call", async (calls) => { for (const c of calls) { if (c.status !== "offer") continue; try { await sock.rejectCall(c.id, c.from) } catch {}
       if (await isOwner([c.from, c.callerPn])) { const r = await sock.sendMessage(c.from, { text: "Anrufe über WhatsApp kann ich leider nicht annehmen, Boss. Ruf mich ganz normal auf meiner Telefonnummer an, da bin ich sofort dran." }); SENT.add(r?.key?.id) } } });
   }
@@ -36,9 +36,19 @@ async function start() {
 // ---- Posteingang (nur Konto des Boss): Nachrichten von anderen, nur im Arbeitsspeicher, fuer "wer hat mir geschrieben?"
 const INBOX = [], GROUPS = {};
 async function groupName(jid) { if (GROUPS[jid]) return GROUPS[jid]; try { GROUPS[jid] = (await sock.groupMetadata(jid)).subject || "Gruppe" } catch { GROUPS[jid] = "Gruppe" } return GROUPS[jid] }
+// ---- Eigene Nachrichten des Boss (vom Handy gesendet), nur Arbeitsspeicher 3 Tage: "hat er Max schon selbst gratuliert?"
+const MINE = [];
+function mineAdd(m) {
+  const jid = m.key.remoteJid; if (!jid || jid.endsWith("@broadcast") || jid.endsWith("@newsletter") || SENT.has(m.key.id)) return;
+  const msg = m.message?.ephemeralMessage?.message || m.message; if (!msg) return;
+  const text = msg.conversation || msg.extendedTextMessage?.text || msg.imageMessage?.caption || msg.videoMessage?.caption || (msg.stickerMessage ? "[Sticker]" : msg.audioMessage ? "[Sprachnachricht]" : "");
+  if (!text) return;
+  MINE.push({ chat: jid, name: contacts[jid]?.name || contacts[jid]?.notify || "", text: text.slice(0, 200), ts: Number(m.messageTimestamp) || Math.floor(Date.now() / 1000) });
+  const cut = Date.now() / 1000 - 3 * 86400; while (MINE.length && (MINE[0].ts < cut || MINE.length > 500)) MINE.shift()
+}
 async function inboxAdd(m) {
   const jid = m.key.remoteJid; if (!jid || jid === "status@broadcast" || jid.endsWith("@newsletter") || jid.endsWith("@broadcast")) return;
-  if (m.key.fromMe) { INBOX.forEach(x => { if (x.chat === jid) x.read = true }); return }     // Boss hat geantwortet -> gelesen
+  if (m.key.fromMe) { INBOX.forEach(x => { if (x.chat === jid) x.read = true }); mineAdd(m); return }     // Boss hat geantwortet -> gelesen
   if (!m.message) return;
   const msg = m.message.ephemeralMessage?.message || m.message;
   const text = msg.conversation || msg.extendedTextMessage?.text || msg.imageMessage?.caption || msg.videoMessage?.caption || "";
@@ -117,6 +127,7 @@ http.createServer(async (req, res) => {
       await sock.updateProfilePicture(sock.user.id, Buffer.from(image_b64, "base64")); console.log("Profilbild gesetzt"); return send(200, { ok: true })
     }
     if (url.pathname === "/inbox") { const all = url.searchParams.get("all") === "1", since = Date.now() / 1000 - 48 * 3600; return send(200, INBOX.filter(x => x.ts > since && (all || !x.read))) }
+    if (url.pathname === "/mine") { const since = Number(url.searchParams.get("since") || 0); return send(200, MINE.filter(x => x.ts >= since)) }
     if (url.pathname === "/qr") return send(200, { qr: lastQR });
     if (url.pathname === "/contacts") return send(200, findContacts(url.searchParams.get("q") || ""));
     if (url.pathname === "/send" && req.method === "POST") {

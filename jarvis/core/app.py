@@ -658,9 +658,23 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
         return out
     except RuntimeError as e:
         log.error("claude %s", str(e)[:200])
-        try:                                                 # Notbetrieb: lokales Modell auf der VM (Qwen2.5-3B)
+        # Notbetrieb: 1) Gemini Flash (klug, ohne Werzeuge), 2) lokales Modell auf der VM (Qwen2.5-3B)
+        # Schlanker Prompt: nur Gespraech + Frage, KEINE geplanten Nachrichten/Kontextlisten (daraus hat das kleine Modell Dinge erfunden)
+        _h = [h for h in HISTORY.get("boss", []) if time.time() - h[0] < 1800][-6:]
+        _style = "[Telefongespräch: höchstens 3 kurze Sätze] " if device == "phone" else "[Sprachausgabe, kurz] " if device in ("pc", "echo") else "[Chat, locker und kurz, kein Markdown] "
+        fb_prompt = (("Bisheriges Gespräch:\n" + "".join(f"Boss: {u}\nJarvis: {r}\n" for _, u, r in _h) + "\n") if _h else "") + _style + "Boss: " + text
+        try:
+            from jarvis.brain import gemini_chat
+            gem = await gemini_chat.ask(fb_prompt, images=IMAGES.get() or None) if gemini_chat.available() else None
+            if gem:
+                HISTORY.setdefault("boss", []).append((time.time(), text, gem))
+                first = state.get("gem_note_day") != time.strftime("%F")
+                if first: state.put("gem_note_day", time.strftime("%F"))
+                return gem + ("\n\n(Notbetrieb: Claude ist gerade weg, ich denke mit Gemini. Kalender, Mails und Websuche gehen so nicht.)" if first and device in ("whatsapp", "telegram") else "")
+        except Exception as ex: log.warning("gemini notbetrieb: %s", str(ex)[:100])
+        try:
             from jarvis.brain import local_llm
-            loc = await local_llm.ask(locals().get("prompt") or text) if local_llm.available() else None
+            loc = await local_llm.ask(fb_prompt) if local_llm.available() else None
             if loc:
                 HISTORY.setdefault("boss", []).append((time.time(), text, loc))
                 first = state.get("llm_note_day") != time.strftime("%F")

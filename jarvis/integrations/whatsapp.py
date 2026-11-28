@@ -28,6 +28,11 @@ def already_greeted(name: str, d: dt.date) -> bool:
         from jarvis.core import state
         if any(x.get("t", 0) >= since and hit(x.get("to", ""), x.get("text", "")) for x in state.get("wa_sent", [])): return True
     except Exception: pass
+    try:                                       # selbst vom Handy gratuliert? (Gruss-Woerter im Chat mit der Person)
+        GR = re.compile(r"geburt|alles gute|happy birthday|\bhbd\b|\bhappy bday|🎂|🥳|🎉|herzlichen glückwunsch", re.I)
+        for x in httpx.get(U + "/mine", params={"since": int(since)}, headers=_h(), timeout=4).json():
+            if not x["chat"].endswith("@g.us") and n in (x.get("name") or "").lower() and GR.search(x.get("text", "")): return True
+    except Exception: pass
     try:
         from jarvis.core import scheduler
         for j in scheduler.sched.get_jobs():
