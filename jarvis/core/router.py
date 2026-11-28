@@ -255,6 +255,17 @@ def route(text: str, device: str = 'pc'):
         try: return edupage.summary_for(day)
         except Exception: return "EduPage ist gerade nicht erreichbar, Boss."
     from jarvis.integrations import presence as _pr, energy as _en, wakecall as _wc
+    mvx = re.search(r"\b(?:nimm|nutz|benutz|wechsel|stell|änder)\w*\s+(?:(?:mal|wieder|bitte|die|deine|eine)\s+)*(?:telefon)?stimme\s+(?:auf\s+|zu\s+)?(.+)$", t) or re.search(r"\b(?:nimm|nutz)\w*\s+(?:wieder\s+)?(?:die\s+)?(alte)\s+stimme", t)
+    if mvx:
+        from jarvis.voice import eleven as _el
+        want = mvx.group(1).strip(" .!")
+        from jarvis.core import state as _st
+        if want in ("alte", "die alte", "google", "normale"): _st.put("el_voice", ""); return "Okay, am Telefon wieder die alte Stimme."
+        try: vs = _el.voices()
+        except Exception: return "ElevenLabs erreiche ich gerade nicht, Boss."
+        hit = [v for v in vs if want.lower() in v["name"].lower()]
+        if not hit: return "Die Stimme finde ich nicht, Boss. Verfügbar: " + ", ".join(v["name"].split(" -")[0] for v in vs[:12]) + "."
+        _st.put("el_voice", hit[0]["id"]); return f"Erledigt, am Telefon spreche ich jetzt mit {hit[0]['name'].split(' -')[0]}."
     if re.search(r"wer hat (mir )?(geschrieben|whatsapp|auf whatsapp)|neue (whatsapp|whatsapps|nachrichten)|ungelesene (nachrichten|whatsapp)|hab(e)? ich (neue |ungelesene )?(nachrichten|whatsapp)|was (gibt'?s|gibts) neues (auf|bei) whatsapp|hat (mir )?(jemand|wer) geschrieben", t):
         return ("wainbox", device in ("phone", "pc", "echo"), {}, "")
     m = re.search(r"\b(?:such|zeig|schick|find|gib)\w*\s+(?:mir\s+)?(?:mal\s+)?(?:bitte\s+)?(ein|eins|n|\d|zwei|drei|vier|ein paar|paar)?\s*(bild|bilder|foto|fotos|pic|pics)\s+(?:von|vom|von der|von dem|zu|zum|mit|aus)\s+(.+)", text, re.I)

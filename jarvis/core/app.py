@@ -323,7 +323,16 @@ async def pc_tts_stream(text: str):
     finally: TTS_Q.pop(rid, None)
 
 async def speak_stream(text: str):
-    """PCM-24k-Stuecke fuer das Telefon: vorgerendert -> Dylan (PC) -> Edge."""
+    """PCM-24k-Stuecke fuer das Telefon: ElevenLabs (wenn eingerichtet + Kontingent) -> vorgerendert -> Dylan (PC) -> Google/Edge."""
+    from jarvis.voice import eleven
+    if eleven.active(text):
+        t0 = time.time(); got = False
+        try:
+            async for c in eleven.stream(text):
+                if not got: log.info("ElevenLabs erster Ton nach %.2fs", time.time() - t0)
+                got = True; yield c
+        except Exception as e: log.warning("ElevenLabs: %s", str(e)[:100])
+        if got: return
     banked = phrasebank.compose(text, "edge")
     if banked: yield banked; return
     if CFG.get("phone", {}).get("use_pc_voice", False):          # optional: Dylan vom PC (Standard: aus, Telefon laeuft allein auf dem HP Mini)
@@ -927,7 +936,12 @@ async def api_tts(body: dict, authorization: str = Header("")):
     if not hmac.compare_digest(authorization.removeprefix("Bearer "), os.environ.get("INTERNAL_TOKEN", "x")): raise HTTPException(401)
     from fastapi.responses import Response
     if body.get("engine") == "fast":                           # Telefon-Ansagen/Fuellsaetze: Google-Stimme, kein Gemini-Kontingent
-        pcm = phrasebank.compose(body["text"], "edge") or b"".join([c async for c in tts.synth_stream(body["text"], charon=False)])
+        from jarvis.voice import eleven
+        pcm = None
+        if eleven.active(body["text"]):
+            try: pcm = b"".join([c async for c in eleven.stream(body["text"])])
+            except Exception as e: log.warning("ElevenLabs tts: %s", str(e)[:80]); pcm = None
+        pcm = pcm or phrasebank.compose(body["text"], "edge") or b"".join([c async for c in tts.synth_stream(body["text"], charon=False)])
     else: pcm = phrasebank.compose(body["text"], "edge") or await tts.synth(body["text"], live=True)
     return Response(content=pcm, media_type="application/octet-stream", headers={"X-Rate": "24000"})
 
