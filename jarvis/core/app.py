@@ -480,7 +480,7 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
         hist = [h for h in HISTORY.get("boss", []) if time.time() - h[0] < 1800][-8:]          # ein Gedaechtnis ueber alle Kanaele
         ctx = "".join(f"Boss: {u}\nJarvis: {r}\n" for _, u, r in hist)
         _pt = await asyncio.to_thread(planned_text)
-        prompt = ((_pt + "\n") if _pt else "") + (("Bisheriges Gespräch:\n" + ctx + "\n") if ctx else "") + (("[Telefongespräch: höchstens 3 kurze, natürliche Sätze] " if device == "phone" else "[Sprachausgabe, kurz und natürlich sprechbar] ") if voice else "") + "Boss: " + text
+        prompt = ((_pt + "\n") if _pt else "") + (("Bisheriges Gespräch:\n" + ctx + "\n") if ctx else "") + (("[Telefongespräch: höchstens 3 kurze, natürliche Sätze] " if device == "phone" else "[Sprachausgabe, kurz und natürlich sprechbar] ") if voice else ("[Chat per " + ("WhatsApp" if device == "whatsapp" else "Telegram") + ": wird gelesen, nicht gesprochen. Locker und kurz wie im Chat. Kein Markdown (keine Sternchen-Überschriften, keine [Text](Link)-Links), Links einfach als nackte URL. Code IMMER als Codeblock mit Sprache und Dateiname in der ersten Zeile, z. B. ```python flappy.py – Jarvis schickt ihn automatisch als Datei. Code nie als Mail-Entwurf.] " if device in ("whatsapp", "telegram") else "")) + "Boss: " + text
         if on_sentence and voice: out = await claude_bridge.ask_stream(prompt, effort="low", on_sentence=on_sentence, on_tool=on_tool, images=IMAGES.get())
         else: out, _ = await claude_bridge.ask(prompt, effort="low" if device == "phone" else "medium", images=IMAGES.get())
         from jarvis.core import proactive; proactive.count('claude')
@@ -651,6 +651,27 @@ def media_to_image(raw: bytes, kind: str):
 
 LAST_MEDIA = {"t": 0.0, "raw": None, "kind": None}
 PFP = re.compile(r"(profil\s*bild|profilfoto|\bpb\b|avatar)", re.I)
+EXT = {"python": "py", "py": "py", "javascript": "js", "js": "js", "html": "html", "css": "css", "java": "java", "bash": "sh", "sh": "sh", "json": "json", "c": "c", "cpp": "cpp", "rust": "rs", "go": "go", "typescript": "ts", "ts": "ts", "lua": "lua", "yaml": "yml", "sql": "sql", "kotlin": "kt", "csharp": "cs", "cs": "cs"}
+def chat_out(text: str):
+    """-> (text, [(dateiname, bytes)]). Codeblöcke werden Dateien; [t](url) -> t (url); Quellenblock -> kurze Domainliste."""
+    files = []
+    def code(m):
+        info = (m.group(1) or "").strip().split(); lang = (info[0] if info else "txt").lower()
+        name = next((w for w in info[1:] if "." in w), None) or next((w for w in info if "." in w), None) or f"code{len(files) + 1}.{EXT.get(lang, 'txt')}"
+        name = re.sub(r"[^\w.\-]", "_", name)[:60]; files.append((name, m.group(2).encode()))
+        return f"📎 {name}"
+    text = re.sub(r"```([^\n`]*)\n(.*?)```", code, text or "", flags=re.S)
+    m = re.search(r"\n\s*(?:Quellen|Sources)\s*:?\s*\n(.*)$", text, re.S)
+    if m:
+        doms = []
+        for u in re.findall(r"https?://([^/\s)\]]+)", m.group(1)):
+            d = u.removeprefix("www.")
+            if d not in doms: doms.append(d)
+        text = text[:m.start()].rstrip() + (("\n\nQuellen: " + ", ".join(doms[:4])) if doms else "")
+    text = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", lambda k: k.group(1) if k.group(1) in k.group(2) else f"{k.group(1)} ({k.group(2)})", text)
+    text = re.sub(r"\*\*(.+?)\*\*", r"*\1*", text); text = re.sub(r"(?m)^#{1,6}\s+", "", text)
+    return text.strip(), files
+
 async def wa_in(body: dict):
     from jarvis.integrations import whatsapp
     import base64, subprocess
@@ -688,6 +709,8 @@ async def wa_in(body: dict):
         if not reply: return
         if LAST_MEDIA["raw"] is not None and time.time() - LAST_MEDIA["t"] < 300 and "?" in reply and re.search(r"(profil\s*bild|gesicht|avatar)", reply, re.I):
             LAST_MEDIA["asked"] = time.time()          # Jarvis fragt selbst, ob er das Bild nehmen soll -> ein "ja" setzt es wirklich
+        reply, files = chat_out(reply)
+        for name, data in files: await asyncio.to_thread(whatsapp.bot_document, data, name, jid)
         for part in [p.strip() for p in reply.split("\n\n") if p.strip()]:
             await asyncio.to_thread(whatsapp.bot_text, part, jid)
         if voice_in:
@@ -744,7 +767,14 @@ async def api_ask_stream(body: dict, authorization: str = Header("")):
 @app.post("/api/ask")
 async def api_ask(body: dict, authorization: str = Header("")):
     if not hmac.compare_digest(authorization.removeprefix("Bearer "), os.environ.get("INTERNAL_TOKEN", "x")): raise HTTPException(401)
-    return {"reply": await answer(body["text"], body.get("device", "pc"))}
+    dev = body.get("device", "pc"); out = await answer(body["text"], dev)
+    if dev == "telegram" and out:
+        out, files = chat_out(out)
+        import httpx
+        for name, data in files:
+            try: await asyncio.to_thread(lambda n=name, d=data: httpx.post(f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/sendDocument", data={"chat_id": os.environ["TELEGRAM_CHAT_ID"]}, files={"document": (n, d)}, timeout=60))
+            except Exception as e: log.warning("tg datei: %s", str(e)[:80])
+    return {"reply": out}
 
 async def edge_speak(ws, text: str):
     await ws.send_json({"type": "audio_start", "rate": 24000})

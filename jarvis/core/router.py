@@ -98,14 +98,21 @@ def route(text: str, device: str = 'pc'):
         from jarvis.integrations import briefing
         try: return briefing.weather_day(2 if "übermorgen" in t else 1 if "morgen" in t else 0)
         except Exception: return "Das Wetter erreiche ich gerade nicht, Boss."
-    if re.search(r"(welche|was für|laufende?)\s+(timer|wecker|erinnerungen)|timer.*(laufen|läuft)|was läuft.*(timer|wecker|erinnerung)|wann klingelt", t):
+    if re.search(r"(welche|was für|laufende?)\s+(timer|wecker|erinnerung(?:en)?)\b|timer.*(laufen|läuft)|was läuft.*(timer|wecker|erinnerung)|wann klingelt", t):
         from jarvis.core import scheduler; return scheduler.list_jobs() if scheduler.sched else "Der Planer läuft nicht, Boss."
-    mc = re.search(r"(timer|wecker|erinnerungen?)\s*(alle )?(abbrechen|löschen|stoppen|ausschalten)|(brich|lösche|stoppe)\s+(den |die |alle )?(timer|wecker|erinnerungen?)", t)
+    mc = re.search(r"(timer|wecker|erinnerung(?:en)?)\b.{0,40}?\b(abbrechen|löschen|stoppen|ausschalten|entfernen|weg)\b|\b(brich|lösch\w*|stopp\w*|entfern\w*|streich\w*|cancel)\s+(?:\w+\s+){0,2}?(timer|wecker|erinnerung(?:en)?)\b", t)
     if mc:
         from jarvis.core import scheduler
         kind = "timer" if "timer" in t else "wecker" if "wecker" in t else "erinnerung"
-        n = scheduler.cancel_all(kind) if scheduler.sched else 0
-        return f"Erledigt, Boss. {n} gelöscht." if n else "Da läuft nichts, Boss."
+        about = re.search(r"erinnerung(?:en)?\s+(?:an|für|zu|zum|zur|wegen)\s+(?:das |den |die |dem |der )?(.+?)(?:\s+(?:löschen|weg|entfernen|abbrechen))?(?:\s+(?:trotzdem|bitte|danke|mal))*$", t)
+        if not scheduler.sched: return "Der Planer läuft nicht, Boss."
+        plural = re.search(r"\b(alle|timern|wecker alle|erinnerungen)\b", t)
+        if not about and not plural:
+            same = [j for j in scheduler.sched.get_jobs() if j.func is scheduler.fire and j.args[1] == kind]
+            if len(same) > 1: return "Da laufen mehrere, Boss: " + scheduler.list_jobs() + " Welche soll weg? Oder sag „alle löschen“."
+        n = scheduler.cancel_all(kind, about.group(1) if about else None)
+        word = {"timer": "der Timer", "wecker": "der Wecker", "erinnerung": "die Erinnerung"}[kind]
+        return ("Da läuft nichts, was dazu passt, Boss." if not n else f"Erledigt, Boss, {word} ist weg." if n == 1 else f"Erledigt, Boss, {n} Stück gelöscht.")
     mn = re.match(r"(?:notiz|notiere|schreib (?:dir )?auf|merk dir als notiz)[:,]?\s+(.+)", t)
     if mn:
         from jarvis.brain import knowledge; return knowledge.remember("Notiz " + time.strftime("%d.%m."), mn.group(1), area="notizen")

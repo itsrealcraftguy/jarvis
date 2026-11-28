@@ -130,6 +130,35 @@ class RouterTests(unittest.TestCase):
         self.assertFalse(isinstance(r, tuple) and r and r[0] == "pc", r)
 
 
+class ChatFormatTests(unittest.TestCase):
+    def test_code_wird_datei(self):
+        from jarvis.core import app as A
+        t, f = A.chat_out("Da:\n\n```python spiel.py\nprint(1)\n```\n\nViel Spass")
+        self.assertEqual(f, [("spiel.py", b"print(1)\n")]); self.assertIn("📎 spiel.py", t); self.assertNotIn("```", t)
+
+    def test_quellen_kurz(self):
+        from jarvis.core import app as A
+        t, _ = A.chat_out("Antwort.\n\nQuellen:\n- [Goal](https://www.goal.com/x)\n- [B](https://bundesliga.com/y)")
+        self.assertEqual(t, "Antwort.\n\nQuellen: goal.com, bundesliga.com")
+
+
+class ReminderTests(unittest.TestCase):
+    def test_einzeln_loeschen(self):
+        from jarvis.core import router as R, scheduler as S
+        import datetime as dt
+        class J:
+            def __init__(s, a): s.args = a; s.func = S.fire; s.gone = False; s.next_run_time = dt.datetime.now(S.TZ) + dt.timedelta(hours=2)
+            def remove(s): s.gone = True
+        jobs = [J(("hsv gegen bayern", "erinnerung")), J(("müll", "erinnerung"))]
+        class F:
+            def get_jobs(s): return jobs
+        old = S.sched; S.sched = F()
+        try:
+            self.assertIn("mehrere", R.route("lösche die erinnerung", "whatsapp")); self.assertFalse(any(j.gone for j in jobs))
+            R.route("lösch die erinnerung an hsv", "whatsapp"); self.assertEqual([j.gone for j in jobs], [True, False])
+        finally: S.sched = old
+
+
 class PrivacyTests(unittest.TestCase):
     def test_codes_maskiert(self):
         t = brain_graph.mask_codes("Dein Code lautet 482917, oder ABC-123.")

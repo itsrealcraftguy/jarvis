@@ -56,8 +56,11 @@ def list_jobs() -> str:
         kind = j.args[1]; w = j.next_run_time.astimezone(TZ); mins = int((w - dt.datetime.now(TZ)).total_seconds() // 60)
         out.append(("Timer" if kind == "timer" else "Wecker" if kind == "wecker" else "Erinnerung") + (f" {j.args[0]}" if j.args[0] else "") + (f" in {mins} Minuten" if mins < 120 else f" um {w.strftime('%H:%M')}"))
     return ". ".join(out) + "."
-def cancel_all(kind: str | None = None) -> int:
-    n = 0
+def cancel_all(kind: str | None = None, about: str | None = None) -> int:
+    """Alle (oder nur passende: 'hsv' trifft 'hsv gegen bayern') Timer/Wecker/Erinnerungen loeschen."""
+    n = 0; words = [w for w in re.findall(r"\w+", (about or "").lower()) if len(w) > 2 and w not in ("das", "den", "die", "der", "spiel")]
     for j in list(sched.get_jobs()):
-        if j.func is fire and (kind is None or j.args[1] == kind): j.remove(); n += 1
+        if j.func is not fire or (kind is not None and j.args[1] != kind): continue
+        if words and not any(w in (j.args[0] or "").lower() for w in words): continue
+        j.remove(); n += 1
     return n
