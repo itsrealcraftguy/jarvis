@@ -450,6 +450,20 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
         if r[1] == "voice": return await asyncio.to_thread(whatsapp.propose_voice, r[2]["to"], r[2]["text"])
     if isinstance(r, tuple) and r[0] == "proactive":
         from jarvis.core import proactive; return await proactive.weekly_text()
+    if isinstance(r, tuple) and r[0] == "imgsearch":
+        import httpx
+        from jarvis.integrations import imagesearch, whatsapp
+        q, n = r[1], r[2]; from jarvis.core import flows as _fl; _fl.emit("r:wissen", "y:Internet", "Bildersuche: " + q, "think")
+        res = await imagesearch.find(q, n)
+        if not res: return f"Zu „{q}“ hab ich nichts Brauchbares gefunden, Boss. Versuch's mit einem anderen Begriff."
+        if device == "telegram" or (device != "whatsapp" and not whatsapp.bot_status().get("connected")):
+            for jpg, cap in res:
+                await asyncio.to_thread(lambda j=jpg, c=cap: httpx.post(f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/sendPhoto", data={"chat_id": os.environ["TELEGRAM_CHAT_ID"], "caption": c[:1000]}, files={"photo": ("bild.jpg", j, "image/jpeg")}, timeout=60))
+        else:
+            for jpg, cap in res: await asyncio.to_thread(whatsapp.bot_image, jpg, cap)
+        LAST_MEDIA.update(t=time.time(), raw=res[0][0], kind="image")
+        where = "" if device in ("whatsapp", "telegram") else " Hab's dir auf WhatsApp geschickt."
+        return (f"Da, {len(res)} Bilder zu {q}." if len(res) > 1 else f"Da, ein Bild zu {q}.") + where
     if isinstance(r, tuple) and r[0] == "mc":
         from jarvis.integrations import minecraft; return minecraft.speak(await minecraft.status())
     if isinstance(r, tuple) and r[0] == "echo":

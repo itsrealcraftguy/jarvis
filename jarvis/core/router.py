@@ -230,6 +230,10 @@ def route(text: str, device: str = 'pc'):
         try: return edupage.summary_for(day)
         except Exception: return "EduPage ist gerade nicht erreichbar, Boss."
     from jarvis.integrations import presence as _pr, energy as _en, wakecall as _wc
+    m = re.search(r"\b(?:such|zeig|schick|find|gib)\w*\s+(?:mir\s+)?(?:mal\s+)?(?:bitte\s+)?(ein|eins|n|\d|zwei|drei|vier|ein paar|paar)?\s*(bild|bilder|foto|fotos|pic|pics)\s+(?:von|vom|von der|von dem|zu|zum|mit|aus)\s+(.+)", text, re.I)
+    if m:
+        k = (m.group(1) or "").lower(); nn = {"zwei": 2, "drei": 3, "vier": 4, "ein paar": 3, "paar": 3}.get(k) or (int(k) if k.isdigit() else (3 if m.group(2).lower() in ("bilder", "fotos", "pics") else 1))
+        return ("imgsearch", m.group(3).strip(" .!?"), min(4, nn), "")
     if re.search(r"\b(bin ich|ist der boss)\s+(gerade\s+)?(zu ?hause|daheim)\b|wann bin ich (heim|nach hause)gekommen", t): return _pr.describe()
     HOME = r"(?:nach hause|heim|zu ?hause|daheim)\s*(?:komme|bin|ankomme)|heimkomme"
     LEAVE = r"(?:losgehe|weggehe|gehe|das haus verlasse|aus dem haus gehe|los bin)"

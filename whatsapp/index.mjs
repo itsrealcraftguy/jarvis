@@ -86,8 +86,9 @@ http.createServer(async (req, res) => {
     if (url.pathname === "/contacts") return send(200, findContacts(url.searchParams.get("q") || ""));
     if (url.pathname === "/send" && req.method === "POST") {
       if (!connected) return send(503, { error: "nicht verbunden" });
-      const { to, text, audio_b64, seconds, waveform } = await body(req); if (!to || !(text || audio_b64)) return send(400, { error: "to/text" });
+      const { to, text, audio_b64, seconds, waveform, image_b64, caption } = await body(req); if (!to || !(text || audio_b64 || image_b64)) return send(400, { error: "to/text" });
       const jid = await resolve(to); if (!jid) return send(404, { error: "kontakt nicht gefunden" }); if (jid.ambiguous) return send(409, { error: "mehrdeutig", options: jid.ambiguous });
+      if (image_b64) { const ri = await sock.sendMessage(jid, { image: Buffer.from(image_b64, "base64"), caption: caption || undefined }); SENT.add(ri?.key?.id); console.log("Bild gesendet an " + jid); return send(200, { ok: true }) }
       if (audio_b64) {
         // wie Knopf gedrueckt halten: erst "nimmt Audio auf ...", dann Sprachnachricht (ptt) mit Wellenform
         try { await sock.presenceSubscribe(jid) } catch {}
