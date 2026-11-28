@@ -44,13 +44,13 @@ async def prewarm(efforts=("low", "medium")):
         if e and (e[0].returncode is not None or time.time() - e[1] > POOL_MAX_AGE): _POOL.pop(key, None); _kill(e[0]); e = None
         if not e: await _refill(key, 0)
 
-async def ask(prompt: str, context: str | None = None, resume: str | None = None, effort: str = "medium") -> tuple[str, str | None]:
+async def ask(prompt: str, context: str | None = None, resume: str | None = None, effort: str = "medium", images=None) -> tuple[str, str | None]:
     if context is None:
         from jarvis.brain import knowledge; context = knowledge.search(prompt)
     if time.time() < limited_until():
         raise RuntimeError("claude_limit")
     if not resume:                                   # schneller Weg ueber vorgewaermten Prozess, voller Text mit Absaetzen
-        return await ask_stream(prompt, context=context or "", effort=effort, max_sent=10**6, max_chars=10**9, final_text=True), None
+        return await ask_stream(prompt, context=context or "", effort=effort, max_sent=10**6, max_chars=10**9, final_text=True, images=images), None
     cmd = [os.path.expanduser("~/.local/bin/claude"), "-p", "--model", "claude-sonnet-5-5", "--effort", effort,
            "--output-format", "json", "--system-prompt", PROMPT, "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch", "WebFetch", "mcp__jarvis", "--mcp-config", "/etc/jarvis/mcp.json", "--strict-mcp-config", "--no-session-persistence" if not resume else "--resume"]
     if resume: cmd.append(resume)
@@ -67,25 +67,26 @@ async def ask(prompt: str, context: str | None = None, resume: str | None = None
     return res, d.get("session_id")
 
 
-async def ask_stream(prompt: str, context: str | None = None, effort: str = "low", on_sentence=None, max_sent: int = 5, max_chars: int = 520, on_tool=None, final_text: bool = False) -> str:
+async def ask_stream(prompt: str, context: str | None = None, effort: str = "low", on_sentence=None, max_sent: int = 5, max_chars: int = 520, on_tool=None, final_text: bool = False, images=None) -> str:
     """Wie _ask_stream_once; kommt aus einem (vorgewaermten) Prozess gar nichts zurueck, einmal frisch wiederholen."""
     spoke = []
     async def cb(x):
         spoke.append(x)
         if on_sentence: await on_sentence(x)
-    try: return await _ask_stream_once(prompt, context, effort, cb, max_sent, max_chars, on_tool, final_text)
+    try: return await _ask_stream_once(prompt, context, effort, cb, max_sent, max_chars, on_tool, final_text, images=images)
     except RuntimeError as e:
         if "leer" not in str(e) or spoke: raise
-        return await _ask_stream_once(prompt, context, effort, cb, max_sent, max_chars, on_tool, final_text, cold=True)
+        return await _ask_stream_once(prompt, context, effort, cb, max_sent, max_chars, on_tool, final_text, cold=True, images=images)
 
-async def _ask_stream_once(prompt: str, context: str | None = None, effort: str = "low", on_sentence=None, max_sent: int = 5, max_chars: int = 520, on_tool=None, final_text: bool = False, cold: bool = False) -> str:
+async def _ask_stream_once(prompt: str, context: str | None = None, effort: str = "low", on_sentence=None, max_sent: int = 5, max_chars: int = 520, on_tool=None, final_text: bool = False, cold: bool = False, images=None) -> str:
     """Wie ask(), aber gibt fertige Saetze sofort weiter (on_sentence), waehrend Claude noch schreibt: erster Ton nach ~2 s statt nach der ganzen Antwort."""
     if context is None:
         from jarvis.brain import knowledge; context = knowledge.search(prompt)
     if time.time() < limited_until(): raise RuntimeError("claude_limit")
     full = (f"Kontext aus deinem Wissensspeicher:\n{context}\n\n" if context else "") + prompt
     p = await (_spawn(_stream_cmd(effort)) if cold else _take(_stream_cmd(effort)))
-    p.stdin.write((json.dumps({"type": "user", "message": {"role": "user", "content": full}}, ensure_ascii=False) + "\n").encode()); await p.stdin.drain()
+    content = full if not images else [{"type": "image", "source": {"type": "base64", "media_type": mt, "data": b64}} for mt, b64 in images] + [{"type": "text", "text": full}]
+    p.stdin.write((json.dumps({"type": "user", "message": {"role": "user", "content": content}}, ensure_ascii=False) + "\n").encode()); await p.stdin.drain()
     state = {"buf": "", "sent": [], "chars": 0, "final": None, "err": ""}
     async def emit(s: str) -> bool:
         s = s.strip()

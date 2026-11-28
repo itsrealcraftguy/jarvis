@@ -336,9 +336,10 @@ async def pc_call(action: str, args: dict, timeout=20):
 import contextvars
 NAT = contextvars.ContextVar("nat", default=False)
 LOCAL = contextvars.ContextVar("local", default=False)
+IMAGES = contextvars.ContextVar("images", default=None)   # [(media_type, base64)] aus WhatsApp
 async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None) -> str | None:
     from jarvis.core import proactive; proactive.count('cmd')
-    r = router.route(text, device)
+    r = None if IMAGES.get() else router.route(text, device)
     if isinstance(r, tuple) and r[0] == "sched":
         NAT.set(True)
         from jarvis.integrations import schedule, briefing
@@ -466,8 +467,8 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
         ctx = "".join(f"Boss: {u}\nJarvis: {r}\n" for _, u, r in hist)
         _pt = await asyncio.to_thread(planned_text)
         prompt = ((_pt + "\n") if _pt else "") + (("Bisheriges Gespräch:\n" + ctx + "\n") if ctx else "") + (("[Telefongespräch: höchstens 3 kurze, natürliche Sätze] " if device == "phone" else "[Sprachausgabe, kurz und natürlich sprechbar] ") if voice else "") + "Boss: " + text
-        if on_sentence and voice: out = await claude_bridge.ask_stream(prompt, effort="low", on_sentence=on_sentence, on_tool=on_tool)
-        else: out, _ = await claude_bridge.ask(prompt, effort="low" if device == "phone" else "medium")
+        if on_sentence and voice: out = await claude_bridge.ask_stream(prompt, effort="low", on_sentence=on_sentence, on_tool=on_tool, images=IMAGES.get())
+        else: out, _ = await claude_bridge.ask(prompt, effort="low" if device == "phone" else "medium", images=IMAGES.get())
         from jarvis.core import proactive; proactive.count('claude')
         out = out or "Da bin ich gerade überfragt, Boss."
         if voice:                                              # gesprochen nicht zu lang: hoechstens ~5 Saetze / 520 Zeichen
@@ -595,6 +596,19 @@ async def api_wa_incoming(body: dict, authorization: str = Header("")):
     """Nachricht/Sprachnachricht vom Boss an Jarvis' eigenes WhatsApp."""
     if not hmac.compare_digest(authorization.removeprefix("Bearer "), os.environ.get("INTERNAL_TOKEN", "x")): raise HTTPException(401)
     asyncio.create_task(wa_in(body)); return {"ok": True}
+def media_to_image(raw: bytes, kind: str):
+    """WhatsApp-Medien -> (media_type, base64) fuer Claude. Bilder/Sticker: ein JPEG (max 1280 px); GIF/Video: 2x2-Raster aus 4 Bildern."""
+    import base64, subprocess, tempfile
+    vf = {"gif": "fps=3,scale=420:-2,tile=2x2", "video": "fps=1,scale=420:-2,tile=2x2"}.get(kind, "scale='min(1280,iw)':-2")
+    with tempfile.NamedTemporaryFile(suffix=".bin") as t:
+        t.write(raw); t.flush()
+        r = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", t.name, "-frames:v", "1", "-vf", vf, "-q:v", "4", "-f", "image2", "-c:v", "mjpeg", "pipe:1"], capture_output=True, timeout=40)
+    if r.returncode == 0 and r.stdout: return ("image/jpeg", base64.b64encode(r.stdout).decode())
+    if kind == "sticker" and raw[:4] == b"RIFF": return ("image/webp", base64.b64encode(raw).decode())    # animierter Sticker: ffmpeg kann ihn evtl. nicht, Claude nimmt WebP direkt
+    if raw[:3] == b"\xff\xd8\xff": return ("image/jpeg", base64.b64encode(raw).decode())
+    if raw[:8] == b"\x89PNG\r\n\x1a\n": return ("image/png", base64.b64encode(raw).decode())
+    log.warning("media_to_image: %s nicht umwandelbar (%s)", kind, r.stderr[:120]); return None
+
 async def wa_in(body: dict):
     from jarvis.integrations import whatsapp
     import base64, subprocess
@@ -607,6 +621,12 @@ async def wa_in(body: dict):
             text = (r or {}).get("text") or await asyncio.to_thread(stt.transcribe_hybrid, pcm)
             if not text.strip():
                 await asyncio.to_thread(whatsapp.bot_text, "Da war leider nichts zu verstehen, Boss.", jid); return
+        if body.get("media_b64"):
+            kind = body.get("media_kind") or "image"; img = await asyncio.to_thread(media_to_image, base64.b64decode(body["media_b64"]), kind)
+            if not img: await asyncio.to_thread(whatsapp.bot_text, "Das konnte ich leider nicht öffnen, Boss.", jid); return
+            IMAGES.set([img])
+            what = {"image": "ein Bild", "sticker": "einen Sticker", "gif": "ein GIF (hier als 4 Einzelbilder nebeneinander)", "video": "ein Video (hier als 4 Einzelbilder aus den ersten Sekunden)"}.get(kind, "ein Bild")
+            text = f"[Der Boss schickt dir auf WhatsApp {what}.] " + (text or "Reagier kurz und locker darauf, wie ein Kumpel im Chat. Sag, was du siehst, wenn es passt.")
         reply = await answer(text, "whatsapp")
         if not reply: return
         for part in [p.strip() for p in reply.split("\n\n") if p.strip()]:

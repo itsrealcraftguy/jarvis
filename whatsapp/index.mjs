@@ -41,12 +41,16 @@ async function onIncoming(m) {
   const jid = m.key.remoteJid; if (jid.endsWith("@g.us") || jid === "status@broadcast") return;
   if (!(await isOwner([jid, m.key.remoteJidAlt, m.key.senderPn, m.key.participant, m.key.participantAlt]))) { console.log("ignoriert: fremder Absender"); return }
   const msg = m.message.ephemeralMessage?.message || m.message;
-  const text = msg.conversation || msg.extendedTextMessage?.text || msg.imageMessage?.caption || "";
+  const text = msg.conversation || msg.extendedTextMessage?.text || msg.imageMessage?.caption || msg.videoMessage?.caption || msg.documentMessage?.caption || "";
   let audio_b64 = null; if (msg.audioMessage) { const buf = await downloadMediaMessage(m, "buffer", {}, { reuploadRequest: sock.updateMediaMessage }); audio_b64 = buf.toString("base64") }
-  if (!text && !audio_b64) return;
+  let media_b64 = null, media_kind = null;                                       // Bilder/Sticker/GIFs/Videos -> Jarvis kann sie sehen
+  const mm = msg.imageMessage ? ["image", msg.imageMessage] : msg.stickerMessage ? ["sticker", msg.stickerMessage] : msg.videoMessage ? [msg.videoMessage.gifPlayback ? "gif" : "video", msg.videoMessage]
+    : (msg.documentMessage && /^image\//.test(msg.documentMessage.mimetype || "")) ? ["image", msg.documentMessage] : null;
+  if (mm && Number(mm[1].fileLength || 0) < 25e6) { try { const buf = await downloadMediaMessage(m, "buffer", {}, { reuploadRequest: sock.updateMediaMessage }); media_b64 = buf.toString("base64"); media_kind = mm[0] } catch (e) { console.error("medien", e?.message) } }
+  if (!text && !audio_b64 && !media_b64) return;
   try { await sock.readMessages([m.key]) } catch {}
   try { await sock.sendPresenceUpdate(audio_b64 ? "recording" : "composing", jid) } catch {}
-  fetch("http://127.0.0.1:8080/api/wa/incoming", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + TOKEN }, body: JSON.stringify({ jid, text, audio_b64 }) }).catch(e => console.error("core", e?.message));
+  fetch("http://127.0.0.1:8080/api/wa/incoming", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + TOKEN }, body: JSON.stringify({ jid, text, audio_b64, media_b64, media_kind }) }).catch(e => console.error("core", e?.message));
 }
 function norm(s) { return (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "") }
 function findContacts(q) { const n = norm(q), dg = String(q).replace(/\D/g, ""); return Object.entries(contacts).map(([id, c]) => ({ id, ...c })).filter(c => [c.name, c.notify, c.verified].some(x => x && norm(x).includes(n)) || (dg.length >= 6 && (c.id + " " + (c.phone || "")).replace(/\D/g, "").includes(dg))).slice(0, 8) }   // auch per Nummer
