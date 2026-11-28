@@ -136,6 +136,19 @@ async def weekly_text() -> str:
         un = await asyncio.to_thread(_unanswered_mails)
         if un: p.append(f"{len(un)} deiner Mails warten seit Tagen auf Antwort.")
     except Exception: pass
+    try:                                    # Gesundheit, Geld, offene Follow-ups (nur wenn etwas notiert ist)
+        from jarvis.integrations import life
+        if life._week(state.get("health", []) or []): p.append(life.health(("sum",)))
+        if [x for x in (state.get("money", []) or []) if x["ts"] > time.time() - 7 * 86400]:
+            wk = [x for x in state.get("money", []) if x["ts"] > time.time() - 7 * 86400 and x["amt"] < 0]
+            if wk: p.append(f"Diese Woche hast du {life._eur(-sum(x['amt'] for x in wk))} ausgegeben.")
+        fu = state.get("followups", []) or []
+        if fu: p.append("Du wartest noch auf Antwort von " + ", ".join(x["who"] for x in fu) + ".")
+    except Exception as e: log.warning("weekly life: %s", str(e)[:80])
+    try:                                    # PC: heissester Moment der Woche
+        h = [x for x in (state.get("pc_hist", []) or []) if x.get("gpu") and x["ts"] > time.time() - 7 * 86400]
+        if h: p.append(f"Deine Grafikkarte war diese Woche höchstens {max(x['gpu'] for x in h)} Grad warm.")
+    except Exception: pass
     state.put("stats", {})
     return " ".join(p)
 

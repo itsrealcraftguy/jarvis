@@ -663,6 +663,18 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
         _h = [h for h in HISTORY.get("boss", []) if time.time() - h[0] < 1800][-6:]
         _style = "[Telefongespräch: höchstens 3 kurze Sätze] " if device == "phone" else "[Sprachausgabe, kurz] " if device in ("pc", "echo") else "[Chat, locker und kurz, kein Markdown] "
         fb_prompt = (("Bisheriges Gespräch:\n" + "".join(f"Boss: {u}\nJarvis: {r}\n" for _, u, r in _h) + "\n") if _h else "") + _style + "Boss: " + text
+        if CLIENTS.get("pc") and not IMAGES.get():            # Stufe 1: Qwen3-8B auf der RTX 5070 (nur wenn PC an und Grafikkarte frei)
+            try:
+                from jarvis.brain import gemini_chat as _gc
+                res = await pc_call("llm", {"prompt": fb_prompt, "system": _gc._system(), "max_tokens": 600}, timeout=100)
+                pcl = (res.get("result") or "").strip() if res.get("ok") else ""
+                if not pcl: log.info("PC-Gehirn nicht verfuegbar: %s", str(res.get("error"))[:80])
+                if pcl:
+                    HISTORY.setdefault("boss", []).append((time.time(), text, pcl))
+                    first = state.get("pcllm_note_day") != time.strftime("%F")
+                    if first: state.put("pcllm_note_day", time.strftime("%F"))
+                    return pcl + ("\n\n(Notbetrieb: Claude ist gerade weg, ich denke auf deiner Grafikkarte. Kalender, Mails und Websuche gehen so nicht.)" if first and device in ("whatsapp", "telegram") else "")
+            except Exception as ex: log.warning("pc-llm: %s", str(ex)[:100])
         try:
             from jarvis.brain import gemini_chat
             gem = await gemini_chat.ask(fb_prompt, images=IMAGES.get() or None) if gemini_chat.available() else None

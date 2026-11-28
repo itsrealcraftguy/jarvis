@@ -223,7 +223,47 @@ def click(monitor, x, y, button="left", double=False):
 def scroll(amount: int):
     sh("ydotool", "mousemove", "-w", "-x", "0", "-y", str(-int(amount))); return f"gescrollt {amount}"
 
-ACTIONS = {"sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]),
+# ---------- Notbetrieb-Gehirn auf der Grafikkarte (Qwen3-8B, llama.cpp Vulkan) ----------
+LLM_DIR = os.path.expanduser("~/jarvis-pc/llm"); LLM_PORT = 8092; LLM_IDLE = 900
+_llm = {"p": None, "last": 0.0}
+def _gpu_busy() -> bool:
+    try: return int(sh("nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits").stdout.strip().split()[0]) >= 60
+    except Exception: return False
+def _llm_up() -> bool:
+    import urllib.request
+    try: return urllib.request.urlopen(f"http://127.0.0.1:{LLM_PORT}/health", timeout=1).status == 200
+    except Exception: return False
+def _llm_start():
+    if _llm["p"] and _llm["p"].poll() is None and _llm_up(): return True
+    exe = os.path.join(LLM_DIR, "bin", "llama-b12387", "llama-server"); model = os.path.join(LLM_DIR, "Qwen3-8B-Q4_K_M.gguf")
+    if not (os.path.exists(exe) and os.path.exists(model)): raise RuntimeError("Modell fehlt")
+    _llm["p"] = subprocess.Popen([exe, "-m", model, "--host", "127.0.0.1", "--port", str(LLM_PORT), "-ngl", "99", "-c", "8192", "--jinja", "--reasoning-budget", "0", "-np", "1"],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=os.path.dirname(exe))
+    t0 = time.time()
+    while time.time() - t0 < 60:
+        if _llm_up(): return True
+        if _llm["p"].poll() is not None: raise RuntimeError("llama-server beendet")
+        time.sleep(0.5)
+    raise RuntimeError("Start dauert zu lange")
+def _llm_watch():
+    while True:
+        time.sleep(30)
+        p = _llm["p"]
+        if p and p.poll() is None and time.time() - _llm["last"] > LLM_IDLE: p.terminate(); _llm["p"] = None
+import threading as _th; _th.Thread(target=_llm_watch, daemon=True).start()
+def llm(a: dict):
+    """Antwort vom lokalen Modell. Nicht, wenn die Grafikkarte gerade ausgelastet ist (Zocken) und das Modell noch nicht laeuft."""
+    import urllib.request
+    if not (_llm["p"] and _llm["p"].poll() is None) and _gpu_busy(): raise RuntimeError("Grafikkarte ausgelastet")
+    _llm["last"] = time.time(); _llm_start()
+    body = {"messages": [{"role": "system", "content": a.get("system", "")}, {"role": "user", "content": a["prompt"][-12000:] + " /no_think"}],
+            "max_tokens": int(a.get("max_tokens", 600)), "temperature": 0.6, "chat_template_kwargs": {"enable_thinking": False}}
+    req = urllib.request.Request(f"http://127.0.0.1:{LLM_PORT}/v1/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    out = json.loads(urllib.request.urlopen(req, timeout=90).read())["choices"][0]["message"]["content"]
+    _llm["last"] = time.time()
+    return re.sub(r"<think>.*?</think>", "", out, flags=re.S).strip()
+
+ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]),
            "open_url": lambda a: open_url(a["url"]), "screenshot": lambda a: screenshot(a.get("mode", "full")), "volume": lambda a: volume(a.get("pct"), a.get("delta"), a.get("mute")),
            "media": lambda a: media(a["cmd"]), "type": lambda a: type_text(a["text"]), "key": lambda a: key(a["combo"]), "shell_ro": lambda a: run_readonly(a["cmd"])}
 def do(action: str, args: dict):
