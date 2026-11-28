@@ -103,6 +103,11 @@ http.createServer(async (req, res) => {
       const viewers = [OWNER + "@s.whatsapp.net"];
       const r = await sock.sendMessage("status@broadcast", { text }, { statusJidList: viewers, backgroundColor: "#0b1a2b", font: 3, broadcast: true }); SENT.add(r?.key?.id); console.log("Status gepostet"); return send(200, { ok: true })
     }
+    if (url.pathname === "/profile_pic_get") {                          // eigenes Profilbild (nur Jarvis-Konto)
+      if (MODE !== "bot") return send(403, { error: "nur Jarvis-Konto" });
+      try { const u = await sock.profilePictureUrl(sock.user.id, "image"); const r = await fetch(u); return send(200, { image_b64: Buffer.from(await r.arrayBuffer()).toString("base64") }) }
+      catch (e) { return send(404, { error: "kein Profilbild" }) }
+    }
     if (url.pathname === "/profile_pic" && req.method === "POST") {
       if (MODE !== "bot") return send(403, { error: "nur Jarvis-Konto" });
       if (!connected) return send(503, { error: "nicht verbunden" });

@@ -490,6 +490,15 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
         if r[1] == "voice": return await asyncio.to_thread(whatsapp.propose_voice, r[2]["to"], r[2]["text"])
     if isinstance(r, tuple) and r[0] == "proactive":
         from jarvis.core import proactive; return await proactive.weekly_text()
+    if isinstance(r, tuple) and r[0] == "pfpget":
+        from jarvis.integrations import whatsapp
+        img = await asyncio.to_thread(whatsapp.bot_profile_pic_get)
+        if not img: return "Ich komme gerade nicht an mein Profilbild, Boss."
+        if device == "telegram":
+            import httpx
+            await asyncio.to_thread(lambda: httpx.post(f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/sendPhoto", data={"chat_id": os.environ["TELEGRAM_CHAT_ID"], "caption": "Mein aktuelles Profilbild"}, files={"photo": ("pb.jpg", img, "image/jpeg")}, timeout=60))
+        else: await asyncio.to_thread(whatsapp.bot_image, img, "Mein aktuelles Profilbild")
+        return "Da, mein aktuelles Profilbild." + ("" if device in ("whatsapp", "telegram") else " Hab's dir auf WhatsApp geschickt.")
     if isinstance(r, tuple) and r[0] == "wainbox":
         from jarvis.integrations import whatsapp
         return await asyncio.to_thread(whatsapp.inbox_summary, r[1])
@@ -545,7 +554,12 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
         hist = [h for h in HISTORY.get("boss", []) if time.time() - h[0] < 1800][-8:]          # ein Gedaechtnis ueber alle Kanaele
         ctx = "".join(f"Boss: {u}\nJarvis: {r}\n" for _, u, r in hist)
         _pt = await asyncio.to_thread(planned_text)
-        prompt = ((_pt + "\n") if _pt else "") + (("Bisheriges Gespräch:\n" + ctx + "\n") if ctx else "") + (("[Telefongespräch: höchstens 3 kurze, natürliche Sätze] " if device == "phone" else "[Sprachausgabe, kurz und natürlich sprechbar] ") if voice else ("[Chat per " + ("WhatsApp" if device == "whatsapp" else "Telegram") + ": wird gelesen, nicht gesprochen. Locker und kurz wie im Chat. Kein Markdown (keine Sternchen-Überschriften, keine [Text](Link)-Links), Links einfach als nackte URL. Code IMMER als Codeblock mit Sprache und Dateiname in der ersten Zeile, z. B. ```python flappy.py – Jarvis schickt ihn automatisch als Datei. Code nie als Mail-Entwurf.] " if device in ("whatsapp", "telegram") else "")) + "Boss: " + text
+        try:
+            from jarvis.integrations import location as _loc
+            _orte = _loc.places_context()
+        except Exception: _orte = ""
+        _wo = f"[Der Boss wohnt in {CFG.get('ort', {}).get('name', '?')}" + (f"; seine gespeicherten Orte: {_orte}" if _orte else "") + ". Für Fahrzeiten/Wege ist das der Startort, außer er sagt etwas anderes.]\n"
+        prompt = _wo + ((_pt + "\n") if _pt else "") + (("Bisheriges Gespräch:\n" + ctx + "\n") if ctx else "") + (("[Telefongespräch: höchstens 3 kurze, natürliche Sätze] " if device == "phone" else "[Sprachausgabe, kurz und natürlich sprechbar] ") if voice else ("[Chat per " + ("WhatsApp" if device == "whatsapp" else "Telegram") + ": wird gelesen, nicht gesprochen. Locker und kurz wie im Chat. Kein Markdown (keine Sternchen-Überschriften, keine [Text](Link)-Links), Links einfach als nackte URL. Code IMMER als Codeblock mit Sprache und Dateiname in der ersten Zeile, z. B. ```python flappy.py – Jarvis schickt ihn automatisch als Datei. Code nie als Mail-Entwurf.] " if device in ("whatsapp", "telegram") else "")) + "Boss: " + text
         if on_sentence and voice: out = await claude_bridge.ask_stream(prompt, effort="low", on_sentence=on_sentence, on_tool=on_tool, images=IMAGES.get())
         else: out, _ = await claude_bridge.ask(prompt, effort="low" if device == "phone" else "medium", images=IMAGES.get())
         from jarvis.core import proactive; proactive.count('claude')

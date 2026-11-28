@@ -33,9 +33,54 @@ def handle(p: dict) -> None:
             if presence.is_home() and pt[3] and pt[3] < 80 and not regions().get("Zuhause"): state.put("loc_home", pt[:2])
         except Exception: pass
         for reg in p.get("inregions", []) or []: _enter(reg, quiet=True)
+        _geofence(pt)
         return
     if t == "transition" and p.get("desc"):
         (_enter if p.get("event") == "enter" else _leave)(p["desc"])
+
+def _geofence(pt):
+    """Orte selbst pruefen (Jarvis-Orte, auch ohne Region in der App). Ungenaue Punkte (>250 m) ignorieren."""
+    if pt[3] and pt[3] > 250: return
+    cur = set(state.get("loc_in", []) or [])
+    for name, r in regions().items():
+        d = _dist(pt[:2], (r["lat"], r["lon"])); rad = max(80, r.get("rad", 100))
+        if d <= rad and name not in cur: _enter(name)
+        elif d > rad + 150 and name in cur: _leave(name)          # Puffer gegen Flattern
+
+def add_place(name: str, lat: float, lon: float, rad: int = 120, addr: str = "") -> None:
+    r = regions(); r[name] = {"lat": lat, "lon": lon, "rad": rad, "addr": addr}; state.put("loc_regions", r)
+    if name.lower() in ("zuhause", "daheim", "home"): state.put("loc_home", [lat, lon])
+
+def remove_place(name: str) -> bool:
+    r = regions(); hit = [k for k in r if k.lower() == name.lower()]
+    for k in hit: r.pop(k)
+    state.put("loc_regions", r); return bool(hit)
+
+def geocode(q: str):
+    """Adresse/Name -> (lat, lon, anzeige) ueber OpenStreetMap Nominatim (nur der Suchbegriff wird gesendet)."""
+    import json, urllib.parse, urllib.request
+    url = "https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode({"q": q, "format": "json", "limit": 1, "countrycodes": "de", "accept-language": "de"})
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "JarvisSelfHosted/1.0 (private home assistant)"}), timeout=10) as r: j = json.loads(r.read())
+    if not j: return None
+    return float(j[0]["lat"]), float(j[0]["lon"]), j[0].get("display_name", "")[:120]
+
+def save_here(name: str) -> str:
+    last = state.get("loc_last")
+    if not last or time.time() - last[2] > 900: return "Ich hab gerade keine frische Position von dir, Boss. Öffne kurz OwnTracks, dann nochmal."
+    if last[3] and last[3] > 100: return f"Die Position ist gerade zu ungenau ({last[3]} Meter), Boss. Probier's draußen nochmal."
+    add_place(name, last[0], last[1]); return f"Gespeichert, Boss: „{name}“ ist hier. Ich merke ab jetzt, wenn du kommst oder gehst."
+
+def places_context() -> str:
+    """Fuer Claude: Orte mit Adresse und Luftlinie ab Zuhause (keine Koordinaten)."""
+    h = home(); out = []
+    for n, r in regions().items():
+        if n.lower() == "zuhause": continue
+        km = f", Luftlinie {_dist(h, (r['lat'], r['lon'])) / 1000:.0f} km" if h else ""
+        out.append(f"{n} ({r.get('addr') or 'ohne Adresse'}{km})")
+    return "; ".join(out)
+def list_places() -> str:
+    r = regions()
+    return ("Deine Orte, Boss: " + ", ".join(r) + ".") if r else "Du hast noch keine Orte gespeichert, Boss."
 
 def _enter(name: str, quiet: bool = False):
     cur = set(state.get("loc_in", []) or [])

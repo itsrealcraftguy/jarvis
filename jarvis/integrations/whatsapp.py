@@ -205,6 +205,12 @@ def square_jpeg(raw: bytes, zoom: float = 1.0) -> bytes | None:
         t.write(raw); t.flush()
         r = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", t.name, "-frames:v", "1", "-vf", vf, "-q:v", "3", "-f", "image2", "-c:v", "mjpeg", "pipe:1"], capture_output=True, timeout=40)
     return r.stdout if r.returncode == 0 and r.stdout else None
+def bot_profile_pic_get() -> bytes | None:
+    import base64
+    try:
+        r = httpx.get(BOT + "/profile_pic_get", headers=_h(), timeout=20)
+        return base64.b64decode(r.json()["image_b64"]) if r.status_code == 200 else None
+    except Exception: return None
 def bot_profile_pic(raw: bytes, zoom: float = 1.0) -> str:
     import base64
     jpg = square_jpeg(raw, zoom)

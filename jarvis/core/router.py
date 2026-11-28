@@ -255,6 +255,8 @@ def route(text: str, device: str = 'pc'):
         try: return edupage.summary_for(day)
         except Exception: return "EduPage ist gerade nicht erreichbar, Boss."
     from jarvis.integrations import presence as _pr, energy as _en, wakecall as _wc
+    if re.search(r"\b(dein|deine[ns]?|jarvis)\s+(aktuelle[ns]?\s+)?(profilbild|profilfoto|pb|avatar)\b", t) and re.search(r"\b(schick|send|zeig|gib|wie sieht|kannst du)\w*", t):
+        return ("pfpget", None, {}, "")
     mvx = re.search(r"\b(?:nimm|nutz|benutz|wechsel|stell|änder)\w*\s+(?:(?:mal|wieder|bitte|die|deine|eine)\s+)*(?:telefon)?stimme\s+(?:auf\s+|zu\s+)?(.+)$", t) or re.search(r"\b(?:nimm|nutz)\w*\s+(?:wieder\s+)?(?:die\s+)?(alte)\s+stimme", t)
     if mvx:
         from jarvis.voice import eleven as _el
@@ -286,6 +288,22 @@ def route(text: str, device: str = 'pc'):
         return _pr.add_region_reminder("enter", region, what.strip(" .!"))
     mreg = re.search(r"erinner\w* mich,?\s+(?:wenn|sobald) ich (?:die |den |das )?(\w+) verlasse,?\s+(?:an |daran,?\s+|dass )?(.+)", text, re.I)
     if mreg: return _pr.add_region_reminder("leave", mreg.group(1), mreg.group(2).strip(" .!"))
+    mpl = re.search(r"(?:speicher|merk dir|trag)\w*\s+(?:diesen|den|meinen)?\s*(?:ort|platz|standort|position)\s+(?:hier\s+)?als\s+(.+?)(?:\s+ein)?$", t) or re.search(r"(?:speicher|merk dir)\w*\s+hier\s+als\s+(.+?)$", t)
+    if mpl:
+        from jarvis.integrations import location as _loc; return _loc.save_here(mpl.group(1).strip(" .!").title())
+    mpl = re.search(r"(?:trag|speicher|leg)\w*\s+(?:den |die |das )?(?:ort\s+)?(.+?)\s+(?:als ort\s+)?(?:mit (?:der )?adresse|an (?:der )?adresse|bei|in|:)\s+(.+?)\s*(?:ein|an)?$", t) if re.search(r"\b(ort|orte|adresse)\b", t) else None
+    if mpl:
+        from jarvis.integrations import location as _loc
+        name, addr = mpl.group(1).strip(" .").title(), mpl.group(2).strip(" .")
+        try: g = _loc.geocode(addr)
+        except Exception: return "OpenStreetMap erreiche ich gerade nicht, Boss."
+        if not g: return f"Die Adresse „{addr}“ finde ich nicht, Boss."
+        _loc.add_place(name, g[0], g[1], addr=g[2]); return f"Eingetragen, Boss: „{name}“ – {g[2]}."
+    if re.search(r"(welche|meine|zeig\w*).{0,15}\borte\b", t):
+        from jarvis.integrations import location as _loc; return _loc.list_places()
+    mpl = re.search(r"(?:lösch|entfern)\w*\s+(?:den |die |das )?ort\s+(.+)$", t)
+    if mpl:
+        from jarvis.integrations import location as _loc; return "Gelöscht, Boss." if _loc.remove_place(mpl.group(1).strip(" .")) else "Den Ort hab ich nicht, Boss."
     if re.search(r"\bwo bin ich\b|wie weit (bin ich|ist es) (von|bis) (zu ?hause|daheim|nach hause)", t):
         from jarvis.integrations import location as _loc; return _loc.describe("wo")
     if re.search(r"wann bin ich (zu ?hause|daheim|da)|wie lange (noch |brauch\w* ich )?(bis|nach) (nach hause|heim|zu ?hause)", t):

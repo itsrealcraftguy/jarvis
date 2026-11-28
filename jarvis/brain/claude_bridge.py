@@ -5,7 +5,7 @@ from jarvis.core.config import DATA
 PROMPT = (Path(__file__).parent / "system_prompt.md").read_text()
 WORK = DATA / "brain-work"; WORK.mkdir(exist_ok=True)
 LIMIT_FILE = DATA / "claude_limit.json"
-LIMIT_RE = re.compile(r"(usage limit|rate limit|limit reached|resets? at)", re.I)
+LIMIT_RE = re.compile(r"(usage limit|rate limit|limit reached|resets? at|hit your [\w -]*limit|resets \d{1,2}(:\d{2})?\s*[ap]m)", re.I)
 
 def limited_until() -> float:
     try: return json.loads(LIMIT_FILE.read_text()).get("until", 0)
@@ -122,6 +122,8 @@ async def _ask_stream_once(prompt: str, context: str | None = None, effort: str 
         if p.returncode is None:
             try: p.kill()
             except Exception: pass
+    _txt = (state["final"] or " ".join(state["sent"]) or "")
+    if not state["err"] and len(_txt) < 200 and re.search(r"^(you.?ve|you have) hit your [\w -]*limit|^claude (ai )?usage limit reached", _txt.strip(), re.I): state["err"] = _txt          # Limit kam als "Antwort"
     if state["err"] and LIMIT_RE.search(state["err"]):
         LIMIT_FILE.write_text(json.dumps({"until": time.time() + 3600})); raise RuntimeError("claude_limit")
     if state["sent"] and not (final_text and state["final"]): return " ".join(state["sent"])
