@@ -609,6 +609,8 @@ def media_to_image(raw: bytes, kind: str):
     if raw[:8] == b"\x89PNG\r\n\x1a\n": return ("image/png", base64.b64encode(raw).decode())
     log.warning("media_to_image: %s nicht umwandelbar (%s)", kind, r.stderr[:120]); return None
 
+LAST_MEDIA = {"t": 0.0, "raw": None, "kind": None}
+PFP = re.compile(r"(profil\s*bild|profilfoto|\bpb\b|avatar)", re.I)
 async def wa_in(body: dict):
     from jarvis.integrations import whatsapp
     import base64, subprocess
@@ -621,6 +623,18 @@ async def wa_in(body: dict):
             text = (r or {}).get("text") or await asyncio.to_thread(stt.transcribe_hybrid, pcm)
             if not text.strip():
                 await asyncio.to_thread(whatsapp.bot_text, "Da war leider nichts zu verstehen, Boss.", jid); return
+        if body.get("media_b64") and body.get("media_kind") in ("image", "sticker"):
+            LAST_MEDIA.update(t=time.time(), raw=base64.b64decode(body["media_b64"]), kind=body.get("media_kind"))
+        asked = PFP.search(text) and re.search(r"\b(wie fändest|wie findest|gefällt|meinung|würdest du|willst du|magst du)\b", text, re.I)
+        if asked and (body.get("media_b64") or LAST_MEDIA["raw"]): LAST_MEDIA["asked"] = time.time()      # Frage nach Meinung: merken, ein "ja, nimm" danach setzt es
+        from jarvis.core import confirm as _cf
+        yes_after = not _cf.pending_text() and time.time() - LAST_MEDIA.get("asked", 0) < 900 and re.fullmatch(r"(ja|jo|klar|ok|okay|passt)?[ ,!.]*(dann\s+)?(nimm|mach|setz|nutz)\w*(\s+(es|das|ihn|ihm|halt|doch|mal|rein|als profilbild))*[ !.]*|ja[ !.]*|jo[ !.]*|mach[ !.]*", text.strip().lower())
+        if yes_after or (PFP.search(text) and not asked and re.search(r"\b(nimm|setz|mach|benutz|nutz|änder|aender|wechsel|neues|als)\b", text, re.I)):
+            LAST_MEDIA["asked"] = 0
+            raw = base64.b64decode(body["media_b64"]) if body.get("media_b64") else (LAST_MEDIA["raw"] if time.time() - LAST_MEDIA["t"] < 1800 else None)
+            if not raw: await asyncio.to_thread(whatsapp.bot_text, "Welches Bild denn, Boss? Schick's mir einfach mit „nimm das als Profilbild“.", jid); return
+            zoom = 1.25 if re.search(r"größer|groesser|näher|naeher|zoom|ran|füll|fuell", text, re.I) else 1.0
+            await asyncio.to_thread(whatsapp.bot_text, await asyncio.to_thread(whatsapp.bot_profile_pic, raw, zoom), jid); return
         if body.get("media_b64"):
             kind = body.get("media_kind") or "image"; img = await asyncio.to_thread(media_to_image, base64.b64decode(body["media_b64"]), kind)
             if not img: await asyncio.to_thread(whatsapp.bot_text, "Das konnte ich leider nicht öffnen, Boss.", jid); return

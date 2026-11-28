@@ -76,6 +76,12 @@ http.createServer(async (req, res) => {
       for (let i = 0; i < 60 && !lastQR; i++) await sleep(250);
       await sleep(1500); pairCode = await sock.requestPairingCode(d); console.log("Kopplungscode erzeugt"); return send(200, { code: pairCode })
     }
+    if (url.pathname === "/profile_pic" && req.method === "POST") {
+      if (MODE !== "bot") return send(403, { error: "nur Jarvis-Konto" });
+      if (!connected) return send(503, { error: "nicht verbunden" });
+      const { image_b64 } = await body(req); if (!image_b64) return send(400, { error: "bild" });
+      await sock.updateProfilePicture(sock.user.id, Buffer.from(image_b64, "base64")); console.log("Profilbild gesetzt"); return send(200, { ok: true })
+    }
     if (url.pathname === "/qr") return send(200, { qr: lastQR });
     if (url.pathname === "/contacts") return send(200, findContacts(url.searchParams.get("q") || ""));
     if (url.pathname === "/send" && req.method === "POST") {

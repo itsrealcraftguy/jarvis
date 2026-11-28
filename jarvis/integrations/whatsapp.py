@@ -184,6 +184,22 @@ def bot_status() -> dict:
     try: return httpx.get(BOT + "/status", headers=_h(), timeout=4).json()
     except Exception: return {"connected": False, "down": True}
 def bot_pair(phone: str) -> dict: return httpx.post(BOT + "/pair", json={"phone": phone}, headers=_h(), timeout=40).json()
+def square_jpeg(raw: bytes, zoom: float = 1.0) -> bytes | None:
+    """Mittig quadratisch zuschneiden (zoom > 1 = naeher ran), 640x640 JPEG."""
+    import subprocess, tempfile
+    z = max(1.0, min(2.5, zoom))
+    vf = f"crop='min(iw,ih)/{z}':'min(iw,ih)/{z}',scale=640:640"
+    with tempfile.NamedTemporaryFile(suffix=".bin") as t:
+        t.write(raw); t.flush()
+        r = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", t.name, "-frames:v", "1", "-vf", vf, "-q:v", "3", "-f", "image2", "-c:v", "mjpeg", "pipe:1"], capture_output=True, timeout=40)
+    return r.stdout if r.returncode == 0 and r.stdout else None
+def bot_profile_pic(raw: bytes, zoom: float = 1.0) -> str:
+    import base64
+    jpg = square_jpeg(raw, zoom)
+    if not jpg: return "Das Bild konnte ich nicht zuschneiden, Boss."
+    try: r = httpx.post(BOT + "/profile_pic", json={"image_b64": base64.b64encode(jpg).decode()}, headers=_h(), timeout=40)
+    except Exception: return "Mein WhatsApp antwortet gerade nicht, Boss."
+    return "Erledigt, ist jetzt mein Profilbild. Sieht gut aus, oder?" if r.status_code == 200 else "Hat nicht geklappt, Boss, WhatsApp hat das Bild abgelehnt."
 def bot_text(text: str, to: str | None = None) -> bool:
     try: return httpx.post(BOT + "/send", json={"to": to or owner(), "text": text}, headers=_h(), timeout=30).status_code == 200
     except Exception: return False
