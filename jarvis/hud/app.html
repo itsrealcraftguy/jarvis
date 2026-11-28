@@ -29,7 +29,25 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(14px + env(
 #st{font-size:11px;color:var(--dim);min-height:14px}
 #login{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;z-index:9;background:var(--bg)}
 #login div{width:100%;max-width:360px}
+
+/* ---- Mini-Assistent (Power-Taste): Panel unten ueber der aktuellen App ---- */
+html.mini,html.mini body{background:transparent!important}
+body.mini>header,body.mini #log,body.mini footer,body.mini #cam{display:none!important}
+#mini{display:none}
+body.mini #mini{display:block;position:fixed;inset:0;z-index:5}
+#mini .bd{position:absolute;inset:0;background:rgba(0,0,0,.35)}
+#mini .card{position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));background:rgba(14,19,26,.96);border:1px solid var(--line);border-radius:22px;padding:18px 18px 16px;box-shadow:0 -10px 40px rgba(0,0,0,.5);animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+#mini .top{display:flex;align-items:center;gap:14px}
+.orb{width:46px;height:46px;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 35%,#e6f7ff,#7fd4ff 45%,#2a6f9e 80%);box-shadow:0 0 18px rgba(127,212,255,.55)}
+.orb.listen{animation:pulse 1s ease-in-out infinite}.orb.think{animation:spin 1.2s linear infinite;background:conic-gradient(#7fd4ff,#2a6f9e,#e6f7ff,#7fd4ff)}
+.orb.speak{animation:pulse .5s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.15);box-shadow:0 0 30px rgba(127,212,255,.9)}}@keyframes spin{to{transform:rotate(360deg)}}
+#mHeard{color:var(--dim);font-size:14px;flex:1;min-height:20px}
+#mReply{margin-top:12px;font-size:16px;line-height:1.45;max-height:42vh;overflow-y:auto;white-space:pre-wrap}
+#mReply:empty{display:none}
 </style></head><body>
+<div id="mini"><div class="bd" id="mBd"></div><div class="card"><div class="top"><div class="orb" id="orb"></div><div id="mHeard">Ich höre …</div></div><div id="mReply"></div></div></div>
 <video id="cam" playsinline muted autoplay></video>
 <header><h1>JARVIS</h1><button class="ib" id="camb">Kamera</button><button class="ib" id="flip" style="display:none">↺</button><button class="ib" id="mute">Ton an</button></header>
 <div id="log"><div class="hint" id="hint">Tipp den Knopf und sprich (oder halten).<br>Mit „Kamera“ sieht Jarvis, was du ihm zeigst.</div></div>
@@ -37,15 +55,25 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(14px + env(
 <div id="row"><input id="txt" placeholder="oder schreiben …" enterkeyhint="send"><button class="ib" id="send">➤</button></div></footer>
 <div id="login"><div><p>Schlüssel fürs Kontrollzentrum (kommt von Jarvis per WhatsApp):</p><input id="key" type="password" style="width:100%;padding:10px;background:#111;color:#fff;border:1px solid #333;border-radius:8px"><p><button class="ib" onclick="saveKey()">Öffnen</button></p></div></div>
 <script>
+const Q=new URLSearchParams(location.search);
 const $=s=>document.querySelector(s);
 function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
-let KEY=new URLSearchParams(location.search).get("k")||store("dk")||"";
+let KEY=Q.get("k")||store("dk")||"";
 if(KEY){store("dk",KEY);history.replaceState(null,"",location.pathname)}else $("#login").style.display="flex";
 function saveKey(){KEY=$("#key").value.trim();store("dk",KEY);$("#login").style.display="none"}
 let speak=store("speak")!=="0";const setMute=()=>{$("#mute").textContent=speak?"Ton an":"Ton aus";$("#mute").classList.toggle("on",speak)};setMute();
 $("#mute").onclick=()=>{speak=!speak;store("speak",speak?"1":"0");setMute()};
 function add(cls,text,img){$("#hint")&&$("#hint").remove();const d=document.createElement("div");d.className="m "+cls;if(img){const i=new Image();i.src=img;d.appendChild(i)}d.appendChild(document.createTextNode(text));$("#log").appendChild(d);$("#log").scrollTop=1e9;return d}
-const st=t=>$("#st").textContent=t||"";
+const st=t=>{$("#st").textContent=t||"";if(MINI&&t)$("#mHeard").textContent=t};
+const MINI=Q.get("mini")==="1";
+let miniT=null;
+function miniState(c,t){if(!MINI)return;$("#orb").className="orb "+(c||"");if(t!==undefined)$("#mHeard").textContent=t}
+function miniClose(){try{if(window.JarvisNative)JarvisNative.close()}catch(e){}}
+function miniDone(ms){if(!MINI)return;clearTimeout(miniT);miniT=setTimeout(miniClose,ms||6000)}
+if(MINI){document.documentElement.classList.add("mini");document.body.classList.add("mini");
+  $("#mBd").onclick=miniClose;$("#orb").onclick=()=>{clearTimeout(miniT);if(audio)audio.pause();$("#mReply").textContent="";jarvisListen()};
+  $("#mReply").onclick=()=>clearTimeout(miniT)}
+
 // ---- Kamera ----
 let stream=null,facing="environment";
 async function camOn(){try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280}},audio:false});$("#cam").srcObject=stream;document.body.classList.add("camon");$("#camb").classList.add("on");$("#flip").style.display=""}catch(e){st("Kamera geht nicht: "+e.message)}}
@@ -69,31 +97,33 @@ async function recStart(isAuto){
       if(now-auto.t0<400){auto.floor=Math.max(auto.floor,r*1.5);return}
       if(r>Math.max(0.02,auto.floor*2.2)){auto.voiced++;auto.lastVoice=now}
       if((auto.voiced>3&&now-auto.lastVoice>1200)||now-auto.t0>15000||(auto.voiced<=3&&now-auto.t0>6000))recStop()}};
-  src.connect(proc);proc.connect(ac.destination);recording=true;$("#talk").classList.add("rec");$("#talk").textContent="HÖRE";st(isAuto?"Ich höre …":"");
+  src.connect(proc);proc.connect(ac.destination);recording=true;$("#talk").classList.add("rec");$("#talk").textContent="HÖRE";st(isAuto?"Ich höre …":"");miniState("listen","Ich höre …");clearTimeout(miniT);
   if(navigator.vibrate)navigator.vibrate(20)}catch(e){st("Mikrofon geht nicht: "+e.message)}}
 function toPcm16(){const n=chunks.reduce((a,c)=>a+c.length,0),all=new Float32Array(n);let o=0;for(const c of chunks){all.set(c,o);o+=c.length}
   const r=ac.sampleRate/16000,m=Math.floor(n/r),out=new Int16Array(m);for(let i=0;i<m;i++){const v=all[Math.floor(i*r)];out[i]=Math.max(-1,Math.min(1,v))*32767}
   let b="";const u=new Uint8Array(out.buffer);for(let i=0;i<u.length;i+=32768)b+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return [btoa(b),m/16000]}
 async function recStop(){if(!recording)return;recording=false;$("#talk").classList.remove("rec");$("#talk").textContent="SPRECHEN";if(proc){proc.disconnect();proc=null}
   const wasAuto=!!auto;const heard=auto?auto.voiced:9;auto=null;
-  const [pcm,sec]=toPcm16();if(wasAuto&&heard<=3){st("Nichts gehört. Tipp auf den Knopf oder halt ihn.");return}
+  const [pcm,sec]=toPcm16();if(wasAuto&&heard<=3){st(MINI?"Nichts gehört. Tipp auf den Kreis.":"Nichts gehört. Tipp auf den Knopf oder halt ihn.");miniState("");miniDone(5000);return}
   if(sec<0.5){st("Zu kurz, halt den Knopf beim Sprechen.");return}send({pcm_b64:pcm})}
 const T=$("#talk");let downAt=0;
 T.addEventListener("pointerdown",e=>{e.preventDefault();if(recording&&auto){recStop();return}downAt=Date.now();recStart(false)});
 ["pointerup","pointercancel","pointerleave"].forEach(ev=>T.addEventListener(ev,()=>{if(!downAt)return;const held=Date.now()-downAt;downAt=0;
   if(held<350&&recording&&!auto){recording=false;chunks=[];if(proc){proc.disconnect();proc=null}$("#talk").classList.remove("rec");recStart(true)}else recStop()}));
-if(new URLSearchParams(location.search).get("auto")==="1")setTimeout(jarvisListen,300);
+if(Q.get("auto")==="1")setTimeout(jarvisListen,300);
 // ---- Senden ----
 let busy=false,audio=null;
 async function send(body){
   if(busy)return;busy=true;T.classList.add("busy");const img=snap();if(img)body.img_b64=img.split(",")[1];body.speak=speak;
-  const me=body.text?add("me",body.text,img):(img?add("me","🎙 …",img):add("me","🎙 …"));st("Jarvis denkt …");
+  const me=body.text?add("me",body.text,img):(img?add("me","🎙 …",img):add("me","🎙 …"));st("Jarvis denkt …");miniState("think","Moment …");
   try{const r=await fetch("/api/app/talk",{method:"POST",headers:{"content-type":"application/json","x-dash-key":KEY},body:JSON.stringify(body)});
     if(r.status===401){$("#login").style.display="flex";throw new Error("Schlüssel falsch")}
     const d=await r.json();if(!body.text)me.lastChild.textContent=d.heard||"(nichts verstanden)";
-    add("j",d.reply||"…");st("");
-    if(d.audio_b64){if(audio)audio.pause();audio=new Audio("data:"+d.mime+";base64,"+d.audio_b64);audio.play().catch(()=>{})}}
-  catch(e){st("Fehler: "+e.message)}finally{busy=false;T.classList.remove("busy")}}
+    add("j",d.reply||"…");st("");miniState("speak",d.heard||body.text||"");if(MINI)$("#mReply").textContent=d.reply||"…";
+    const rd=Math.min(20000,3000+(d.reply||"").length*45);
+    if(d.audio_b64){if(audio)audio.pause();audio=new Audio("data:"+d.mime+";base64,"+d.audio_b64);audio.onended=()=>{miniState("");miniDone(5000)};audio.play().catch(()=>{miniState("");miniDone(rd)})}
+    else{miniState("");miniDone(rd)}}
+  catch(e){st("Fehler: "+e.message);miniState("");miniDone(5000)}finally{busy=false;T.classList.remove("busy")}}
 $("#send").onclick=()=>{const t=$("#txt").value.trim();if(t){$("#txt").value="";send({text:t})}};
 $("#txt").addEventListener("keydown",e=>{if(e.key==="Enter")$("#send").onclick()});
 </script></body></html>

@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] g) {
         if (pending != null) { if (hasPerms()) pending.grant(pending.getResources()); else pending.deny(); pending = null; }
     }
-    private static boolean pinned(SslCertificate c) {
+    static boolean pinned(SslCertificate c) {
         try {
             byte[] der = SslCertificate.saveState(c).getByteArray("x509-certificate");
             if (der == null) return false;
