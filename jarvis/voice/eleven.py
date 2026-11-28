@@ -67,6 +67,18 @@ async def stream(text: str):
     if left is not None: state.put("el_left", [time.time(), left - len(text)])
     if cp and buf: cp.write_bytes(buf)
 
+def mp3(text: str) -> bytes:
+    """Ganzer Satz als MP3 44,1 kHz (fuer WhatsApp-Sprachnachrichten: volle Qualitaet). Wirft Exception bei Fehler."""
+    body = {"text": text.strip(), "model_id": MODEL, "language_code": "de", "voice_settings": {"stability": 0.5, "similarity_boost": 0.75, "style": 0.0, "use_speaker_boost": True}}
+    r = httpx.post(f"{API}/v1/text-to-speech/{voice()}", params={"output_format": "mp3_44100_128"}, headers=_h(), json=body, timeout=60)
+    if r.status_code != 200:
+        if r.status_code in (401, 402, 403) or "quota" in r.text.lower(): _off(6 * 3600, f"{r.status_code}")
+        raise RuntimeError(f"elevenlabs {r.status_code}")
+    _add(len(text))
+    left = (state.get("el_left") or [0, None])[1]
+    if left is not None: state.put("el_left", [time.time(), left - len(text)])
+    return r.content
+
 def voices(lang: str = "de") -> list[dict]:
     r = httpx.get(API + "/v1/voices", headers=_h(), timeout=10); r.raise_for_status()
     out = []

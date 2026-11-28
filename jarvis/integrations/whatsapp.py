@@ -144,6 +144,18 @@ def make_voice(text: str, intro: bool = True):
     if intro: text = third_person(text)
     full = f"{JARVIS_INTRO} {text.strip()}" if intro else text.strip()
     pcm = b""
+    from jarvis.voice import eleven
+    if eleven.active(full):                                    # Jarvis Konrad (ElevenLabs) in voller Qualitaet
+        try:
+            mp = eleven.mp3(full)
+            pcm = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-f", "s16le", "-ar", "24000", "-ac", "1", "pipe:1"], input=mp, capture_output=True).stdout
+            if pcm:
+                a = np.frombuffer(pcm, dtype=np.int16).astype(np.float32); sec = len(a) / 24000
+                chunks = np.array_split(np.abs(a), 64); rms = np.array([float(np.sqrt(np.mean(c ** 2))) if len(c) else 0.0 for c in chunks]); wave = (rms / (rms.max() or 1) * 100).astype(int).tolist()
+                ogg = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-ac", "1", "-ar", "48000", "-c:a", "libopus", "-b:a", "64k", "-f", "ogg", "pipe:1"], input=mp, capture_output=True).stdout
+                if ogg: return ogg, sec, wave, full
+        except Exception as e: log.warning("ElevenLabs Sprachnachricht: %s", str(e)[:80])
+        pcm = b""
     if tts.gemini_available():
         try: pcm = tts.polish(tts._gemini(tts.prep(full), 60))
         except Exception: pcm = b""
