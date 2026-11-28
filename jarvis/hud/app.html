@@ -32,8 +32,8 @@ footer{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(14px + env(
 </style></head><body>
 <video id="cam" playsinline muted autoplay></video>
 <header><h1>JARVIS</h1><button class="ib" id="camb">Kamera</button><button class="ib" id="flip" style="display:none">↺</button><button class="ib" id="mute">Ton an</button></header>
-<div id="log"><div class="hint" id="hint">Halte den Knopf und sprich.<br>Mit „Kamera“ sieht Jarvis, was du ihm zeigst.</div></div>
-<footer><div id="st"></div><button id="talk">HALTEN</button>
+<div id="log"><div class="hint" id="hint">Tipp den Knopf und sprich (oder halten).<br>Mit „Kamera“ sieht Jarvis, was du ihm zeigst.</div></div>
+<footer><div id="st"></div><button id="talk">SPRECHEN</button>
 <div id="row"><input id="txt" placeholder="oder schreiben …" enterkeyhint="send"><button class="ib" id="send">➤</button></div></footer>
 <div id="login"><div><p>Schlüssel fürs Kontrollzentrum (kommt von Jarvis per WhatsApp):</p><input id="key" type="password" style="width:100%;padding:10px;background:#111;color:#fff;border:1px solid #333;border-radius:8px"><p><button class="ib" onclick="saveKey()">Öffnen</button></p></div></div>
 <script>
@@ -54,21 +54,35 @@ $("#camb").onclick=()=>stream?camOff():camOn();
 $("#flip").onclick=()=>{facing=facing==="environment"?"user":"environment";camOff();camOn()};
 function snap(){if(!stream)return null;const v=$("#cam"),c=document.createElement("canvas"),s=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight));c.width=v.videoWidth*s;c.height=v.videoHeight*s;c.getContext("2d").drawImage(v,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.8)}
 // ---- Mikrofon: 16 kHz PCM ----
-let ac=null,micS=null,proc=null,chunks=[],recording=false;
-async function recStart(){
+let ac=null,micS=null,proc=null,chunks=[],recording=false,auto=null;
+// Freihaendig (Handy-Assistent): hoert bis ca. 1,2 s Stille nach dem Sprechen, max. 15 s
+async function jarvisListen(){if(busy||recording)return;await recStart(true)}
+window.jarvisListen=jarvisListen;
+async function recStart(isAuto){
   if(busy)return;try{
   if(!micS)micS=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}});
   ac=ac||new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
   const src=ac.createMediaStreamSource(micS);proc=ac.createScriptProcessor(4096,1,1);chunks=[];
-  proc.onaudioprocess=e=>{if(recording)chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)))};
-  src.connect(proc);proc.connect(ac.destination);recording=true;$("#talk").classList.add("rec");$("#talk").textContent="HÖRE";st("");
+  auto=isAuto?{t0:Date.now(),voiced:0,lastVoice:0,floor:0.01}:null;
+  proc.onaudioprocess=e=>{if(!recording)return;const d=new Float32Array(e.inputBuffer.getChannelData(0));chunks.push(d);
+    if(auto){let s=0;for(let i=0;i<d.length;i++)s+=d[i]*d[i];const r=Math.sqrt(s/d.length),now=Date.now();
+      if(now-auto.t0<400){auto.floor=Math.max(auto.floor,r*1.5);return}
+      if(r>Math.max(0.02,auto.floor*2.2)){auto.voiced++;auto.lastVoice=now}
+      if((auto.voiced>3&&now-auto.lastVoice>1200)||now-auto.t0>15000||(auto.voiced<=3&&now-auto.t0>6000))recStop()}};
+  src.connect(proc);proc.connect(ac.destination);recording=true;$("#talk").classList.add("rec");$("#talk").textContent="HÖRE";st(isAuto?"Ich höre …":"");
   if(navigator.vibrate)navigator.vibrate(20)}catch(e){st("Mikrofon geht nicht: "+e.message)}}
 function toPcm16(){const n=chunks.reduce((a,c)=>a+c.length,0),all=new Float32Array(n);let o=0;for(const c of chunks){all.set(c,o);o+=c.length}
   const r=ac.sampleRate/16000,m=Math.floor(n/r),out=new Int16Array(m);for(let i=0;i<m;i++){const v=all[Math.floor(i*r)];out[i]=Math.max(-1,Math.min(1,v))*32767}
   let b="";const u=new Uint8Array(out.buffer);for(let i=0;i<u.length;i+=32768)b+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return [btoa(b),m/16000]}
-async function recStop(){if(!recording)return;recording=false;$("#talk").classList.remove("rec");$("#talk").textContent="HALTEN";if(proc){proc.disconnect();proc=null}
-  const [pcm,sec]=toPcm16();if(sec<0.5){st("Zu kurz, halt den Knopf beim Sprechen.");return}send({pcm_b64:pcm})}
-const T=$("#talk");T.addEventListener("pointerdown",e=>{e.preventDefault();recStart()});["pointerup","pointercancel","pointerleave"].forEach(ev=>T.addEventListener(ev,recStop));
+async function recStop(){if(!recording)return;recording=false;$("#talk").classList.remove("rec");$("#talk").textContent="SPRECHEN";if(proc){proc.disconnect();proc=null}
+  const wasAuto=!!auto;const heard=auto?auto.voiced:9;auto=null;
+  const [pcm,sec]=toPcm16();if(wasAuto&&heard<=3){st("Nichts gehört. Tipp auf den Knopf oder halt ihn.");return}
+  if(sec<0.5){st("Zu kurz, halt den Knopf beim Sprechen.");return}send({pcm_b64:pcm})}
+const T=$("#talk");let downAt=0;
+T.addEventListener("pointerdown",e=>{e.preventDefault();if(recording&&auto){recStop();return}downAt=Date.now();recStart(false)});
+["pointerup","pointercancel","pointerleave"].forEach(ev=>T.addEventListener(ev,()=>{if(!downAt)return;const held=Date.now()-downAt;downAt=0;
+  if(held<350&&recording&&!auto){recording=false;chunks=[];if(proc){proc.disconnect();proc=null}$("#talk").classList.remove("rec");recStart(true)}else recStop()}));
+if(new URLSearchParams(location.search).get("auto")==="1")setTimeout(jarvisListen,300);
 // ---- Senden ----
 let busy=false,audio=null;
 async function send(body){

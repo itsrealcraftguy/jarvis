@@ -2,6 +2,7 @@ package de.jarvis.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.http.SslCertificate;
@@ -47,7 +48,15 @@ public class MainActivity extends Activity {
             }
         });
         if (!hasPerms()) ask();
-        if (b != null) web.restoreState(b); else web.loadUrl(start());
+        if (b != null) web.restoreState(b); else web.loadUrl(start() + (isAssist(getIntent()) ? "&auto=1" : ""));
+    }
+    private static boolean isAssist(Intent i) {
+        String a = i == null ? null : i.getAction();
+        return Intent.ACTION_ASSIST.equals(a) || Intent.ACTION_VOICE_COMMAND.equals(a);
+    }
+    @Override protected void onNewIntent(Intent i) {          // App war schon offen: sofort zuhoeren
+        super.onNewIntent(i); setIntent(i);
+        if (isAssist(i) && web != null) web.evaluateJavascript("window.jarvisListen && window.jarvisListen()", null);
     }
     private String start() { return BuildConfig.URL + "?k=" + BuildConfig.DASH_KEY; }
     private boolean hasPerms() {
