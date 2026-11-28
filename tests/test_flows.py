@@ -90,6 +90,18 @@ class WhatsAppEditTests(TempState):
             self.assertFalse(W.already_greeted("Max", today))     # keine Gratulation
 
 
+class ContactTests(unittest.TestCase):
+    def test_kanal_und_lid_doppel_raus(self):
+        m = [{"id": "4900@s.whatsapp.net", "name": "Max"}, {"id": "1203@newsletter", "name": "Hey Max"}, {"id": "1643@lid", "notify": "Max"}]
+        with mock.patch.object(W, "status", return_value={"connected": True}), mock.patch.object(W, "contacts", return_value=m):
+            self.assertEqual(W.resolve_name("Max"), ("Max", "4900@s.whatsapp.net"))
+
+    def test_nummer_zeigt_namen(self):
+        m = [{"id": "15550100000@s.whatsapp.net", "name": "Max"}]
+        with mock.patch.object(W, "status", return_value={"connected": True}), mock.patch.object(W, "contacts", return_value=m):
+            self.assertEqual(W.resolve_name("+1 555 0100000")[0], "Max")
+
+
 class ScheduleTests(unittest.TestCase):
     def test_termin_mit_uhrzeit(self):
         title, when, allday = schedule.parse_new_event("stell mir nen Termin Zahnarzt um 14 Uhr morgen")

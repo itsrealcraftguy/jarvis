@@ -49,7 +49,7 @@ async function onIncoming(m) {
   fetch("http://127.0.0.1:8080/api/wa/incoming", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + TOKEN }, body: JSON.stringify({ jid, text, audio_b64 }) }).catch(e => console.error("core", e?.message));
 }
 function norm(s) { return (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "") }
-function findContacts(q) { const n = norm(q); return Object.entries(contacts).map(([id, c]) => ({ id, ...c })).filter(c => [c.name, c.notify, c.verified].some(x => x && norm(x).includes(n))).slice(0, 8) }
+function findContacts(q) { const n = norm(q), dg = String(q).replace(/\D/g, ""); return Object.entries(contacts).map(([id, c]) => ({ id, ...c })).filter(c => [c.name, c.notify, c.verified].some(x => x && norm(x).includes(n)) || (dg.length >= 6 && (c.id + " " + (c.phone || "")).replace(/\D/g, "").includes(dg))).slice(0, 8) }   // auch per Nummer
 function digitsJid(s) { let d = String(s).replace(/[^\d+]/g, ""); if (d.startsWith("+")) d = d.slice(1); else if (d.startsWith("00")) d = d.slice(2); else if (d.startsWith("0")) d = "49" + d.slice(1); return d.length >= 8 ? d + "@s.whatsapp.net" : null }
 async function resolve(to) { if (/@(s\.whatsapp\.net|lid|g\.us)$/.test(to)) return to; const j = digitsJid(to); if (j && /\d{8,}/.test(to)) { const r = await sock.onWhatsApp(j.split("@")[0]); return r?.[0]?.exists ? r[0].jid : null } let m = findContacts(to); const n = norm(to);
   const exact = m.filter(c => [c.name, c.notify].some(x => x && norm(x) === n)); if (exact.length) m = exact;

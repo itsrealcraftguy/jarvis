@@ -52,17 +52,33 @@ def send_job(to: str, text: str):
     try:
         from jarvis.core import notify; notify.text(("✅ " if res.startswith("Gesendet") else "⚠️ ") + f"WhatsApp an {to}: {res}")
     except Exception: pass
+def _label(c: dict) -> str: return c.get("name") or c.get("notify") or "?"
+def _clean(m: list) -> list:
+    """Kanaele/Broadcasts raus (dahin kann man nicht schreiben); interne LID-Doppel raus, wenn dieselbe Person mit Nummer da ist."""
+    m = [c for c in m if not str(c.get("id", "")).endswith(("@newsletter", "@broadcast"))]
+    pn = {_label(c).lower() for c in m if str(c.get("id", "")).endswith("@s.whatsapp.net")}
+    return [c for c in m if not (str(c.get("id", "")).endswith("@lid") and _label(c).lower() in pn)]
 def resolve_name(name: str):
-    """-> (anzeige, ziel) oder (None, fehlertext). ziel = JID oder Nummer."""
-    if re.search(r"\d{6,}", name): return name, re.sub(r"[^\d+]", "", name)
+    """-> (anzeige, ziel) oder (None, fehlertext). ziel = JID oder Nummer. Bei einer Nummer wird der Kontaktname gesucht."""
     st = status()
+    if re.search(r"\d{6,}", name):
+        num = re.sub(r"[^\d+]", "", name); d = re.sub(r"\D", "", num); d = ("49" + d[1:]) if d.startswith("0") and not d.startswith("00") else d.lstrip("0")
+        if st.get("connected"):
+            try:
+                hit = [c for c in contacts(d[-9:]) if d[-9:] in re.sub(r"\D", "", str(c.get("id", "")) + str(c.get("phone", "")))]
+                hit = [c for c in _clean(hit) if str(c.get("id", "")).endswith("@s.whatsapp.net")]
+                if hit: return _label(hit[0]), hit[0]["id"]
+            except Exception: pass
+        return num, num
     if not st.get("connected"): return name, name                 # noch nicht gekoppelt: Name merken, beim Senden aufloesen
-    m = contacts(name)
-    if len(m) == 1: return (m[0].get("name") or m[0].get("notify") or name), m[0]["id"]
+    m = _clean(contacts(name))
+    if len(m) == 1: return _label(m[0]), m[0]["id"]
     if len(m) > 1:
-        exact = [c for c in m if (c.get("name") or c.get("notify") or "").lower() == name.lower()]
-        if len(exact) == 1: return name, exact[0]["id"]
-        return None, "Ich finde mehrere: " + ", ".join(c.get("name") or c.get("notify") or "?" for c in m[:5]) + ". Wen meinst du, Boss?"
+        exact = [c for c in m if _label(c).lower() == name.lower()]
+        if len(exact) == 1: return _label(exact[0]), exact[0]["id"]
+        persons = [c for c in (exact or m) if str(c.get("id", "")).endswith("@s.whatsapp.net")]
+        if len(persons) == 1: return _label(persons[0]), persons[0]["id"]
+        return None, "Da gibt's mehrere: " + ", ".join(_label(c) for c in m[:5]) + ". Welchen meinst du, Boss?"
     return name, name
 def propose(name: str, text: str, when: dt.datetime | None = None) -> str:
     """Nachricht vorschlagen; der Boss bestaetigt mit Ja (60 Min gueltig)."""
