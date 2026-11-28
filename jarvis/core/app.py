@@ -227,6 +227,9 @@ async def warmup():
     scheduler.sched.add_job(proactive.run, "cron", minute=20, hour="9-20/2", id="proactive", replace_existing=True)
     scheduler.sched.add_job(proactive.night_run, "cron", hour=3, minute=40, id="nightshift", replace_existing=True)
     scheduler.sched.add_job(weekly_job, "cron", day_of_week="sun", hour=18, minute=0, id="weekly", replace_existing=True)
+    from jarvis.integrations import presence, energy
+    scheduler.sched.add_job(presence.poll, "interval", minutes=1, id="presence", replace_existing=True, max_instances=1, coalesce=True)
+    scheduler.sched.add_job(energy.snapshot, "cron", minute=1, id="energy", replace_existing=True)
     from jarvis.core import brain_graph, flows; brain_graph.warm(); flows.LOOP = asyncio.get_running_loop()
     def wg():
         try:

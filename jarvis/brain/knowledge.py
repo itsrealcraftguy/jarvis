@@ -55,3 +55,24 @@ def seed():
         f = ROOT / p
         if not f.exists(): f.write_text(t)
     _git("add", "-A"); _git("commit", "-qm", "seed"); reindex()
+
+AREA = {"projekte": "Projekte", "schule": "Schule", "plaene": "Pläne", "vorlieben": "Vorlieben", "entscheidungen": "Entscheidungen", "personen": "Personen", "notizen": "Notizen"}
+def about_me(spoken: bool = True) -> str:
+    """'Was weisst du ueber mich?' -> alles Gespeicherte, nach Bereichen. Gesprochen kurz, im Chat als Liste."""
+    init(); items = {}
+    for f in sorted(ROOT.rglob("*.md")):
+        body = [l.strip("-* ").strip() for l in f.read_text().splitlines() if l.strip() and not l.startswith("#")]
+        if not body: continue
+        first = re.split(r"(?<=[.!?])\s", " ".join(body))[0]
+        items.setdefault(f.parent.name, []).append((f.stem.replace("-", " "), first))
+    if not items: return "Ich habe noch nichts Dauerhaftes über dich gespeichert, Boss."
+    n = sum(len(v) for v in items.values())
+    if spoken:
+        parts = [f"{AREA.get(a, a)}: " + ", ".join(t for t, _ in v[:4]) for a, v in items.items()]
+        return f"Ich habe {n} Einträge über dich, Boss. " + ". ".join(parts) + ". Frag nach einem Thema für Details, oder sag „vergiss …“."
+    out = [f"Das weiß ich über dich, Boss ({n} Einträge):"]
+    for a, v in items.items():
+        out.append(f"\n{AREA.get(a, a)}")
+        out += [f"• {t}: {x}" for t, x in v]
+    out.append("\nFalsches löschen: „vergiss <Thema>“.")
+    return "\n".join(out)

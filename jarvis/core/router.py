@@ -48,6 +48,8 @@ def route(text: str, device: str = 'pc'):
         return f"Es ist {_spoken_time(n)}, Boss."
     if re.search(r"\b(welcher tag|welches datum|den wievielten|welcher wochentag)\b", t):
         return f"Heute ist {WD[n.weekday()]}, der {n.day}. {MON[n.month-1]}."
+    if re.search(r"\b(wie (warm|kalt)|temperatur|wie viel grad|luftfeuchte|luftfeuchtigkeit|wie feucht)\b", t) and (re.search(r"\b(zimmer|küche|bad|badezimmer|wc|klo|flur|wohnung|drinnen|haus|wohnzimmer|schlafzimmer)\b|\bbei [a-zäöü]+\b", t) or re.search(r"feucht", t)) and not re.search(r"\b(draußen|wetter|morgen|übermorgen)\b", t):
+        from jarvis.integrations import climate; return climate.describe(t)
     if re.search(r"hör nicht zu|hoer nicht zu|sei still|stumm", t):
         state.put("mute_until", -1); return "Verstanden, Boss. Ich höre nicht mehr zu."
     m = re.match(r"(?:spiel|spiele|mach|leg)\w*\s+(?:mir\s+)?(.+?)(?:\s+(?:an|ab|auf))?$", t)
@@ -227,6 +229,21 @@ def route(text: str, device: str = 'pc'):
         from jarvis.integrations import schedule as _sch; day = _sch.parse_date(text) or (n.date() + dt.timedelta(days=1 if "morgen" in t and "übermorgen" not in t else 2 if "übermorgen" in t else 0))
         try: return edupage.summary_for(day)
         except Exception: return "EduPage ist gerade nicht erreichbar, Boss."
+    from jarvis.integrations import presence as _pr, energy as _en, wakecall as _wc
+    if re.search(r"\b(bin ich|ist der boss)\s+(gerade\s+)?(zu ?hause|daheim)\b|wann bin ich (heim|nach hause)gekommen", t): return _pr.describe()
+    HOME = r"(?:nach hause|heim|zu ?hause|daheim)\s*(?:komme|bin|ankomme)|heimkomme"
+    LEAVE = r"(?:losgehe|weggehe|gehe|das haus verlasse|aus dem haus gehe|los bin)"
+    for kind, rx in (("home", HOME), ("leave", LEAVE)):
+        m = re.search(rf"erinner\w* mich,?\s+(?:wenn|sobald) ich (?:{rx}),?\s+(?:an |daran,?\s+|dass )?(.+)", text, re.I) or re.search(rf"erinner\w* mich\s+(?:an |daran,?\s+|dass )?(.+?),?\s+(?:wenn|sobald) ich (?:{rx})\b", text, re.I)
+        if m: return _pr.add_place_reminder(kind, m.group(1).strip(" .!"))
+    if re.search(r"\b(strom|watt|kilowatt|energieverbrauch)\b", t) and re.search(r"(wie ?viel|was|verbrauch|zieh|gerade|jetzt|heute)", t):
+        return _en.describe("today" if re.search(r"\bheute\b|tag", t) else "now")
+    if re.search(r"was weißt du (alles )?über mich", t):
+        return knowledge.about_me(spoken=device in ("pc", "echo", "phone"))
+    _w = _wc.parse(text)
+    if _w:
+        from jarvis.core import scheduler as _s
+        if _s.sched: return _wc.schedule(_w)
     m = re.match(r"(?:merk dir|merke dir|speicher)[:,]? (?:dass )?(.+)", t)
     if m: return knowledge.remember(m.group(1).split()[0], m.group(1))
     m = re.match(r"vergiss (?:alles über |das mit )?(.+)", t)
