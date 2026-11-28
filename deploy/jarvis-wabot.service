@@ -1,0 +1,13 @@
+[Unit]
+Description=Jarvis WhatsApp eigenes Konto (hoert nur auf den Boss)
+After=network-online.target
+[Service]
+User=jarvis
+WorkingDirectory=/opt/jarvis/whatsapp
+EnvironmentFile=/etc/jarvis/.env
+Environment=WA_DIR=/var/lib/jarvis/wabot-auth WA_PORT=8083 WA_MODE=bot
+ExecStart=/usr/bin/node index.mjs
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=multi-user.target

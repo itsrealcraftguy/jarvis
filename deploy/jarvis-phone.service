@@ -1,0 +1,12 @@
+[Unit]
+Description=Jarvis Telefon (SIP)
+After=network-online.target jarvis-core.service
+[Service]
+User=jarvis
+WorkingDirectory=/opt/jarvis
+Environment=PYTHONPATH=/opt/jarvis
+ExecStart=/opt/jarvis/.venv/bin/python -m jarvis.phone.sip_agent
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=multi-user.target

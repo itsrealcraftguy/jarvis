@@ -1,0 +1,106 @@
+"""Google Kalender + Gmail (OAuth-Token aus /var/lib/jarvis/secrets). Loeschen/Senden nur ueber confirm."""
+import base64, datetime as dt, json, re, zoneinfo
+from email.mime.text import MIMEText
+from google.oauth2.credentials import Credentials
+from google.auth.transport.requests import Request
+from googleapiclient.discovery import build
+from jarvis.core.config import DATA
+TZ = zoneinfo.ZoneInfo("Europe/Berlin"); TOKEN = DATA / "secrets" / "google_token.json"
+_c = None
+def creds():
+    global _c
+    if _c is None:
+        t = json.loads(TOKEN.read_text())
+        _c = Credentials(t["token"], refresh_token=t["refresh_token"], token_uri=t["token_uri"], client_id=t["client_id"], client_secret=t["client_secret"], scopes=t["scopes"])
+    if not _c.valid: _c.refresh(Request())
+    return _c
+import threading as _th
+_tl = _th.local()
+def cal():
+    """Kalender-Dienst je Thread wiederverwenden (httplib2 ist nicht threadsicher; Neuaufbau kostet Zeit)."""
+    c = creds()
+    if getattr(_tl, "cal", None) is None or getattr(_tl, "cred", None) is not c: _tl.cal = build("calendar", "v3", credentials=c, cache_discovery=False); _tl.cred = c
+    return _tl.cal
+def _changed():
+    try:
+        from jarvis.integrations import schedule; schedule.gcal_clear()
+    except Exception: pass
+def gm(): return build("gmail", "v1", credentials=creds(), cache_discovery=False)
+
+# ---- Kalender
+def events(start: dt.datetime, end: dt.datetime) -> list[dict]:
+    r = cal().events().list(calendarId="primary", timeMin=start.isoformat(), timeMax=end.isoformat(), singleEvents=True, orderBy="startTime", maxResults=25).execute()
+    out = []
+    for e in r.get("items", []):
+        s = e["start"].get("dateTime") or e["start"].get("date")
+        out.append({"id": e["id"], "title": e.get("summary", "(ohne Titel)"), "start": s, "allday": "dateTime" not in e["start"], "color": e.get("colorId", "")})
+    return out
+def day_events(day: dt.date) -> list[dict]:
+    a = dt.datetime.combine(day, dt.time.min, TZ); return events(a, a + dt.timedelta(days=1))
+def speak_events(evs: list[dict]) -> str:
+    if not evs: return "nichts"
+    parts = []
+    for e in evs[:6]:
+        if e["allday"]: parts.append(f"ganztägig {e['title']}")
+        else: d = dt.datetime.fromisoformat(e["start"]); parts.append(f"{d.hour} Uhr{' ' + str(d.minute) if d.minute else ''} {e['title']}")
+    return ", ".join(parts)
+def create_event(title: str, start: dt.datetime, minutes=60) -> str:
+    cal().events().insert(calendarId="primary", body={"summary": title, "start": {"dateTime": start.isoformat(), "timeZone": "Europe/Berlin"}, "end": {"dateTime": (start + dt.timedelta(minutes=minutes)).isoformat(), "timeZone": "Europe/Berlin"}}).execute()
+    _changed(); return f"Eingetragen, Boss: {title}."
+def create_allday(title: str, day: dt.date) -> str:
+    cal().events().insert(calendarId="primary", body={"summary": title, "start": {"date": day.isoformat()}, "end": {"date": (day + dt.timedelta(days=1)).isoformat()}}).execute()
+    _changed(); return f"Eingetragen, Boss: {title}."
+def find_event(query: str) -> dict | None:
+    now = dt.datetime.now(TZ); r = events(now, now + dt.timedelta(days=60))
+    q = query.lower(); hits = [e for e in r if q in e["title"].lower()]
+    return hits[0] if hits else None
+def delete_event(eid: str) -> str:
+    cal().events().delete(calendarId="primary", eventId=eid).execute(); _changed(); return "Gelöscht, Boss."
+
+# ---- Gmail
+def unread_overview(max_n=8) -> list[dict]:
+    g = gm(); ids = g.users().messages().list(userId="me", q="is:unread newer_than:1d category:primary", maxResults=max_n).execute().get("messages", [])
+    out = []
+    for m in ids:
+        d = g.users().messages().get(userId="me", id=m["id"], format="metadata", metadataHeaders=["From", "Subject"]).execute()
+        h = {x["name"]: x["value"] for x in d["payload"]["headers"]}
+        out.append({"from": re.sub(r"<.*?>", "", h.get("From", "")).strip(' "'), "subject": h.get("Subject", ""), "snippet": d.get("snippet", "")[:120]})
+    return out
+def find_code(sender_hint: str) -> str | None:
+    """Neueste Mail der letzten 30 Min vom Absender -> Code. Wird nie geloggt/gespeichert."""
+    g = gm(); r = g.users().messages().list(userId="me", q=f"newer_than:1h {sender_hint}", maxResults=3).execute().get("messages", [])
+    for m in r:
+        d = g.users().messages().get(userId="me", id=m["id"], format="full").execute()
+        body = d.get("snippet", "")
+        for part in [d["payload"]] + d["payload"].get("parts", []):
+            data = part.get("body", {}).get("data")
+            if data: body += " " + base64.urlsafe_b64decode(data).decode("utf-8", "ignore")
+        mt = re.search(r"(?:code|Code|Bestätigungscode|verification)[^0-9A-Za-z]{0,40}([0-9]{4,8})", body) or re.search(r"\b([0-9]{6})\b", body)
+        if mt: return mt.group(1)
+    return None
+def draft(to: str, subject: str, body: str) -> str:
+    m = MIMEText(body); m["to"] = to; m["subject"] = subject
+    d = gm().users().drafts().create(userId="me", body={"message": {"raw": base64.urlsafe_b64encode(m.as_bytes()).decode()}}).execute(); return d["id"]
+def send_draft(draft_id: str) -> str:
+    gm().users().drafts().send(userId="me", body={"id": draft_id}).execute(); return "Gesendet, Boss."
+
+def _hdr(d, name): return next((h["value"] for h in d["payload"]["headers"] if h["name"].lower() == name.lower()), "")
+def _body_text(d) -> str:
+    out = d.get("snippet", "")
+    def walk(part):
+        nonlocal out
+        if part.get("mimeType") == "text/plain" and part.get("body", {}).get("data"): out = base64.urlsafe_b64decode(part["body"]["data"]).decode("utf-8", "ignore")
+        for q in part.get("parts", []) or []: walk(q)
+    walk(d["payload"]); return out
+def find_message(who: str) -> dict | None:
+    """Neueste Mail von/an 'who' (Name oder Adresse)."""
+    g = gm(); r = g.users().messages().list(userId="me", q=f"from:{who} OR {who}", maxResults=1).execute().get("messages", [])
+    if not r: return None
+    d = g.users().messages().get(userId="me", id=r[0]["id"], format="full").execute()
+    return {"id": d["id"], "thread": d["threadId"], "from": _hdr(d, "From"), "subject": _hdr(d, "Subject"), "msgid": _hdr(d, "Message-ID"), "text": _body_text(d)[:4000]}
+def reply_draft(m: dict, body: str) -> str:
+    to = re.search(r"<([^>]+)>", m["from"]); to = to.group(1) if to else m["from"]
+    msg = MIMEText(body); msg["to"] = to; msg["subject"] = m["subject"] if m["subject"].lower().startswith("re:") else "Re: " + m["subject"]
+    if m.get("msgid"): msg["In-Reply-To"] = m["msgid"]; msg["References"] = m["msgid"]
+    d = gm().users().drafts().create(userId="me", body={"message": {"raw": base64.urlsafe_b64encode(msg.as_bytes()).decode(), "threadId": m["thread"]}}).execute()
+    return d["id"]

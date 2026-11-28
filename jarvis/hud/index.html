@@ -1,0 +1,47 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jarvis HUD</title>
+<style>
+:root{--c:#5ad1ff;--c2:#7b8cff;--bg:#04070d}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:radial-gradient(1200px 700px at 50% 40%,#0a1424,var(--bg));color:#d9ecff;font-family:'Segoe UI',system-ui,sans-serif;height:100vh;overflow:hidden}
+.grid{display:grid;grid-template-columns:1fr 1.1fr 1fr;grid-template-rows:auto 1fr auto;height:100vh;gap:20px;padding:26px}
+.card{background:rgba(90,209,255,.06);border:1px solid rgba(90,209,255,.22);border-radius:18px;padding:18px 22px;backdrop-filter:blur(8px);box-shadow:0 0 30px rgba(90,209,255,.07) inset}
+h3{font-size:12px;letter-spacing:.28em;text-transform:uppercase;color:var(--c);margin-bottom:10px;font-weight:500}
+#clock{font-size:78px;font-weight:200;letter-spacing:-.02em;line-height:1}#date{opacity:.7;margin-top:6px;font-size:17px}
+#center{grid-row:1/4;grid-column:2;display:flex;flex-direction:column;align-items:center;justify-content:center}
+canvas{width:min(46vh,100%);aspect-ratio:1}#state{margin-top:8px;letter-spacing:.4em;text-transform:uppercase;font-size:14px;color:var(--c)}
+.row{display:flex;justify-content:space-between;font-size:16px;padding:5px 0;border-bottom:1px solid rgba(90,209,255,.1)}
+.bar{height:7px;background:rgba(255,255,255,.1);border-radius:6px;margin:3px 0 9px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--c),var(--c2));width:0;transition:width .8s}
+.small{font-size:14px;opacity:.8;line-height:1.5}.hot{color:#ffb35a}
+@media(max-width:900px){.grid{grid-template-columns:1fr;grid-template-rows:auto;overflow:auto;height:auto;min-height:100vh}.grid>*{grid-column:1!important;grid-row:auto!important}#center{order:-1}body{overflow:auto}}
+#bottom{grid-column:1/4;display:flex;gap:20px}#bottom .card{flex:1}
+</style></head><body><div class="grid">
+<div class="card" style="grid-column:1"><h3>Zeit</h3><div id="clock">--:--</div><div id="date"></div></div>
+<div class="card" style="grid-column:3"><h3>Wetter</h3><div id="wx" class="small">…</div><h3 style="margin-top:14px">Schule</h3><div id="edu" class="small">…</div></div>
+<div class="card" style="grid-column:1;grid-row:2"><h3>Termine</h3><div id="ev" class="small">…</div></div>
+<div class="card" style="grid-column:3;grid-row:2"><h3>System</h3>
+ <div>HP Mini · CPU <span id="c1"></span></div><div class="bar"><i id="b1"></i></div>
+ <div>HP Mini · RAM <span id="m1"></span></div><div class="bar"><i id="b2"></i></div>
+ <div>Platte <span id="d1"></span></div><div class="bar"><i id="b3"></i></div>
+ <div class="row"><span>Minecraft</span><span id="mc">–</span></div><div class="row"><span>PC</span><span id="pc">–</span></div><div class="row"><span>Echo</span><span id="echo">–</span></div><div class="row"><span>Telefon</span><span id="phone">–</span></div><div class="row"><span>Lichter</span><span id="lights">–</span></div><div class="row"><span>Gemini-Stimme</span><span id="gem">–</span></div></div>
+<div id="center"><canvas id="cv" width="800" height="800"></canvas><div id="state">bereit</div><div id="say" class="small" style="margin-top:12px;max-width:34vw;text-align:center;min-height:40px"></div></div>
+<div id="bottom"><div class="card"><h3>Voice-Coding</h3><div id="vc" class="small">kein Auftrag aktiv</div></div></div>
+</div><script>
+const $=i=>document.getElementById(i),cv=$('cv'),x=cv.getContext('2d');let S={mode:'idle'},env=[],t0=0,lvl=0,ph=0;
+function clock(){const d=new Date();$('clock').textContent=d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});$('date').textContent=d.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}setInterval(clock,2000);clock();
+function draw(){ph+=.01;const w=800,c=w/2;x.clearRect(0,0,w,w);
+ let amp=0;if(S.mode==='speaking'&&!env.length){amp=.35+.3*Math.abs(Math.sin(ph*14))*Math.abs(Math.sin(ph*5.3));if(Date.now()-t0>9000)S.mode='idle'}else if(S.mode==='speaking'&&env.length){const i=Math.floor((Date.now()-t0)/50);amp=env[Math.min(i,env.length-1)]||0;if(i>env.length+4)S.mode='idle'}
+ const target=S.mode==='speaking'?amp:S.mode==='thinking'?.55+.25*Math.sin(ph*9):S.mode==='listening'?.35:S.muted?0:.12+.04*Math.sin(ph*2);lvl+=(target-lvl)*.25;
+ const col=S.muted?'#ff8a5a':S.mode==='thinking'?'#b58bff':'#5ad1ff';
+ for(let r=0;r<5;r++){const rad=70+r*52+lvl*(14+r*6);x.beginPath();x.lineWidth=3-r*.3;x.strokeStyle=col;x.globalAlpha=.9-r*.14;
+  const a0=ph*(r%2?-1:1)*(1+r*.4),segs=3+r;for(let s=0;s<segs;s++){const st=a0+s*2*Math.PI/segs,en=st+2*Math.PI/segs*.72;x.beginPath();x.arc(c,c,rad,st,en);x.stroke()}}
+ x.globalAlpha=1;const g=x.createRadialGradient(c,c,5,c,c,90+lvl*60);g.addColorStop(0,col);g.addColorStop(1,'transparent');x.fillStyle=g;x.globalAlpha=.35+lvl*.6;x.beginPath();x.arc(c,c,90+lvl*60,0,7);x.fill();x.globalAlpha=1;
+ x.beginPath();x.arc(c,c,28+lvl*10,0,7);x.fillStyle='#e8fbff';x.fill();requestAnimationFrame(draw)}draw();
+const names={idle:'bereit',listening:'ich höre zu',thinking:'ich denke nach',speaking:'ich spreche'};
+function apply(d){S=Object.assign(S,d);$('state').textContent=S.muted?'stumm':names[S.mode]||S.mode;
+ if(d.wx)$('wx').textContent=d.wx;if(d.edu)$('edu').textContent=d.edu;if(d.events)$('ev').innerHTML=d.events.length?d.events.map(e=>`<div class="row"><span>${e.t}</span><span>${e.title}</span></div>`).join(''):'Heute nichts im Kalender';
+ if(d.sys){$('c1').textContent=d.sys.cpu+' %';$('b1').style.width=d.sys.cpu+'%';$('m1').textContent=d.sys.mem+' %';$('b2').style.width=d.sys.mem+'%';$('d1').textContent=d.sys.disk+' %';$('b3').style.width=d.sys.disk+'%'}
+ if(d.mc)$('mc').textContent=d.mc;if(d.clients){$('pc').textContent=d.clients.includes('pc')?'verbunden':'aus';$('echo').textContent=d.clients.includes('echo')?'verbunden':'aus'}
+ if(d.phone)$('phone').textContent=d.phone;if(d.lights)$('lights').textContent=d.lights;if(d.gemini!==undefined)$('gem').textContent=d.gemini?'Charon':'Ersatzstimme';if(d.say!==undefined)$('say').textContent=d.say;if(d.vc)$('vc').textContent=d.vc}
+function conn(){const w=new WebSocket((location.protocol==='https:'?'wss':'ws')+'://'+location.host+'/ws/hud');
+ w.onmessage=m=>{const d=JSON.parse(m.data);if(d.type==='speak'){env=d.env;t0=Date.now();S.mode='speaking';$('say').textContent=d.text||''}else apply(d)};w.onclose=()=>setTimeout(conn,2000)}conn();
+</script></body></html>

@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+config.yaml
+*.token
+google_token.json
+/enroll/
+node_modules/
+jarvis/hud/lib/brain.bin
+lights.json

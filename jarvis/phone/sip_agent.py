@@ -1,0 +1,288 @@
+"""Jarvis-Telefon: SIP-Konto an der FRITZ!Box (IP-Telefon 'Jarvis'). Eingehende Anrufe -> Gespraech; ausgehende per HTTP (127.0.0.1:8081)."""
+import io, json, logging, os, queue, re, tempfile, threading, time, wave, http.server
+import numpy as np, httpx, pjsua2 as pj
+from jarvis.core.config import CFG
+from jarvis.core import notify
+log = logging.getLogger("jarvis.phone"); logging.basicConfig(level=logging.INFO)
+for _n in ("httpx","httpcore"): logging.getLogger(_n).setLevel(logging.WARNING)
+CORE = "http://127.0.0.1:8080"; TOK = lambda: {"Authorization": "Bearer " + os.environ["INTERNAL_TOKEN"]}
+USER, PASSWORD, REG = os.environ.get("FRITZ_SIP_USER", "jarvis"), os.environ["FRITZ_SIP_PASSWORD"], os.environ.get("FRITZ_HOST", "fritz.box")
+ALLOW = [x for x in os.environ.get("OWNER_MOBILE", "").replace(" ", "").split(",") if x]     # Endziffern/Nummern, die anrufen duerfen (leer = alle, mit Telegram-Meldung)
+SR = 16000; FRAME = 320            # 20 ms @ 16 kHz
+def ask(text): return httpx.post(f"{CORE}/api/ask", json={"text": text, "device": "phone"}, headers=TOK(), timeout=120).json().get("reply")
+from scipy.signal import butter, sosfilt
+_SOS = butter(6, 7000, btype="low", fs=24000, output="sos")       # Tiefpass vor dem Heruntertakten 24 -> 16 kHz (sonst Aliasing = Zischeln/undeutlich)
+TARGET_RMS = float(os.environ.get("PHONE_TARGET_RMS", 4200))      # Telefon braucht mehr Pegel als Mikro-Wiedergabe (vorher 2300 = zu leise)
+_G = {"v": None}                                                   # gleitende Verstaerkung ueber alle Saetze eines Gespraechs (kein Lautstaerke-Springen)
+def _to16(a, zi=None):
+    y, zi = sosfilt(_SOS, a, zi=zi if zi is not None else np.zeros((_SOS.shape[0], 2)))
+    n = int(len(y) * SR / 24000)
+    return (np.interp(np.linspace(0, len(y) - 1, n), np.arange(len(y)), y) if n >= 2 else y[:0]), zi
+def _softclip(a): return 30000.0 * np.tanh(a / 30000.0)
+def _update_gain(rms: float):
+    g = min(max(TARGET_RMS / (rms or 1.0), 0.4), 4.0)
+    _G["v"] = g if _G["v"] is None else 0.5 * _G["v"] + 0.5 * g
+    return _G["v"]
+def say_pcm(text) -> bytes:
+    """-> PCM 16 kHz s16le"""
+    r = httpx.post(f"{CORE}/api/tts", json={"text": text}, headers=TOK(), timeout=60); a = np.frombuffer(r.content, dtype=np.int16).astype(np.float32)
+    from jarvis.core import state
+    g = _update_gain(float(np.sqrt(np.mean(a ** 2)))) * float(state.get("phone_gain", 1.0))
+    a, _ = _to16(a * g); a = _softclip(a)
+    log.info("Telefon-Ausgabe: Pegel RMS %.0f, Spitze %.0f (gain %.2f)", float(np.sqrt(np.mean(a ** 2))), float(np.abs(a).max()), g)
+    return a.astype(np.int16).tobytes()
+HINT_PHRASE = {"r:kalender": "Moment, Boss, ich schaue kurz in deinen Kalender.", "r:schule": "Sekunde, ich schaue kurz in EduPage nach.", "r:mails": "Ich sehe kurz in deine Mails, Boss.",
+               "r:zuhause": "Einen Moment, Boss.", "r:system": "Ich prüfe das kurz, Boss.", "r:wissen": "Lass mich kurz nachdenken, Boss.", "r:gespraeche": "Gute Frage, Boss. Einen Moment."}
+TOOL_PHRASE = {"kalender_termine": "Ich schaue in deinen Kalender.", "kalender_eintragen": "Ich trage das gerade ein.", "stundenplan": "Ich schaue in deinen Stundenplan.", "proben_und_tests": "Ich schaue nach deinen Proben.",
+               "hausaufgaben": "Ich sehe bei den Hausaufgaben nach.", "gmail_suchen": "Ich durchsuche deine Mails.", "gmail_lesen": "Ich lese die Mail kurz.", "gmail_entwurf": "Ich schreibe den Entwurf.",
+               "whatsapp_vorschlagen": "Ich formuliere die Nachricht.", "whatsapp_sprachnachricht_vorschlagen": "Ich spreche die Nachricht ein.", "jarvis_befehl": "Ich kümmere mich drum.",
+               "WebSearch": "Ich schaue kurz im Internet nach.", "web_search": "Ich schaue kurz im Internet nach.", "WebFetch": "Ich lese mir das kurz durch.", "web_fetch": "Ich lese mir das kurz durch."}
+KEEPALIVE = ["Bin gleich so weit, Boss.", "Noch einen kleinen Moment.", "Fast fertig, Boss.", "Ich bin noch dran."]
+_FILL: dict = {}
+def filler_pcm(phrase: str) -> bytes:
+    """Kurze Zwischensaetze, einmal erzeugt und dann sofort abspielbar."""
+    if phrase not in _FILL: _FILL[phrase] = say_pcm(phrase)
+    return _FILL[phrase]
+def warm_fillers():
+    for p in list(HINT_PHRASE.values()) + list(TOOL_PHRASE.values()) + KEEPALIVE:
+        try: filler_pcm(p)
+        except Exception: pass
+
+def speak_stream_to(port, text: str):
+    """Antwort gestreamt abspielen: Tiefpass + Softclip; Verstaerkung = gleitender Wert aus den vorherigen Saetzen (kein Springen), am Ende mit dem Pegel dieses Satzes nachgefuehrt."""
+    from jarvis.core import state
+    g = (_G["v"] or 1.0) * float(state.get("phone_gain", 1.0)); carry = b""; zi = None; ss = 0.0; cnt = 0
+    with httpx.stream("POST", f"{CORE}/api/tts_stream", json={"text": text}, headers=TOK(), timeout=httpx.Timeout(60, read=60)) as r:
+        for ch in r.iter_bytes():
+            data = carry + ch; n = (len(data) // 2) * 2; carry = data[n:]; data = data[:n]
+            if not data: continue
+            a = np.frombuffer(data, dtype=np.int16).astype(np.float32); ss += float(np.sum(a ** 2)); cnt += len(a)
+            a, zi = _to16(a * g, zi)
+            if len(a) < 1: continue
+            port.speak(_softclip(a).astype(np.int16).tobytes())
+    if cnt > 4800:
+        new = _update_gain(float(np.sqrt(ss / cnt))); log.info("Telefon-Ausgabe: Satz %.1fs, Gain %.2f -> naechster %.2f", cnt / 24000, g, new)
+PHONE_SPK_THR = float(os.environ.get("PHONE_SPK_THR", 0.22))     # Telefonband: niedrigere Schwelle als am Mikro
+USE_PC = os.environ.get("PHONE_USE_PC", "0") == "1"             # optional schneller ueber PC-GPU; Standard: alles allein auf dem HP Mini
+def stt(pcm: bytes) -> str:
+    if USE_PC:
+        try:
+            j = httpx.post(f"{CORE}/api/stt", content=pcm, headers=TOK(), timeout=1.5).json()
+            if j.get("spk") is not None and j["spk"] < PHONE_SPK_THR: log.info("Stimme passt nicht zum Besitzer (%.2f) - ignoriert", j["spk"]); return ""
+            if j.get("text") is not None: return j["text"]
+        except Exception: pass
+    from jarvis.voice import stt as S
+    t0 = time.time(); r = S.transcribe_hybrid(pcm); log.info("STT lokal %.2fs: %r", time.time() - t0, r); return r
+
+class Port(pj.AudioMediaPort):
+    def __init__(self):
+        super().__init__(); self.rx = queue.Queue(); self.tx = bytearray(); self.lock = threading.Lock()
+        f = pj.MediaFormatAudio(); f.type = pj.PJMEDIA_TYPE_AUDIO; f.init(pj.PJMEDIA_FORMAT_PCM, SR, 1, 20000, 16, 0, 0)
+        self.createPort("jarvis", f)
+    def onFrameReceived(self, frame):
+        try: self.rx.put_nowait(bytes(bytearray(b & 0xFF for b in frame.buf)))
+        except Exception: pass
+    def onFrameRequested(self, frame):
+        now = time.time(); self.dt = getattr(self, "dt", []); 
+        if getattr(self, "_t", None): self.dt.append(now - self._t)
+        self._t = now
+        with self.lock:
+            chunk = bytes(self.tx[:FRAME * 2]); del self.tx[:FRAME * 2]
+        if len(chunk) < FRAME * 2: chunk += b"\x00" * (FRAME * 2 - len(chunk))
+        bv = pj.ByteVector(); [bv.append(x) for x in chunk]; frame.buf = bv; frame.size = len(chunk); frame.type = pj.PJMEDIA_FRAME_TYPE_AUDIO
+    def speak(self, pcm: bytes):
+        with self.lock: self.tx += pcm
+    def speaking(self) -> bool:
+        with self.lock: return len(self.tx) > 0
+    def stop_speaking(self):
+        with self.lock: self.tx.clear()
+
+class Call(pj.Call):
+    def __init__(self, acc, cid=pj.PJSUA_INVALID_ID, greeting=None, hangup_after=False):
+        super().__init__(acc, cid); self.port = None; self.greeting = greeting; self.active = False; self.who = ""; self.hangup_after = hangup_after
+    def onCallState(self, prm):
+        ci = self.getInfo(); log.info("Anruf-Status: %s %s", ci.stateText, ci.remoteUri)
+        if ci.state == pj.PJSIP_INV_STATE_DISCONNECTED and self.port is not None and getattr(self.port, "dt", None):
+            d = np.array(self.port.dt) * 1000; log.info("Audio-Takt: n=%d mittel %.1f ms, max %.0f ms, >40ms: %d", len(d), d.mean(), d.max(), int((d > 40).sum()))
+        if ci.state == pj.PJSIP_INV_STATE_CONFIRMED and not self.active: self.active = True; threading.Thread(target=self.talk, daemon=True).start()
+        if ci.state == pj.PJSIP_INV_STATE_DISCONNECTED: self.active = False
+    def onCallMediaState(self, prm):
+        ci = self.getInfo()
+        for i, mi in enumerate(ci.media):
+            if mi.type == pj.PJMEDIA_TYPE_AUDIO and mi.status == pj.PJSUA_CALL_MEDIA_ACTIVE:
+                if self.port is None: self.port = Port()
+                am = pj.AudioMedia.typecastFromMedia(self.getMedia(i)); am.startTransmit(self.port); self.port.startTransmit(am)
+    def hang(self):
+        try: p = pj.CallOpParam(); self.hangup(p)
+        except Exception: pass
+    def inbound_greeting(self):
+        try: h = httpx.get(f"{CORE}/api/open", headers=TOK(), timeout=4).json().get("hint", "")
+        except Exception: h = ""
+        return ("Jarvis hier, Boss. " + h) if h else "Ja, Boss?"
+    def answer_streamed(self, text):
+        """Antwort satzweise sprechen, sobald der erste Satz fertig ist (Claude streamt); lokale Antworten kommen als ein Stueck."""
+        sq = queue.Queue()
+        def reader():
+            try:
+                with httpx.stream("POST", f"{CORE}/api/ask_stream", json={"text": text, "device": "phone"}, headers=TOK(), timeout=httpx.Timeout(130, read=130)) as r:
+                    for ln in r.iter_lines():
+                        if ln: sq.put(json.loads(ln))
+            except Exception as e: sq.put({"err": str(e)[:100]})
+        threading.Thread(target=reader, daemon=True).start()
+        t0 = time.time(); said = False; final = None; hint = None; last_talk = t0; used = set(); keep_i = 0
+        def say(phrase):
+            nonlocal last_talk
+            if phrase in used: return
+            used.add(phrase); self.port.speak(filler_pcm(phrase)); last_talk = time.time()
+        while True:
+            try: m = sq.get(timeout=0.1)
+            except queue.Empty:
+                now = time.time()
+                if not said and len(used) == 0 and now - t0 > 1.1: say(HINT_PHRASE.get(hint, "Einen Moment, Boss."))
+                elif not said and used and now - last_talk > 7 and not self.port.speaking(): say(KEEPALIVE[keep_i % len(KEEPALIVE)]); keep_i += 1
+                if now - t0 > 125: break
+                continue
+            if "hint" in m: hint = m["hint"]
+            elif "tool" in m:
+                ph = TOOL_PHRASE.get(m["tool"].split("__")[-1])
+                if ph and not said and time.time() - last_talk > 2.5: say(ph)
+            elif "s" in m: speak_stream_to(self.port, m["s"]); said = True
+            elif "done" in m: final = m["done"]; break
+            else: break
+        if not said: speak_stream_to(self.port, final or "Da bin ich gerade überfragt, Boss.")
+    def verify_listen(self):
+        """Bestaetigungsanruf: bis 75 s zuhoeren, Ziffern erkennen, Code per Nachricht an den Boss. Code wird NICHT ins Log geschrieben."""
+        buf = []; t0 = time.time(); pressed = 0; last_chk = t0; mark = []
+        DIG = {"null": "0", "zero": "0", "eins": "1", "one": "1", "zwei": "2", "two": "2", "drei": "3", "three": "3", "vier": "4", "four": "4", "fünf": "5", "five": "5",
+               "sechs": "6", "six": "6", "sieben": "7", "seven": "7", "acht": "8", "eight": "8", "neun": "9", "nine": "9"}
+        PRESS = re.compile(r"(?:taste|drücke?n?(?: sie)?(?: die| auf)?|press|tippe?(?: auf)?)\s+(\d|sieben|seven|eins|one|zwei|two|drei|three|vier|four|fünf|five|sechs|six|acht|eight|neun|nine)\b", re.I)   # direkt nach Taste/druecke; keine 0 (Fehlerkennung)
+        def dial(d, why):
+            nonlocal pressed
+            try: self.dialDtmf(d); pressed += 1; mark.append(len(buf)); log.info("Bestaetigungsanruf: Taste %s gedrueckt (%s)", d, why)
+            except Exception as e: log.warning("DTMF: %s", str(e)[:80])
+        while self.active and time.time() - t0 < 90:
+            try: buf.append(self.port.rx.get(timeout=0.2))
+            except queue.Empty: pass
+            now = time.time()
+            if pressed < 2 and now - last_chk > 2.0 and len(buf) > 100:        # alle 2 s die letzten 8 s anhoeren: "Taste 7 druecken" -> 7 druecken
+                last_chk = now
+                try:
+                    from jarvis.voice import stt as S
+                    a8 = np.frombuffer(b"".join(buf[-400:]), dtype=np.int16).astype(np.float32) / 32768.0
+                    tx = " ".join(x.text for x in S.model("base").transcribe(a8, language=None, beam_size=1, vad_filter=True)[0])
+                    m = PRESS.search(tx)
+                    if m and not pressed: d = m.group(1).lower(); dial(DIG.get(d, d), "Ansage gehoert"); last_chk = now + 6
+                except Exception as e: log.warning("verify live: %s", str(e)[:80])
+            if not pressed and now - t0 > 12: dial("7", "Rueckfall nach 12 s")
+        self.hang()
+        from jarvis.core import state as _st
+        _st.put("verify_until", 0)
+        pcm = b"".join(buf[mark[-1]:] if mark and len(buf) - mark[-1] > 150 else buf); a = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+        try:
+            from jarvis.voice import stt as S
+            segs, _ = S.model("small").transcribe(a, language=None, beam_size=5, vad_filter=True, initial_prompt="Your WhatsApp code is. Dein WhatsApp-Code lautet.")
+            txt = " ".join(x.text.strip() for x in segs)
+        except Exception as e: txt = ""; log.error("verify stt: %s", str(e)[:80])
+        words = {"null": "0", "zero": "0", "oh": "0", "eins": "1", "one": "1", "zwei": "2", "two": "2", "drei": "3", "three": "3", "vier": "4", "four": "4", "fünf": "5", "five": "5",
+                 "sechs": "6", "six": "6", "sieben": "7", "seven": "7", "acht": "8", "eight": "8", "neun": "9", "nine": "9"}
+        seq = "".join(words.get(w, w) for w in re.findall(r"[a-zäöü]+|\d", txt.lower()) if (w in words or w.isdigit()))
+        code = seq[:6] if len(seq) >= 6 else ""
+        log.info("Bestaetigungsanruf beendet (%.0f s Audio, Code erkannt: %s)", len(a) / SR, bool(code))
+        msg = (f"📞 Bestätigungsanruf mitgehört. Code: {code[:3]}-{code[3:]}" if code else "📞 Bestätigungsanruf mitgehört, aber keinen sicheren Code erkannt.") + (f"\nGehört: „{txt[:220]}“" if txt else "")
+        try: notify.text(msg)
+        except Exception: pass
+    def talk(self):
+        ep.libRegisterThread("talk"); t0 = time.time()
+        while self.port is None and time.time() - t0 < 5: time.sleep(0.05)
+        if self.port is None: return
+        if getattr(self, "verify", False): return self.verify_listen()
+        try:
+            t1 = time.time()                                  # erst sprechen, wenn der Audiopfad zum Anrufer steht (eingehende Pakete) + Puffer
+            while self.port.rx.qsize() < 5 and time.time() - t1 < 3: time.sleep(0.05)
+            time.sleep(1.5 if not self.greeting else 1.8)
+            while not self.port.rx.empty(): self.port.rx.get_nowait()
+            self.port.speak(say_pcm(self.greeting or self.inbound_greeting())); self.wait_speech_done()
+            if self.hangup_after: time.sleep(0.5); self.hang(); return
+            floor = 150.0; buf = []; voiced = 0; silent = 0; started = False; last_act = time.time()
+            while self.active:
+                try: fr = self.port.rx.get(timeout=0.5)
+                except queue.Empty: continue
+                a = np.frombuffer(fr, dtype=np.int16); e = float(np.sqrt(np.mean(a.astype(np.float32) ** 2))) if len(a) else 0
+                if self.port.speaking(): continue
+                thr = max(floor * 3.0, 450)
+                if e > thr: voiced += 1; silent = 0; started = True; last_act = time.time()
+                else:
+                    silent += 1
+                    if not started: floor = 0.98 * floor + 0.02 * e
+                if started: buf.append(fr)
+                if started and silent >= 18 and voiced >= 5:           # ~0.4 s Stille nach Sprache
+                    pcm = b"".join(buf); buf = []; voiced = 0; silent = 0; started = False
+                    text = stt(pcm); log.info("Anrufer sagt %r", text)
+                    if not text.strip(): continue
+                    if re.search(r"(tschüss|auflegen|das war'?s|bis später|danke jarvis|ende)", text.lower()):
+                        self.port.speak(say_pcm("Bis später, Boss.")); self.wait_speech_done(); time.sleep(0.4); self.hang(); return
+                    self.answer_streamed(text); self.wait_speech_done(barge=True); last_act = time.time()
+                    if getattr(self, "barge", None): buf = list(self.barge); voiced = len(buf); silent = 0; started = True; self.barge = []
+                elif started and time.time() - last_act > 12: buf = []; voiced = 0; silent = 0; started = False
+                if time.time() - last_act > 45 and not started: self.port.speak(say_pcm("Ich lege dann mal auf, Boss.")); self.wait_speech_done(); self.hang(); return
+        except Exception as ex: log.exception("Gespraech: %s", ex)
+    def wait_speech_done(self, barge=False):
+        """Wartet bis Jarvis ausgesprochen hat. barge=True: Dazwischenreden (laut, 80 ms am Stueck) stoppt die Ausgabe; die Frames bleiben als Satzanfang erhalten."""
+        self.barge = []; loud = 0; keep = []
+        while self.port.speaking():
+            try: fr = self.port.rx.get(timeout=0.04)
+            except queue.Empty: continue
+            if not barge: continue
+            a = np.frombuffer(fr, dtype=np.int16); e = float(np.sqrt(np.mean(a.astype(np.float32) ** 2))) if len(a) else 0
+            if e > 2600: loud += 1; keep.append(fr)
+            else: loud = 0; keep = []
+            if loud >= 4: self.port.stop_speaking(); self.barge = keep; log.info("Dazwischengeredet - Ausgabe gestoppt"); return
+        time.sleep(0.25)
+        while not self.port.rx.empty(): self.port.rx.get_nowait()
+
+class Acc(pj.Account):
+    def onRegState(self, prm): i = self.getInfo(); log.info("Registrierung: %s %s", i.regStatus, i.regStatusText)
+    def onIncomingCall(self, prm):
+        c = Call(self, prm.callId); ci = c.getInfo(); caller = re.sub(r"[^0-9+]", "", ci.remoteUri.split("@")[0]) or ci.remoteUri
+        log.info("Eingehender Anruf von %s", ci.remoteUri); CALLS.append(c)
+        from jarvis.core import state as _st
+        if time.time() < float(_st.get("verify_until", 0) or 0):          # Bestaetigungsmodus (z. B. WhatsApp-Anruf mit Code): annehmen, zuhoeren, Code an den Boss
+            log.info("Bestaetigungsmodus: nehme Anruf an"); c.verify = True; op = pj.CallOpParam(); op.statusCode = 200; c.answer(op); return
+        if ALLOW and not any(caller.endswith(a[-9:]) for a in ALLOW):
+            log.warning("Anruf abgelehnt (nicht erlaubt): %s", caller); op = pj.CallOpParam(); op.statusCode = 403; c.answer(op)
+            threading.Thread(target=lambda: notify.text(f"📞 Anruf von unbekannter Nummer abgewiesen: {caller}"), daemon=True).start(); return
+        if not ALLOW: threading.Thread(target=lambda: notify.text(f"📞 Jarvis wurde angerufen von {caller}"), daemon=True).start()
+        op = pj.CallOpParam(); op.statusCode = 200; c.answer(op)
+
+ep = pj.Endpoint(); acc = None; CALLS: list = []
+def start():
+    global acc
+    ep.libCreate(); c = pj.EpConfig(); c.logConfig.level = 3; c.uaConfig.userAgent = "Jarvis"; c.uaConfig.threadCnt = 1; ep.libInit(c)
+    ep.audDevManager().setNullDev()
+    t = pj.TransportConfig(); t.port = 5090; ep.transportCreate(pj.PJSIP_TRANSPORT_UDP, t); ep.libStart()
+    for ci in ep.codecEnum2():
+        pr = {"G722/16000/1": 255, "PCMA/8000/1": 200, "PCMU/8000/1": 190}.get(ci.codecId, 0); ep.codecSetPriority(ci.codecId, pr)
+    ac = pj.AccountConfig(); ac.idUri = f"sip:{USER}@{REG}"; ac.regConfig.registrarUri = f"sip:{REG}:5060"; ac.regConfig.timeoutSec = 120; ac.regConfig.retryIntervalSec = 20
+    ac.sipConfig.authCreds.append(pj.AuthCredInfo("digest", "*", USER, 0, PASSWORD)); ac.mediaConfig.srtpUse = pj.PJMEDIA_SRTP_DISABLED
+    acc = Acc(); acc.create(ac)
+
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        d = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}"); ep.libRegisterThread("http")
+        if self.path == "/call":
+            num = re.sub(r"[^0-9+]", "", d["number"]); c = Call(acc, greeting=d.get("message"), hangup_after=d.get("hangup_after", False)); CALLS.append(c)
+            op = pj.CallOpParam(True); c.makeCall(f"sip:{num}@{REG}", op); out = {"ok": True}
+        elif self.path == "/status": out = {"reg": acc.getInfo().regStatusText, "calls": len([c for c in CALLS if c.active])}
+        else: out = {"ok": False}
+        b = json.dumps(out).encode(); self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    do_GET = do_POST
+    def log_message(self, *a): pass
+if __name__ == "__main__":
+    def _warm():
+        try:
+            from jarvis.voice import stt as S
+            z = np.zeros(16000, dtype=np.int16).tobytes(); S.model("base"); S.model("small"); S.transcribe_hybrid(z); log.info("STT-Modelle warm")
+        except Exception as e: log.warning("warm: %s", e)
+    threading.Thread(target=_warm, daemon=True).start()
+    threading.Thread(target=lambda: (time.sleep(20), warm_fillers()), daemon=True).start()
+    start(); log.info("Telefon bereit"); http.server.ThreadingHTTPServer(("127.0.0.1", 8081), H).serve_forever()

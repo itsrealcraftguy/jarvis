@@ -1,0 +1,871 @@
+"""Jarvis-Core: WebSocket fuer Sprach-Clients (PC, Echo). Stufe B + Befehl -> Antwort-Audio."""
+import datetime as dt, re, asyncio, json, logging, os, tempfile, time, wave, hmac
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request
+from jarvis.core import router, state, notify, scheduler
+from jarvis.core.config import CFG, DATA as DATA_DIR
+from jarvis.brain import claude_bridge
+from jarvis.voice import wakecheck, stt, tts, snippets, phrasebank
+for n in ("httpx", "httpcore"): logging.getLogger(n).setLevel(logging.WARNING)
+log = logging.getLogger("jarvis.core"); logging.basicConfig(level=logging.INFO)
+app = FastAPI()
+CLIENTS: dict[str, WebSocket] = {}
+WAKE = {"dev": None, "until": 0.0}; WAKE_SEEN: dict = {}
+def claim_wake(dev: str) -> bool:
+    """Nur ein Geraet antwortet: wer zuerst Stufe B besteht, behaelt 4 s lang das Wort."""
+    now = time.time()
+    if dev == "echo" and now - WAKE_SEEN.get("pc", 0) < 5: return False      # PC-Headset (Naheingabe) hat Vorrang
+    if WAKE["dev"] and WAKE["dev"] != dev and now < WAKE["until"]: return False
+    WAKE.update(dev=dev, until=now + 4.0); return True
+HUD: set = set(); HUDSTATE: dict = {"mode": "idle"}
+async def hud_push(d: dict):
+    HUDSTATE.update({k: v for k, v in d.items() if k not in ("type", "env")})
+    for w in list(HUD):
+        try: await w.send_json(d)
+        except Exception: HUD.discard(w)
+    if d.get("type") in ("mode", "speak"):
+        from jarvis.core import flows
+        await flows.send({k: v for k, v in d.items() if k != "env"})
+def envelope(pcm: bytes, rate=24000):
+    import numpy as np
+    a = np.frombuffer(pcm, dtype=np.int16).astype(np.float32); n = int(rate * 0.05)
+    r = [float(np.sqrt(np.mean(a[i:i + n] ** 2))) / 9000 for i in range(0, len(a) - n, n)]
+    return [round(min(1.0, v), 2) for v in r]
+
+ACK_TEXTS = ["Ja, Boss?", "Ich höre.", "Ja?", "Ich bin da, Boss."]
+ACKS: list = []
+async def build_acks():
+    """Kurzer, sofort verfuegbarer Piepton (zweistufig) als Bestaetigung nach 'Hey Jarvis'."""
+    import numpy as np
+    sr = 24000
+    def tone(f, d):
+        t = np.arange(int(sr * d)) / sr; env = np.minimum(1, np.minimum(t / 0.01, (d - t) / 0.03)); return np.sin(2 * np.pi * f * t) * env
+    sig = np.concatenate([tone(880, 0.09), np.zeros(int(sr * 0.015)), tone(1318, 0.12)]) * 0.35
+    ACKS.append((sig * 32767).astype(np.int16).tobytes()); log.info("Piepton bereit")
+
+def pick_ack():
+    import random; return random.choice(ACKS) if ACKS else None
+
+async def learn_nightly():
+    """Nachts: aus den Gespraechen des Tages dauerhaft nuetzliche Fakten ins zweite Gehirn uebernehmen (ohne Passwoerter/Gesundheit)."""
+    import datetime as dt
+    from jarvis.brain import knowledge
+    f = DATA_DIR / "convlog" / ((dt.date.today() - dt.timedelta(days=1)).isoformat() + ".jsonl")
+    if not f.exists(): return
+    lines = f.read_text().splitlines()[-60:]
+    if len(lines) < 2: return
+    convo = "\n".join(f"Boss: {json.loads(l)['user']}\nJarvis: {json.loads(l)['jarvis']}" for l in lines)
+    try: out, _ = await claude_bridge.ask("Lies dieses Gespräch und gib NUR eine JSON-Liste zurück: Fakten über den Boss, seine Projekte, Schule, Pläne, Vorlieben oder Entscheidungen, die dauerhaft nützlich sind. Format: [{\"thema\":\"...\",\"fakt\":\"...\",\"bereich\":\"projekte|schule|plaene|vorlieben|entscheidungen|personen\"}]. Keine Passwörter, Codes, Gesundheitsdaten, keine Smalltalk-Inhalte. Leere Liste [], wenn nichts Dauerhaftes dabei ist.\n\n" + convo, context="")
+    except Exception: return
+    m = re.search(r"\[.*\]", out, re.S)
+    try: items = json.loads(m.group(0)) if m else []
+    except Exception: items = []
+    saved = []
+    for it in items[:8]:
+        r = knowledge.remember(it.get("thema", "notiz"), it.get("fakt", ""), it.get("bereich", "notizen") if it.get("bereich") in ("projekte", "schule", "plaene", "vorlieben", "entscheidungen", "personen") else "notizen")
+        if r.startswith("Gemerkt"): saved.append(f"{it.get('thema')}: {it.get('fakt')}")
+    if saved: await asyncio.to_thread(notify.text, "🧠 Das habe ich über dich dazugelernt:\n- " + "\n- ".join(saved) + "\nSag „Vergiss …“, wenn etwas weg soll, Boss.")
+
+async def calendar_alerts():
+    """Termine: 30 Min vorher Telegram; wichtige (Titel mit '!' oder rot) 10 Min vorher zusaetzlich Anruf."""
+    from jarvis.integrations import google
+    import datetime as dt, zoneinfo
+    TZ = zoneinfo.ZoneInfo("Europe/Berlin"); now = dt.datetime.now(TZ)
+    try: evs = await asyncio.to_thread(google.events, now, now + dt.timedelta(minutes=40))
+    except Exception: return
+    done = state.get("cal_alerted", {}); done = {k: v for k, v in done.items() if time.time() - v < 86400}
+    for e in evs:
+        if e["allday"]: continue
+        start = dt.datetime.fromisoformat(e["start"]); mins = (start - now).total_seconds() / 60
+        important = e["title"].lstrip().startswith("!") or e.get("color") == "11"; title = e["title"].lstrip("! ")
+        if 25 <= mins <= 31 and f"{e['id']}:30" not in done:
+            done[f"{e['id']}:30"] = time.time(); await asyncio.to_thread(notify.text, f"🗓️ In etwa 30 Minuten: {title} um {start.strftime('%H:%M')}.")
+        if important and 8 <= mins <= 11 and f"{e['id']}:10" not in done:
+            done[f"{e['id']}:10"] = time.time(); await asyncio.to_thread(notify.call, f"In zehn Minuten beginnt {title}.")
+    state.put("cal_alerted", done)
+
+async def mail_watch():
+    """Neue Mails: Telegram bei Wichtigem; Anruf nur bei Schule oder klar dringenden Mails."""
+    from jarvis.integrations import google
+    seen = set(state.get("mail_seen", []))
+    try: ms = await asyncio.to_thread(lambda: google.unread_overview(10))
+    except Exception: return
+    IMPORTANT = re.compile(r"dringend|wichtig|sicherheit|gesperrt|zahlung|mahnung|frist|abgelehnt|zugriff|verifizier|schule|elternbrief|elternabend|klassenlehrer|edupage|ausfall|vertretung", re.I)
+    SCHOOL = re.compile(r"schule|elternbrief|klassenlehrer|edupage|ausfall|vertretung|dringend", re.I)
+    first = not seen
+    for m in ms:
+        key = f"{m['from']}|{m['subject']}"[:160]
+        if key in seen: continue
+        seen.add(key)
+        if first: continue                                   # erster Lauf: nur merken
+        from jarvis.core import flows; flows.emit("y:Google", "r:mails", "Neue Mail von " + m["from"] + ": " + m["subject"], "in"); flows.dirty()
+        blob = f"{m['from']} {m['subject']}"
+        if IMPORTANT.search(blob):
+            await asyncio.to_thread(notify.text, f"✉️ Wichtige Mail von {m['from']}: {m['subject']}")
+            if SCHOOL.search(blob) and state.get('away_until', '') < dt.date.today().isoformat(): await asyncio.to_thread(notify.call, f"Du hast eine wichtige Mail von {m['from']}, Betreff {m['subject']}.")
+    state.put("mail_seen", sorted(seen)[-300:])
+
+async def google_check():
+    """Token-Gesundheit: Testmodus-Token laufen nach 7 Tagen ab -> rechtzeitig warnen."""
+    from jarvis.integrations import google
+    import datetime as dt
+    try:
+        await asyncio.to_thread(google.creds); await asyncio.to_thread(google.cal().calendarList().list(maxResults=1).execute)
+        age = (time.time() - google.TOKEN.stat().st_mtime) / 86400
+        if age > 5.5 and time.time() - (state.get("google_warned", 0)) > 20 * 3600:
+            state.put("google_warned", time.time()); await asyncio.to_thread(notify.text, f"🔑 Die Google-Anmeldung ist {age:.1f} Tage alt und läuft im Testmodus nach 7 Tagen ab. Sag am PC „Hey Jarvis, Google neu anmelden“ und stimme im Firefox einmal zu, Boss.")
+    except Exception as e:
+        if time.time() - state.get("google_warned", 0) > 6 * 3600:
+            state.put("google_warned", time.time()); await asyncio.to_thread(notify.text, "🔑 Die Google-Anmeldung ist abgelaufen oder ungültig. Sag am PC „Hey Jarvis, Google neu anmelden“ und stimme im Firefox zu, Boss.")
+        log.error("google_check: %s", str(e)[:120])
+
+async def _warm_edge():
+    """Edge-TTS vorwaermen (erster Aufruf nach dem Start war langsam) und danach alle 4 Min leicht beruehren, damit Verbindungen/Tokens frisch bleiben."""
+    while True:
+        try: await tts._edge("Okay.")
+        except Exception as e: log.warning("edge warm: %s", str(e)[:80])
+        await asyncio.sleep(240)
+
+async def edu_poll():
+    from jarvis.integrations import edupage
+    import datetime as dt
+    try: items = await asyncio.to_thread(edupage.poll)
+    except Exception as e:
+        edupage.reset(); log.error("edupage: %s", e); return
+    away = state.get("away_until", "") >= dt.date.today().isoformat()      # Reisemodus: keine Schul-Meldungen/-Anrufe
+    for i in items:
+        if away and i["kind"] in ("ausfall", "aenderung"): continue
+        from jarvis.core import flows; flows.emit("y:EduPage", "r:schule", i["text"], "in")
+        await asyncio.to_thread(notify.text, "🏫 " + i["text"])
+        if away: continue
+        soon = i.get("day") and (i["day"] - dt.date.today()).days <= 1
+        if i["kind"] == "ausfall" and soon: await asyncio.to_thread(notify.call, i["text"])
+        if i["kind"] == "termin": await asyncio.to_thread(notify.call, i["text"])
+        if i["kind"] == "aenderung" and soon: await asyncio.to_thread(notify.call, "Dein Stundenplan hat sich geändert. " + i["text"])
+    edupage.mark_seen(items)
+
+async def morning():
+    from jarvis.integrations import briefing
+    text = await asyncio.to_thread(briefing.build)
+    from jarvis.core import proactive
+    ns = proactive.night_summary()
+    await announce(text + (" " + ns if ns else ""))
+
+async def mc_watch():
+    from jarvis.integrations import minecraft
+    from jarvis.core import topics
+    async def say(t):
+        if not topics.muted("minecraft"): await asyncio.to_thread(notify.text, "🎮 " + t)
+    try: await minecraft.watch_once(say)
+    except Exception as e: log.error("mc: %s", e)
+
+async def hud_loop():
+    import psutil, shutil, datetime as dt
+    n = 0
+    while True:
+        try:
+            d = {"type": "sys", "sys": {"cpu": round(psutil.cpu_percent()), "mem": round(psutil.virtual_memory().percent), "disk": round(shutil.disk_usage("/").used / shutil.disk_usage("/").total * 100)},
+                 "clients": list(CLIENTS), "gemini": tts.gemini_available(), "muted": state.muted()}
+            if n % 150 == 0:
+                from jarvis.integrations import briefing, google, edupage, minecraft
+                async def safe(f, *a):
+                    try: return await asyncio.to_thread(f, *a)
+                    except Exception: return None
+                wx = await safe(briefing.weather); evs = await safe(google.day_events, dt.date.today()); edu = await safe(edupage.summary_for, dt.date.today())
+                d["wx"] = (wx or "Wetter nicht verfügbar").capitalize()
+                d["edu"] = edu or "–"
+                d["events"] = [{"t": ("ganztägig" if e["allday"] else dt.datetime.fromisoformat(e["start"]).strftime("%H:%M")), "title": e["title"]} for e in (evs or [])][:6]
+                ms = await minecraft.status(); d["mc"] = {"offline": "offline", "starting": "startet", "online": f"online · {ms.get('players', 0)} Spieler"}[ms["state"]]
+            if n % 15 == 0:
+                try:
+                    from jarvis.integrations import lights
+                    on = await asyncio.to_thread(lambda: [k for k, v in lights.levels_all().items() if v > 0.01]); d["lights"] = f"{len(on)} von {len(lights.LAMPS)} an"
+                except Exception: d["lights"] = "–"
+                try:
+                    import httpx as _h; ph = (await asyncio.to_thread(_h.get, "http://127.0.0.1:8081/status", timeout=2)).json(); d["phone"] = "angemeldet" if ph.get("reg") == "OK" else "Fehler"
+                except Exception: d["phone"] = "aus"
+            await hud_push(d)
+            if HUDSTATE.get("mode") in ("listening", "thinking") and n % 2 == 0 and False: pass
+        except Exception as e: log.error("hud: %s", e)
+        n += 1; await asyncio.sleep(2)
+
+async def announce(text: str, voice_telegram: bool = False):
+    """Ansage: PC spricht mit seiner lokalen Stimme (Dylan), Echo bekommt Server-TTS; Telegram immer als Text."""
+    try: await asyncio.to_thread(notify.text, text)
+    except Exception as e: log.error("telegram: %s", e)
+    ws = CLIENTS.get("pc")
+    if ws:
+        try: await ws.send_json({"type": "say", "text": text, "keys": phrasebank.keys_for(text)})
+        except Exception: pass
+    ws = CLIENTS.get("echo")
+    if ws:
+        try:
+            audio = phrasebank.compose(text, "edge") or await tts.synth(text, live=True)
+            await ws.send_json({"type": "tts", "rate": 24000}); await ws.send_bytes(audio)
+        except Exception as e: log.error("echo-ansage: %s", e)
+
+async def weekly_job():
+    from jarvis.core import proactive
+    await proactive.weekly(announce)
+
+async def _claude_warm():
+    """Haelt je einen Claude-Prozess (low/medium) bereit: spart ~0,7 s pro Antwort. Alle 5 Min alte (>15 Min) ersetzen."""
+    await asyncio.sleep(8)
+    while True:
+        try: await claude_bridge.prewarm()
+        except Exception as e: log.warning("prewarm: %s", str(e)[:80])
+        await asyncio.sleep(300)
+@app.on_event("startup")
+async def warmup():
+    scheduler.start(announce); asyncio.create_task(hud_loop()); asyncio.create_task(build_acks()); asyncio.create_task(phrasebank.build()); asyncio.create_task(_warm_edge()); asyncio.create_task(_lag_probe()); asyncio.create_task(_claude_warm())
+    scheduler.sched.add_job(phrasebank.build, "cron", hour=9, minute=15, id="phrasebank", replace_existing=True)
+    scheduler.sched.add_job(morning, "cron", hour=7, minute=0, id="briefing", replace_existing=True)
+    scheduler.sched.add_job(mc_watch, "interval", minutes=2, id="mc", replace_existing=True)
+    scheduler.sched.add_job(learn_nightly, "cron", hour=3, minute=10, id="learn", replace_existing=True)
+    scheduler.sched.add_job(calendar_alerts, "interval", minutes=2, id="calalerts", replace_existing=True)
+    scheduler.sched.add_job(mail_watch, "interval", minutes=10, id="mailwatch", replace_existing=True)
+    scheduler.sched.add_job(google_check, "cron", hour="8,20", minute=3, id="gcheck", replace_existing=True)
+    scheduler.sched.add_job(edu_poll, "cron", minute="*/15", hour="6-21", id="edupage", replace_existing=True)
+    from jarvis.core import proactive
+    scheduler.sched.add_job(proactive.run, "cron", minute=20, hour="9-20/2", id="proactive", replace_existing=True)
+    scheduler.sched.add_job(proactive.night_run, "cron", hour=3, minute=40, id="nightshift", replace_existing=True)
+    scheduler.sched.add_job(weekly_job, "cron", day_of_week="sun", hour=18, minute=0, id="weekly", replace_existing=True)
+    from jarvis.core import brain_graph, flows; brain_graph.warm(); flows.LOOP = asyncio.get_running_loop()
+    def wg():
+        try:
+            from jarvis.integrations import google, schedule
+            import datetime as _d
+            google.cal().calendarList().list(maxResults=1).execute(); log.info("Google warm")
+        except Exception as e: log.warning("google warm: %s", str(e)[:80])
+    asyncio.get_running_loop().run_in_executor(None, wg)
+    def w():
+        t = time.time(); wakecheck.model(); stt.model("small"); log.info("Modelle warm nach %.1fs", time.time() - t)
+    asyncio.get_running_loop().run_in_executor(None, w)
+
+def wav_of(pcm: bytes, rate=16000) -> str:
+    p = tempfile.mktemp(suffix=".wav")
+    with wave.open(p, "wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate); w.writeframes(pcm)
+    return p
+
+@app.get("/health")
+def health():
+    return {"ok": True, "muted": state.muted(), "clients": list(CLIENTS), "claude_limited": time.time() < claude_bridge.limited_until(), "gemini": tts.gemini_available()}
+
+ECHO_Q: dict = {"items": [], "idx": 0}
+async def play_next(ws):
+    from jarvis.integrations import music
+    for _ in range(4):
+        ECHO_Q["idx"] += 1
+        if ECHO_Q["idx"] >= len(ECHO_Q["items"]): return "Das war die letzte Nummer, Boss."
+        try: info = await music.prepare_id(ECHO_Q["items"][ECHO_Q["idx"]]["id"]); await ws.send_json({"type": "play", **info}); return f"{info['title']} von {info['artist']}."
+        except Exception: continue
+    return "Ich finde gerade nichts Abspielbares, Boss."
+
+async def echo_cmd(cmd: str, args: dict, ok: str) -> str:
+    ws = CLIENTS.get("echo")
+    if not ws: return "Die Echo ist gerade nicht verbunden, Boss."
+    from jarvis.integrations import music
+    if cmd == "play":
+        try:
+            ids = await asyncio.to_thread(music.search_ids, args["query"], 8)
+            if not ids: return "Dazu finde ich nichts, Boss."
+            ECHO_Q["items"] = ids; ECHO_Q["idx"] = 0; info = await music.prepare_id(ids[0]["id"])
+        except Exception: return "Dazu finde ich nichts, Boss."
+        await ws.send_json({"type": "play", **info}); return f"{info['title']} von {info['artist']}."
+    if cmd == "next":
+        return await play_next(ws)
+    await ws.send_json({"type": "ctl", "cmd": cmd, **args}); return ok
+
+HISTORY: dict = {}
+TTS_Q: dict = {}
+async def pc_tts_stream(text: str):
+    """Dylan vom PC: Satzstuecke (PCM 24k) per WS holen und durchreichen; None-Ende. Wirft Exception, wenn PC nicht verfuegbar."""
+    ws = CLIENTS.get("pc")
+    if not ws: raise RuntimeError("kein PC")
+    import uuid; rid = uuid.uuid4().hex[:8]; q: asyncio.Queue = asyncio.Queue(); TTS_Q[rid] = q
+    try:
+        await ws.send_json({"type": "tts_req", "id": rid, "text": text}); first = True
+        while True:
+            item = await asyncio.wait_for(q.get(), 8.0 if first else 20.0); first = False
+            if item is None: return
+            yield item
+    finally: TTS_Q.pop(rid, None)
+
+async def speak_stream(text: str):
+    """PCM-24k-Stuecke fuer das Telefon: vorgerendert -> Dylan (PC) -> Edge."""
+    banked = phrasebank.compose(text, "edge")
+    if banked: yield banked; return
+    if CFG.get("phone", {}).get("use_pc_voice", False):          # optional: Dylan vom PC (Standard: aus, Telefon laeuft allein auf dem HP Mini)
+        try:
+            got = False
+            async for c in pc_tts_stream(text): got = True; yield c
+            if got: return
+        except Exception: pass
+    t0 = time.time(); first = True
+    async for c in tts.synth_stream(text):
+        if first: log.info("tts_stream erster Ton nach %.2fs (Loop-Lag %.0f ms)", time.time() - t0, LOOP_LAG["ms"]); first = False
+        yield c
+
+LOOP_LAG = {"ms": 0.0}
+async def _lag_probe():
+    while True:
+        t = time.time(); await asyncio.sleep(0.05); LOOP_LAG["ms"] = max(0.0, (time.time() - t - 0.05) * 1000)
+
+ASR_WAIT: dict = {}
+async def remote_asr(mode: str, pcm: bytes, profile: str = "normal", timeout=4.0):
+    """Whisper auf der PC-GPU (wenn verbunden): mode 'wake' -> {ok,text,wend,reason}, 'cmd' -> {text}. None = nicht verfuegbar."""
+    ws = CLIENTS.get("pc")
+    if not ws: return None
+    import uuid; rid = uuid.uuid4().hex[:8]; fut = asyncio.get_running_loop().create_future(); ASR_WAIT[rid] = fut
+    try:
+        await ws.send_json({"type": "asr", "id": rid, "mode": mode, "profile": profile}); await ws.send_bytes(pcm)
+        return await asyncio.wait_for(fut, timeout)
+    except Exception: return None
+    finally: ASR_WAIT.pop(rid, None)
+
+PC_WAIT: dict[str, asyncio.Future] = {}
+async def pc_call(action: str, args: dict, timeout=20):
+    ws = CLIENTS.get("pc")
+    if not ws: return {"ok": False, "error": "Dein PC ist gerade nicht verbunden."}
+    import uuid; cid = uuid.uuid4().hex[:8]; fut = asyncio.get_running_loop().create_future(); PC_WAIT[cid] = fut
+    await ws.send_json({"type": "pc", "id": cid, "action": action, "args": args})
+    try: return await asyncio.wait_for(fut, timeout)
+    except asyncio.TimeoutError: return {"ok": False, "error": "Der PC hat nicht geantwortet."}
+    finally: PC_WAIT.pop(cid, None)
+
+import contextvars
+NAT = contextvars.ContextVar("nat", default=False)
+LOCAL = contextvars.ContextVar("local", default=False)
+async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None) -> str | None:
+    from jarvis.core import proactive; proactive.count('cmd')
+    r = router.route(text, device)
+    if isinstance(r, tuple) and r[0] == "sched":
+        NAT.set(True)
+        from jarvis.integrations import schedule, briefing
+        import datetime as dt
+        def run():
+            k, a = r[1], r[2]
+            if k == "timetable": return schedule.timetable_text(dt.date.fromisoformat(a["date"]))
+            if k == "exams": return schedule.exams_text()
+            if k == "homework": return schedule.homework_text()
+            if k == "appointments": return schedule.appointments_text(dt.date.fromisoformat(a["a"]), dt.date.fromisoformat(a["b"]))
+            if k == "overview":
+                from jarvis.integrations import google
+                today = dt.date.today(); day = dt.date.fromisoformat(a.get("date") or today.isoformat()); off = (day - today).days; parts = []
+                wd = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"][day.weekday()]
+                _wx = None
+                if 0 <= off <= 2:                                   # Wetter parallel holen, waehrend Schule/Kalender laufen
+                    import concurrent.futures as _cf; _ex = _cf.ThreadPoolExecutor(1); _wx = _ex.submit(briefing.weather_day, off); _ex.shutdown(wait=False)
+                parts.append(f"Gefragter Tag: {'heute' if off == 0 else 'morgen' if off == 1 else 'übermorgen' if off == 2 else ''} {wd}, {day.strftime('%d.%m.%Y')}.")
+                if day.weekday() >= 5: parts.append("Wochenende, keine Schule.")
+                else:
+                    try: parts.append("Schule: " + schedule.timetable_text(day))
+                    except Exception: pass
+                try: parts.append("Termine an dem Tag: " + schedule.appointments_text(day, day))
+                except Exception: pass
+                try:
+                    ex = schedule.exams_text()
+                    if "keine Probe" not in ex: parts.append("Proben demnächst: " + ex)
+                except Exception: pass
+                try:
+                    hw = schedule.homework_text()
+                    if "keine offenen" not in hw: parts.append(hw)
+                except Exception: pass
+                if 0 <= off <= 2:
+                    try: parts.append("Wetter: " + (_wx.result(timeout=8) if _wx else briefing.weather_day(off)))
+                    except Exception: pass
+                if off == 0:
+                    try:
+                        ms = google.unread_overview(5)
+                        if ms: parts.append(f"{len(ms)} ungelesene Mails, die neueste von {ms[0]['from']}: {ms[0]['subject']}.")
+                    except Exception: pass
+                return " ".join(parts)
+        try: return await asyncio.to_thread(run)
+        except Exception as e: log.error("sched: %s", e); return "EduPage oder der Kalender antwortet gerade nicht, Boss."
+    if isinstance(r, tuple) and r[0] == "light":
+        from jarvis.integrations import lights
+        def run():
+            if r[1] == "status":
+                lv = lights.levels_all(); on = [k for k, v in lv.items() if v > 0.01]
+                return "Es brennt nichts, Boss." if not on else "An sind: " + ", ".join(on) + "."
+            for room in r[2]["rooms"]:
+                if r[1] == "on": lights.set_room(room, on=True)
+                elif r[1] == "off": lights.set_room(room, on=False)
+                elif r[1] == "pct": lights.set_room(room, pct=r[2]["pct"])
+                elif r[1] == "step": lights.step(room, r[2]["delta"])
+            return r[3]
+        try: return await asyncio.to_thread(run)
+        except Exception as e: log.error("licht: %s", e); return "Die Lichter erreiche ich gerade nicht, Boss."
+    if isinstance(r, tuple) and r[0] == "status":
+        import httpx
+        out = []; clients = list(CLIENTS)
+        from jarvis.core import topics
+        for c, n in (("pc", "dein PC"), ("echo", "die Echo")):
+            if c not in clients and not topics.muted(c): out.append(f"{n} ist offline")
+        try:
+            ph = (await asyncio.to_thread(httpx.get, "http://127.0.0.1:8081/status", timeout=3)).json()
+            if ph.get("reg") != "OK": out.append("das Telefon ist nicht angemeldet")
+        except Exception: out.append("das Telefon antwortet nicht")
+        if time.time() < claude_bridge.limited_until(): out.append("mein Denkkontingent ist aufgebraucht")
+        if not tts.gemini_available() and not topics.muted("charon"): out.append("Charon ist für heute verbraucht")
+        try:
+            from jarvis.integrations import minecraft; ms = await minecraft.status()
+            out.append("der Minecraft-Server ist " + {"offline": "offline", "starting": "am Starten", "online": "online"}[ms["state"]])
+        except Exception: pass
+        return ("Alles läuft, Boss. " if len(out) <= 1 else "Meistens läuft alles, Boss. ") + ("Nebenbei: " + ", ".join(out) + "." if out else "")
+    if isinstance(r, tuple) and r[0] == "mail":
+        from jarvis.integrations import google; from jarvis.core import confirm
+        try: m = await asyncio.to_thread(google.find_message, r[2]["who"])
+        except Exception: return "Gmail erreiche ich gerade nicht, Boss."
+        if not m: return f"Ich finde keine Mail von {r[2]['who']}, Boss."
+        if r[1] == "read":
+            out, _ = await claude_bridge.ask(f"Fasse diese Mail für die Sprachausgabe in höchstens drei Sätzen zusammen.\nVon: {m['from']}\nBetreff: {m['subject']}\n\n{m['text']}", context=""); return out
+        body, _ = await claude_bridge.ask(f"Schreibe den Text einer kurzen, höflichen E-Mail-Antwort auf Deutsch (ohne Betreff, nur der Text, Anrede und Gruß wie üblich, Absender ist {os.environ.get('OWNER_NAME', 'der Besitzer')}). Inhalt der Antwort: {r[2]['instr']}\n\nOriginal-Mail von {m['from']}:\n{m['text'][:1500]}", context="")
+        did = await asyncio.to_thread(google.reply_draft, m, body)
+        who = re.sub(r"<.*?>", "", m["from"]).strip(' "')
+        return confirm.request(f"Ich habe einen Entwurf an {who} geschrieben: {body[:160].replace(chr(10), ' ')}.", lambda: google.send_draft(did))
+    if isinstance(r, tuple) and r[0] == "wa":
+        from jarvis.integrations import whatsapp
+        if r[1] == "botpair":
+            st = await asyncio.to_thread(whatsapp.bot_status)
+            if st.get("connected"): return "Mein eigenes WhatsApp ist schon verbunden, Boss."
+            try: code = (await asyncio.to_thread(whatsapp.bot_pair, r[2]["phone"])).get("code", "")
+            except Exception: return "Mein WhatsApp-Dienst antwortet gerade nicht, Boss."
+            code = code[:4] + "-" + code[4:] if len(code) == 8 else code
+            return f"Code für mein eigenes WhatsApp: {code}. Öffne WhatsApp Business (mit meiner Nummer), Einstellungen, Verknüpfte Geräte, Gerät hinzufügen, „Stattdessen mit Telefonnummer verknüpfen“, und gib den Code ein."
+        if r[1] == "channel":
+            state.put("notify_channel", r[2]["ch"]); return "Alles klar, Boss. Meldungen kommen ab jetzt über " + ("Telegram." if r[2]["ch"] == "telegram" else "WhatsApp, Telegram nur als Reserve.")
+        if r[1] == "pair":
+            st = await asyncio.to_thread(whatsapp.status)
+            if st.get("connected"): return "WhatsApp ist schon verbunden, Boss."
+            phone = os.environ.get("OWNER_MOBILE", "").split(",")[0].strip()
+            try: code = (await asyncio.to_thread(whatsapp.pair, phone)).get("code", "")
+            except Exception: return "Der WhatsApp-Dienst antwortet gerade nicht, Boss."
+            code = code[:4] + "-" + code[4:] if len(code) == 8 else code
+            return f"Dein Kopplungscode: {code}. Öffne WhatsApp, Einstellungen, Verknüpfte Geräte, Gerät hinzufügen, „Stattdessen mit Telefonnummer verknüpfen“ und gib den Code ein. Er gilt nur kurz."
+        if r[1] == "status":
+            st = await asyncio.to_thread(whatsapp.status); return "WhatsApp ist verbunden, Boss." if st.get("connected") else "WhatsApp ist nicht verbunden, Boss. Sag „WhatsApp koppeln“."
+        if r[1] == "send": return await asyncio.to_thread(whatsapp.propose, r[2]["to"], r[2]["text"])
+        if r[1] == "voice": return await asyncio.to_thread(whatsapp.propose_voice, r[2]["to"], r[2]["text"])
+    if isinstance(r, tuple) and r[0] == "proactive":
+        from jarvis.core import proactive; return await proactive.weekly_text()
+    if isinstance(r, tuple) and r[0] == "mc":
+        from jarvis.integrations import minecraft; return minecraft.speak(await minecraft.status())
+    if isinstance(r, tuple) and r[0] == "echo":
+        return await echo_cmd(r[1], r[2], r[3])
+    if isinstance(r, tuple):
+        _, action, args, ok = r; res = await pc_call(action, args)
+        if action == "voice_code" and res.get("ok") and res.get("result") != "ok": return res["result"]
+        return ok if res.get("ok") else (res.get("error") or "Das hat nicht geklappt, Boss.")
+    if r: return r
+    if LOCAL.get(): return "Diesen Befehl kenne ich nicht direkt. Erledige es mit deinen anderen Werkzeugen oder sag dem Boss ehrlich, was nicht geht."
+    if re.fullmatch(r"(das|ist|und|äh+m?|mhm+|hm+|ja|so|na|ok)?[ .,!?]*", text.strip().lower()) and device in ("pc", "echo"): return None    # reines Fuellwort -> still bleiben
+    try:
+        voice = device in ("pc", "echo", "phone")
+        hist = [h for h in HISTORY.get("boss", []) if time.time() - h[0] < 1800][-8:]          # ein Gedaechtnis ueber alle Kanaele
+        ctx = "".join(f"Boss: {u}\nJarvis: {r}\n" for _, u, r in hist)
+        _pt = await asyncio.to_thread(planned_text)
+        prompt = ((_pt + "\n") if _pt else "") + (("Bisheriges Gespräch:\n" + ctx + "\n") if ctx else "") + (("[Telefongespräch: höchstens 3 kurze, natürliche Sätze] " if device == "phone" else "[Sprachausgabe, kurz und natürlich sprechbar] ") if voice else "") + "Boss: " + text
+        if on_sentence and voice: out = await claude_bridge.ask_stream(prompt, effort="low", on_sentence=on_sentence, on_tool=on_tool)
+        else: out, _ = await claude_bridge.ask(prompt, effort="low" if device == "phone" else "medium")
+        from jarvis.core import proactive; proactive.count('claude')
+        out = out or "Da bin ich gerade überfragt, Boss."
+        if voice:                                              # gesprochen nicht zu lang: hoechstens ~5 Saetze / 520 Zeichen
+            sent = re.split(r"(?<=[.!?])\s+", out.strip()); keep, n = [], 0
+            for x in sent:
+                if keep and (len(keep) >= 5 or n + len(x) > 520): break
+                keep.append(x); n += len(x)
+            out = " ".join(keep)
+        HISTORY.setdefault("boss", []).append((time.time(), text, out))
+        try:
+            d = DATA_DIR / "convlog"; d.mkdir(exist_ok=True)
+            with (d / (time.strftime("%Y-%m-%d") + ".jsonl")).open("a") as f: f.write(json.dumps({"t": time.strftime("%H:%M:%S"), "dev": device, "user": text, "jarvis": out}, ensure_ascii=False) + "\n")
+        except Exception: pass
+        return out
+    except RuntimeError as e:
+        if "claude_limit" in str(e): return "Mein Denkkontingent ist aufgebraucht, Boss. Einfaches erledige ich weiter."
+        log.error("claude %s", e); return "Mein Gehirn hakt gerade, Boss."
+
+from fastapi import Header, HTTPException
+@app.get("/api/open")
+async def api_open(authorization: str = Header("")):
+    if not hmac.compare_digest(authorization.removeprefix("Bearer "), os.environ.get("INTERNAL_TOKEN", "x")): raise HTTPException(401)
+    from jarvis.core import proactive
+    return {"hint": proactive.phone_hint()}
+
+FLOW_SRC = {"pc": "y:PC", "echo": "y:Echo Show", "phone": "y:Telefon", "telegram": "y:Telegram", "whatsapp": "y:WhatsApp"}
+FLOW_RX = ((r"stundenplan|unterricht|schule|vertretung|ausfall|edupage", "r:schule"), (r"termin|kalender|geburtstag|probe|klausur|schulaufgabe|hausaufgabe|wecker|timer|erinner|nachtschicht|wochenrückblick|briefing|was steht|was ist .*los|was habe ich|was geht|morgen|übermorgen|wochenende|woche|plane?n?\\b", "r:kalender"),
+           (r"licht|lampe|hell|dunkel|minecraft", "r:zuhause"), (r"\bmails?\b|e-mail|postfach", "r:mails"), (r"status|läuft alles|echo|telefon|melde", "r:system"), (r"notiz|merk|weißt du|vergiss|projekt", "r:wissen"))
+def flow_region(t: str) -> str:
+    t = t.lower()
+    for rx, reg in FLOW_RX:
+        if re.search(rx, t): return reg
+    return "r:gespraeche"
+async def answer(text: str, device: str = "pc", on_sentence=None, on_tool=None) -> str | None:
+    """Wie _answer, meldet aber den Weg live an die Gehirn-Seite: Quelle -> Region -> zurueck."""
+    from jarvis.core import flows
+    src = FLOW_SRC.get(device, "y:PC"); reg = flow_region(text); c0 = state.get("stats", {}).get("claude", 0)
+    flows.emit(src, reg, text, "in")
+    NAT.set(False)
+    try:
+        from jarvis.integrations import whatsapp as _wa
+        ed = await asyncio.to_thread(_wa.edit_pending, text)
+    except Exception: ed = None
+    if ed:
+        flows.emit(reg, src, ed, "out"); return ed
+    _t0 = time.time(); out = await _answer(text, device, on_sentence, on_tool); _t1 = time.time()
+    used_claude = state.get("stats", {}).get("claude", 0) > c0
+    if out and not used_claude and (reg in ("r:kalender", "r:schule") or NAT.get()) and not re.match(r"(Eingetragen|Erledigt|Gelöscht|Notiert|Timer|Alles klar|Soll ich)", out):
+        out = await naturalize(text, out, device, on_sentence)
+        log.info("Zeit %s: Fakten %.2fs, Formulieren %.2fs", device, _t1 - _t0, time.time() - _t1)
+    if used_claude: flows.emit("r:ich", "y:Claude", "Claude denkt nach: " + text, "think")
+    if out: flows.emit(reg, src, out, "out")
+    flows.dirty(); return out
+
+def planned_messages() -> list:
+    """Bereits eingeplante WhatsApp-Nachrichten: [(zeit, ziel, text)]"""
+    out = []
+    try:
+        from jarvis.integrations import whatsapp
+        for j in scheduler.sched.get_jobs():
+            if j.func is whatsapp.send_job: out.append((j.next_run_time, j.args[0], j.args[1]))
+    except Exception: pass
+    return out
+def planned_text() -> str:
+    from jarvis.integrations import whatsapp
+    done = ""
+    try:
+        sent = [x for x in state.get("wa_sent", []) if time.time() - x.get("t", 0) < 36 * 3600 and "geburt" in x.get("text", "").lower()]
+        if sent: done = " Bereits erledigt (NICHT nochmal anbieten, höchstens kurz erwähnen, dass es erledigt ist): " + "; ".join(f"Geburtstagsgruß an {whatsapp._name_of(x['to'])} per WhatsApp gesendet am {time.strftime('%d.%m. um %H:%M', time.localtime(x['t']))}" for x in sent) + "."
+    except Exception: pass
+    pm = planned_messages()
+    if not pm: return done.strip()
+    def who(t):
+        try:
+            c = json.load(open("/var/lib/jarvis/whatsapp-auth/contacts.json")).get(t, {})
+            return c.get("name") or c.get("notify") or t
+        except Exception: return t
+    return "Bereits eingeplant (nicht nochmal anbieten): " + "; ".join(f"WhatsApp an {who(t)} am {w.strftime('%d.%m. um %H:%M')}: „{x}“" for w, t, x in pm) + "." + done
+
+async def naturalize(question: str, raw: str, device: str, on_sentence=None) -> str:
+    """Trockene Fakten (Kalender/Schule) wie Jarvis sagen: kurz, warm, mitdenkend. Bei Geburtstag heute/morgen: anbieten, per WhatsApp zu gratulieren."""
+    offer = ""
+    try:
+        from jarvis.integrations import whatsapp
+        bd = await asyncio.to_thread(whatsapp.birthdays, 1)
+        bd = [b for b in bd if not whatsapp.already_greeted(b[1], b[0])]
+        if bd:
+            d, name = bd[0]; k = f"{d}:{name}"; off = state.get("bday_offered", {})
+            if time.time() - off.get(k, 0) > 6 * 3600:
+                q = await asyncio.to_thread(whatsapp.propose_birthday, d, name)
+                offer = q if q.startswith("Soll ich") else ""
+                if offer: off[k] = time.time(); state.put("bday_offered", off)
+    except Exception as e: log.warning("bday: %s", str(e)[:80])
+    pt = await asyncio.to_thread(planned_text)
+    prompt = (f"Der Boss fragt: „{question}“. Die Fakten (vollständig, nichts erfinden): {raw} {pt}\n"
+              "Antworte als Jarvis in 1-3 kurzen, natürlichen Sätzen mit „Boss“ (bei einer Tagesübersicht höchstens 4), warm und mit einem Hauch Witz, wie ein mitdenkender Butler. Ordne wie ein Mensch, ein Thema nach dem anderen, jedes in einem eigenen Satz: zuerst die direkte Antwort (Tag, Schule), dann Termine, dann Wetter. Stelle keine Fragen. Nenne nur, was zur Frage passt und wichtig ist, keine Stundenlisten herunterbeten, außer der Boss fragt genau danach. "
+              "Sag „heute“/„morgen“ statt Datum, wenn es passt. Kein Markdown." + (f""))
+    try:
+        if on_sentence:                                   # Telefon: Satz fuer Satz sprechen, sobald er fertig ist
+            spoke = []
+            async def cb(x): spoke.append(x); await on_sentence(x)
+            try: out = await claude_bridge.ask_stream(prompt, context="", effort="low", on_sentence=cb)
+            except Exception:
+                if spoke: out = " ".join(spoke)
+                else: raise
+            out = out.strip() or raw
+            if not spoke: await on_sentence(out)
+            if offer: await on_sentence(offer)
+        else:
+            out, _ = await claude_bridge.ask(prompt, context="", effort="low")
+            out = out.strip() or raw
+    except Exception:
+        out = raw
+        if on_sentence: await on_sentence(out); offer and await on_sentence(offer)
+    return out + (("\n\n" + offer) if offer else "")
+
+@app.post("/api/wa/propose")
+async def api_wa_propose(body: dict, authorization: str = Header("")):
+    if not hmac.compare_digest(authorization.removeprefix("Bearer "), os.environ.get("INTERNAL_TOKEN", "x")): raise HTTPException(401)
+    from jarvis.integrations import whatsapp
+    return {"reply": await asyncio.to_thread(whatsapp.propose_voice if body.get("voice") else whatsapp.propose, body["an"], body["text"])}
+
+@app.post("/api/wa/incoming")
+async def api_wa_incoming(body: dict, authorization: str = Header("")):
+    """Nachricht/Sprachnachricht vom Boss an Jarvis' eigenes WhatsApp."""
+    if not hmac.compare_digest(authorization.removeprefix("Bearer "), os.environ.get("INTERNAL_TOKEN", "x")): raise HTTPException(401)
+    asyncio.create_task(wa_in(body)); return {"ok": True}
+async def wa_in(body: dict):
+    from jarvis.integrations import whatsapp
+    import base64, subprocess
+    jid = body.get("jid"); text = (body.get("text") or "").strip(); voice_in = bool(body.get("audio_b64"))
+    try:
+        if voice_in:
+            ogg = base64.b64decode(body["audio_b64"])
+            pcm = await asyncio.to_thread(lambda: subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-f", "s16le", "-ar", "16000", "-ac", "1", "pipe:1"], input=ogg, capture_output=True).stdout)
+            r = await remote_asr("cmd", pcm, timeout=20.0)
+            text = (r or {}).get("text") or await asyncio.to_thread(stt.transcribe_hybrid, pcm)
+            if not text.strip():
+                await asyncio.to_thread(whatsapp.bot_text, "Da war leider nichts zu verstehen, Boss.", jid); return
+        reply = await answer(text, "whatsapp")
+        if not reply: return
+        for part in [p.strip() for p in reply.split("\n\n") if p.strip()]:
+            await asyncio.to_thread(whatsapp.bot_text, part, jid)
+        if voice_in:
+            ogg, sec, wave, _ = await asyncio.to_thread(whatsapp.make_voice, reply.replace("\n\n", " "), False)
+            await asyncio.to_thread(whatsapp.bot_voice_ogg, ogg, sec, wave, jid)
+    except Exception as e:
+        log.error("wa_in: %s", str(e)[:200])
+        try: await asyncio.to_thread(whatsapp.bot_text, "Da ist bei mir gerade etwas schiefgelaufen, Boss.", jid)
+        except Exception: pass
+
+@app.post("/api/local")
+async def api_local(body: dict, authorization: str = Header("")):
+    """Einen Jarvis-Befehl NUR lokal ausfuehren (fuer Claude-Werkzeug), ohne Claude-Rueckweg."""
+    if not hmac.compare_digest(authorization.removeprefix("Bearer "), os.environ.get("INTERNAL_TOKEN", "x")): raise HTTPException(401)
+    tok = LOCAL.set(True)
+    try: out = await _answer(body["text"], "pc" if body.get("pc") else "whatsapp")
+    finally: LOCAL.reset(tok)
+    return {"reply": out or "Erledigt."}
+
+@app.get("/api/brain/events")
+async def api_brain_events(request: Request):
+    key = os.environ.get("BRAIN_KEY", "")
+    if key and not hmac.compare_digest(request.headers.get("x-brain-key", ""), key): raise HTTPException(401)
+    from jarvis.core import flows; return list(flows.EVENTS)[-80:]
+
+@app.websocket("/ws/brain")
+async def ws_brain(ws: WebSocket):
+    from jarvis.core import flows
+    await ws.accept(); flows.CLIENTS.add(ws)
+    try:
+        while True: await ws.receive_text()
+    except Exception: pass
+    finally: flows.CLIENTS.discard(ws)
+
+@app.post("/api/ask_stream")
+async def api_ask_stream(body: dict, authorization: str = Header("")):
+    """NDJSON: {"s": satz} fuer jeden fertigen Satz (nur bei Claude-Antworten), am Ende {"done": gesamttext}."""
+    if not hmac.compare_digest(authorization.removeprefix("Bearer "), os.environ.get("INTERNAL_TOKEN", "x")): raise HTTPException(401)
+    from fastapi.responses import StreamingResponse
+    q: asyncio.Queue = asyncio.Queue()
+    async def cb(s): await q.put(("s", s))
+    async def cbt(name): await q.put(("tool", name))
+    await q.put(("hint", flow_region(body["text"])))
+    async def run():
+        try: await q.put(("done", await answer(body["text"], body.get("device", "phone"), on_sentence=cb, on_tool=cbt)))
+        except Exception as ex: log.error("ask_stream: %s", str(ex)[:120]); await q.put(("err", str(ex)[:120]))
+    asyncio.create_task(run())
+    async def gen():
+        while True:
+            k, v = await q.get(); yield (json.dumps({k: v}, ensure_ascii=False) + "\n").encode()
+            if k in ("done", "err"): return
+    return StreamingResponse(gen(), media_type="application/x-ndjson")
+
+@app.post("/api/ask")
+async def api_ask(body: dict, authorization: str = Header("")):
+    if not hmac.compare_digest(authorization.removeprefix("Bearer "), os.environ.get("INTERNAL_TOKEN", "x")): raise HTTPException(401)
+    return {"reply": await answer(body["text"], body.get("device", "pc"))}
+
+async def edge_speak(ws, text: str):
+    await ws.send_json({"type": "audio_start", "rate": 24000})
+    async for chunk in tts.synth_stream(text): await ws.send_bytes(chunk)
+    await ws.send_json({"type": "audio_end"})
+
+async def do_command(ws, text: str, device: str, echo: bool):
+    await hud_push({"type": "mode", "mode": "thinking", "say": text}); t0 = time.time()
+    reply = await answer(text, device); log.info("antwort %r (%.1fs)", reply, time.time() - t0)
+    if reply is None:
+        await ws.send_json({"type": "silent"}); await hud_push({"type": "mode", "mode": "idle", "say": ""}); return
+    await ws.send_json({"type": "reply", "text": reply, "heard": text, "mute": state.muted()})
+    if device == "pc":                                      # PC spricht selbst (lokale Qwen-Stimme Dylan + Satzbausteine); Server nur als Fallback
+        await hud_push({"type": "speak", "env": [], "text": reply})
+        await ws.send_json({"type": "say", "text": reply, "keys": phrasebank.keys_for(reply)}); return
+    banked = phrasebank.compose(reply, "edge")
+    if banked:
+        await hud_push({"type": "speak", "env": envelope(banked), "text": reply})
+        if echo: await ws.send_json({"type": "tts", "rate": 24000})
+        await ws.send_bytes(banked); return
+    t0 = time.time(); audio = await tts.synth(reply, live=True); log.info("tts %.1fs", time.time() - t0)
+    await hud_push({"type": "speak", "env": envelope(audio), "text": reply})
+    if echo: await ws.send_json({"type": "tts", "rate": 24000})
+    await ws.send_bytes(audio)
+
+from fastapi.responses import HTMLResponse
+@app.get("/brain", response_class=HTMLResponse)
+def brain_page():
+    from pathlib import Path
+    return HTMLResponse((Path(__file__).parent.parent / "hud" / "brain.html").read_text(), headers={"Cache-Control": "no-store"})
+
+@app.get("/hud/lib/{name}")
+def hud_lib(name: str):
+    from pathlib import Path
+    from fastapi.responses import FileResponse
+    ok = ("three.min.js", "OrbitControls.js", "EffectComposer.js", "RenderPass.js", "ShaderPass.js", "UnrealBloomPass.js", "CopyShader.js", "LuminosityHighPassShader.js", "brain.bin")
+    if name not in ok: raise HTTPException(404)
+    return FileResponse(Path(__file__).parent.parent / "hud" / "lib" / name, media_type="application/octet-stream" if name.endswith(".bin") else "application/javascript", headers={"Cache-Control": "public, max-age=86400"})
+
+@app.get("/api/brain")
+async def api_brain(request: Request, fresh: int = 0):
+    """Alles, was Jarvis ueber den Boss weiss (Graph). Mit BRAIN_KEY in /etc/jarvis/.env nur mit Header X-Brain-Key; ohne Key nur im LAN/WireGuard (Firewall)."""
+    key = os.environ.get("BRAIN_KEY", "")
+    if key and not hmac.compare_digest(request.headers.get("x-brain-key", ""), key): raise HTTPException(401)
+    from jarvis.core import brain_graph
+    if fresh: brain_graph._cache["t"] = 0
+    ph = {}
+    try:
+        import httpx; ph = (await asyncio.to_thread(httpx.get, "http://127.0.0.1:8081/status", timeout=2)).json()
+    except Exception: pass
+    ctx = {"clients": list(CLIENTS), "claude_limited": time.time() < claude_bridge.limited_until(), "gemini": tts.gemini_available(), "phone": ph}
+    return await asyncio.to_thread(brain_graph.build, ctx)
+
+@app.get("/hud", response_class=HTMLResponse)
+def hud_page():
+    from pathlib import Path; return (Path(__file__).parent.parent / "hud" / "index.html").read_text()
+
+@app.post("/api/announce")
+async def api_announce(body: dict, authorization: str = Header("")):
+    tok = authorization.removeprefix("Bearer ")
+    if not (hmac.compare_digest(tok, os.environ.get("INTERNAL_TOKEN", "x")) or hmac.compare_digest(tok, os.environ.get("DEVICE_TOKEN_PC", "x"))): raise HTTPException(401)
+    asyncio.create_task(announce(body["text"])); return {"ok": True}
+
+@app.post("/api/asr_test")
+async def api_asr_test(request: Request, mode: str = "wake", authorization: str = Header("")):
+    if not hmac.compare_digest(authorization.removeprefix("Bearer "), os.environ.get("INTERNAL_TOKEN", "x")): raise HTTPException(401)
+    t0 = time.time(); r = await remote_asr(mode, await request.body()); return {"result": r, "sekunden": round(time.time() - t0, 2)}
+
+@app.post("/api/stt")
+async def api_stt(request: Request, authorization: str = Header("")):
+    if not hmac.compare_digest(authorization.removeprefix("Bearer "), os.environ.get("INTERNAL_TOKEN", "x")): raise HTTPException(401)
+    pcm = await request.body()
+    r, sp = await asyncio.gather(remote_asr("cmd", pcm, timeout=6.0), remote_asr("spk", pcm, timeout=3.0))
+    return {"text": r["text"] if r and r.get("text") is not None else None, "spk": sp.get("score") if sp else None}
+
+from fastapi.responses import StreamingResponse
+@app.post("/api/tts_stream")
+async def api_tts_stream(body: dict, authorization: str = Header("")):
+    if not hmac.compare_digest(authorization.removeprefix("Bearer "), os.environ.get("INTERNAL_TOKEN", "x")): raise HTTPException(401)
+    return StreamingResponse(speak_stream(body["text"]), media_type="application/octet-stream", headers={"X-Rate": "24000"})
+
+@app.post("/api/tts")
+async def api_tts(body: dict, authorization: str = Header("")):
+    if not hmac.compare_digest(authorization.removeprefix("Bearer "), os.environ.get("INTERNAL_TOKEN", "x")): raise HTTPException(401)
+    from fastapi.responses import Response
+    pcm = phrasebank.compose(body["text"], "edge") or await tts.synth(body["text"], live=True)
+    return Response(content=pcm, media_type="application/octet-stream", headers={"X-Rate": "24000"})
+
+@app.websocket("/ws/hud")
+async def ws_hud(ws: WebSocket):
+    await ws.accept(); HUD.add(ws)
+    try:
+        await ws.send_json(HUDSTATE)
+        while True: await ws.receive_text()
+    except Exception: pass
+    finally: HUD.discard(ws)
+
+@app.websocket("/ws/voice")
+async def ws_voice(ws: WebSocket, device: str = "pc"):
+    token = ws.headers.get("authorization", "").removeprefix("Bearer ")
+    expected = os.environ.get(f"DEVICE_TOKEN_{device.upper()}", "")
+    if not expected or not hmac.compare_digest(token, expected):
+        await ws.close(code=4401); return
+    await ws.accept(); CLIENTS[device] = ws; log.info("client %s verbunden", device)
+    await ws.send_json({"type": "mute", "value": state.muted()})
+    pending = None; last_snip = None
+    try:
+        while True:
+            m = await ws.receive()
+            if m.get("type") == "websocket.disconnect": break
+            if m.get("text") is not None:
+                d = json.loads(m["text"])
+                if d.get("type") in ("tts_chunk", "tts_end"):
+                    q = TTS_Q.get(d["id"])
+                    if d["type"] == "tts_end":
+                        if q: q.put_nowait(None)
+                    else: pending = d
+                    continue
+                if d.get("type") == "asr_result":
+                    f = ASR_WAIT.get(d["id"])
+                    if f and not f.done(): f.set_result(d["result"])
+                    continue
+                if d.get("type") == "pc_result":
+                    f = PC_WAIT.get(d["id"])
+                    if f and not f.done(): f.set_result(d["result"])
+                    continue
+                if d.get("type") == "claim":
+                    await ws.send_json({"type": "claim", "ok": claim_wake(device)})
+                    if WAKE["dev"] == device: await hud_push({"type": "mode", "mode": "listening", "say": ""})
+                    continue
+                if d.get("type") == "tts_fallback":
+                    asyncio.create_task(edge_speak(ws, d["text"])); continue
+                if d.get("type") == "text":
+                    asyncio.create_task(do_command(ws, d["text"], device, echo=False)); continue
+                pending = d; continue
+            pcm = m.get("bytes")
+            if not pending or pcm is None: continue
+            kind, meta, pending = pending["type"], pending, None
+            if kind == "tts_chunk":
+                q = TTS_Q.get(meta["id"])
+                if q: q.put_nowait(pcm)
+                continue
+            if kind == "wake":
+                WAKE_SEEN[device] = time.time()
+                if state.muted(): await ws.send_json({"type": "wake_result", "ok": False, "reason": "muted"}); continue
+                snip = snippets.save(pcm, meta)
+                prof = "strict" if meta.get("strict") else "normal"
+                t0 = time.time(); res = await asyncio.to_thread(wakecheck.check, snip, prof)
+                if res.ok and not claim_wake(device): res.ok, res.reason = False, "anderes Geraet antwortet"
+                last_snip = snip; state.put("last_snippet", snip)
+                if res.ok and res.rest_t >= 0:                          # Befehlsteil sauber neu erkennen (ohne Wake-Prompt)
+                    pcm_rest = pcm[max(0, int((res.rest_t - 0.15) * 16000)) * 2:]
+                    if len(pcm_rest) > 16000 * 2 * 0.4:
+                        pr_ = wav_of(pcm_rest); res.rest = (await asyncio.to_thread(stt.transcribe, pr_)) or res.rest; os.remove(pr_)
+                inline = res.ok and len(res.rest.split()) >= 2          # Befehl im selben Atemzug
+                log.info("wake %s ok=%s text=%r rest=%r reason=%s (%.1fs)", prof, res.ok, res.text, res.rest, res.reason, time.time() - t0)
+                await ws.send_json({"type": "wake_result", "ok": res.ok, "reason": res.reason, "rest": res.rest, "ack": bool(ACKS) and not inline, "inline": inline})
+                if res.ok and inline:
+                    await do_command(ws, res.rest, device, echo=False)
+                elif res.ok:
+                    await hud_push({"type": "mode", "mode": "listening", "say": ""})
+                    a_ = pick_ack()
+                    if a_: await ws.send_json({"type": "play"}); await ws.send_bytes(a_)
+            elif kind == "command":
+                t0 = time.time(); p = wav_of(pcm); text = await asyncio.to_thread(stt.transcribe, p); os.remove(p)
+                log.info("befehl %r (STT %.1fs)", text, time.time() - t0)
+                await do_command(ws, text, device, echo=False)
+    except WebSocketDisconnect: pass
+    finally: CLIENTS.pop(device, None); log.info("client %s getrennt", device)
+
+
+@app.websocket("/ws/echo")
+async def ws_echo(ws: WebSocket):
+    token = ws.headers.get("authorization", "").removeprefix("Bearer ")
+    if not hmac.compare_digest(token, os.environ.get("DEVICE_TOKEN_ECHO", "x")): await ws.close(code=4401); return
+    await ws.accept(); CLIENTS["echo"] = ws; log.info("echo verbunden")
+    from jarvis.voice.stream import Session
+    async def handler(text: str):
+        await do_command(ws, text, "echo", echo=True)
+    async def sj(d):
+        if d.get("type") in ("wake_ok", "wake_inline") and not claim_wake("echo"):
+            sess.mode = "idle"; sess.oww.reset(); return
+        if d.get("type") == "wake_ok":
+            await hud_push({"type": "mode", "mode": "listening", "say": ""})
+            a = pick_ack()
+            if a:
+                sess.busy_until = time.time() + len(a) / 48000 + 0.4
+                await ws.send_json({"type": "tts", "rate": 24000}); await ws.send_bytes(a); return
+        await ws.send_json(d)
+    sess = Session("echo", sj, ws.send_bytes, handler, remote=remote_asr)
+    await ws.send_json({"type": "mute", "value": state.muted()})
+    try:
+        while True:
+            m = await ws.receive()
+            if m.get("type") == "websocket.disconnect": break
+            if m.get("bytes") is not None: await sess.feed(m["bytes"])
+            elif m.get("text"):
+                d = json.loads(m["text"])
+                if d.get("type") == "speaking": sess.busy_until = time.time() + d.get("seconds", 3)
+                elif d.get("type") == "strict": sess.strict = bool(d["value"])
+                elif d.get("type") == "state": state.put("echo_state", d)
+                elif d.get("type") == "ended": asyncio.create_task(play_next(ws))
+    except WebSocketDisconnect: pass
+    finally: CLIENTS.pop("echo", None); log.info("echo getrennt")

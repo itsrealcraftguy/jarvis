@@ -1,0 +1,7 @@
+[Unit]
+Description=Jarvis Watchdog
+[Service]
+Type=oneshot
+User=jarvis
+WorkingDirectory=/opt/jarvis
+ExecStart=/opt/jarvis/.venv/bin/python -m jarvis.ops.watchdog

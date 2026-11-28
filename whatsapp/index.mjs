@@ -1,0 +1,94 @@
+// Jarvis-WhatsApp: verknuepftes Geraet (Baileys). Nur lokal (127.0.0.1:8082), Token-Pflicht. Sendet NUR auf Anfrage des Core (der vorher das "Ja" vom Boss hat).
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, Browsers, downloadMediaMessage } from "@whiskeysockets/baileys";
+import pino from "pino"; import http from "node:http"; import fs from "node:fs";
+const DIR = process.env.WA_DIR || "/var/lib/jarvis/whatsapp-auth", CF = DIR + "/contacts.json", TOKEN = process.env.INTERNAL_TOKEN || "";
+const PORT = +(process.env.WA_PORT || 8082), MODE = process.env.WA_MODE || "user";            // "bot" = Jarvis' eigenes Konto: hoert nur auf den Boss
+const OWNER = (() => { let d = (process.env.OWNER_MOBILE || "").split(",")[0].replace(/[^\d]/g, ""); if (d.startsWith("00")) d = d.slice(2); else if (d.startsWith("0")) d = "49" + d.slice(1); return d })();
+const SENT = new Set();
+let sock = null, connected = false, lastQR = null, pairCode = null, me = null, restarting = false;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let contacts = {}; try { contacts = JSON.parse(fs.readFileSync(CF, "utf8")) } catch {}
+const saveContacts = () => { try { fs.writeFileSync(CF, JSON.stringify(contacts), { mode: 0o600 }) } catch {} };
+function upsert(list) { for (const c of list || []) { if (!c.id) continue; const o = contacts[c.id] || {}; contacts[c.id] = { ...o, name: c.name || o.name, notify: c.notify || o.notify, verified: c.verifiedName || o.verified, phone: c.phoneNumber || o.phone } } saveContacts() }
+async function start() {
+  const { state, saveCreds } = await useMultiFileAuthState(DIR);
+  lastQR = null; sock = makeWASocket({ auth: state, browser: Browsers.macOS("Chrome"), qrTimeout: 180000, logger: pino({ level: "warn" }), markOnlineOnConnect: false, syncFullHistory: false });
+  sock.ev.on("creds.update", saveCreds);
+  sock.ev.on("contacts.upsert", upsert); sock.ev.on("contacts.update", upsert);
+  sock.ev.on("messaging-history.set", ({ contacts: cs }) => upsert(cs));
+  if (MODE === "bot") {
+    sock.ev.on("messages.upsert", async ({ messages, type }) => { if (type !== "notify") return; for (const m of messages) { try { await onIncoming(m) } catch (e) { console.error("eingang", e?.message) } } });
+    sock.ev.on("call", async (calls) => { for (const c of calls) { if (c.status !== "offer") continue; try { await sock.rejectCall(c.id, c.from) } catch {}
+      if (await isOwner([c.from, c.callerPn])) { const r = await sock.sendMessage(c.from, { text: "Anrufe über WhatsApp kann ich leider nicht annehmen, Boss. Ruf mich ganz normal auf meiner Telefonnummer an, da bin ich sofort dran." }); SENT.add(r?.key?.id) } } });
+  }
+  sock.ev.on("connection.update", (u) => {
+    if (u.qr) lastQR = u.qr;
+    if (u.connection === "open") { connected = true; lastQR = null; pairCode = null; me = sock.user?.id; console.log("WhatsApp verbunden als", me) }
+    if (u.connection === "close") { connected = false; const code = u.lastDisconnect?.error?.output?.statusCode;
+      console.log("WhatsApp getrennt", code); if (code === DisconnectReason.loggedOut) { console.log("abgemeldet - neu koppeln noetig"); fs.rmSync(DIR, { recursive: true, force: true }); fs.mkdirSync(DIR, { mode: 0o700 }) }
+      if (!restarting) setTimeout(start, 4000) }
+  });
+}
+async function isOwner(ids) {
+  for (const id of ids.filter(Boolean)) {
+    if (id.endsWith("@s.whatsapp.net") && id.split("@")[0].split(":")[0] === OWNER) return true;
+    if (id.endsWith("@lid")) { try { const pn = await sock.signalRepository?.lidMapping?.getPNForLID?.(id); if (pn && String(pn).split("@")[0].split(":")[0] === OWNER) return true } catch {} }
+  }
+  return false
+}
+async function onIncoming(m) {
+  if (!m.message || m.key.fromMe || SENT.has(m.key.id)) return;
+  const jid = m.key.remoteJid; if (jid.endsWith("@g.us") || jid === "status@broadcast") return;
+  if (!(await isOwner([jid, m.key.remoteJidAlt, m.key.senderPn, m.key.participant, m.key.participantAlt]))) { console.log("ignoriert: fremder Absender"); return }
+  const msg = m.message.ephemeralMessage?.message || m.message;
+  const text = msg.conversation || msg.extendedTextMessage?.text || msg.imageMessage?.caption || "";
+  let audio_b64 = null; if (msg.audioMessage) { const buf = await downloadMediaMessage(m, "buffer", {}, { reuploadRequest: sock.updateMediaMessage }); audio_b64 = buf.toString("base64") }
+  if (!text && !audio_b64) return;
+  try { await sock.readMessages([m.key]) } catch {}
+  try { await sock.sendPresenceUpdate(audio_b64 ? "recording" : "composing", jid) } catch {}
+  fetch("http://127.0.0.1:8080/api/wa/incoming", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + TOKEN }, body: JSON.stringify({ jid, text, audio_b64 }) }).catch(e => console.error("core", e?.message));
+}
+function norm(s) { return (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "") }
+function findContacts(q) { const n = norm(q); return Object.entries(contacts).map(([id, c]) => ({ id, ...c })).filter(c => [c.name, c.notify, c.verified].some(x => x && norm(x).includes(n))).slice(0, 8) }
+function digitsJid(s) { let d = String(s).replace(/[^\d+]/g, ""); if (d.startsWith("+")) d = d.slice(1); else if (d.startsWith("00")) d = d.slice(2); else if (d.startsWith("0")) d = "49" + d.slice(1); return d.length >= 8 ? d + "@s.whatsapp.net" : null }
+async function resolve(to) { if (/@(s\.whatsapp\.net|lid|g\.us)$/.test(to)) return to; const j = digitsJid(to); if (j && /\d{8,}/.test(to)) { const r = await sock.onWhatsApp(j.split("@")[0]); return r?.[0]?.exists ? r[0].jid : null } let m = findContacts(to); const n = norm(to);
+  const exact = m.filter(c => [c.name, c.notify].some(x => x && norm(x) === n)); if (exact.length) m = exact;
+  const people = m.filter(c => !c.id.endsWith("@g.us")); if (people.length) m = people;
+  return m.length === 1 ? m[0].id : (m.length ? { ambiguous: m } : null) }
+const body = (req) => new Promise((ok) => { let b = ""; req.on("data", (d) => (b += d)); req.on("end", () => { try { ok(JSON.parse(b || "{}")) } catch { ok({}) } }) });
+http.createServer(async (req, res) => {
+  const send = (c, o) => { res.writeHead(c, { "Content-Type": "application/json" }); res.end(JSON.stringify(o)) };
+  if ((req.headers.authorization || "") !== "Bearer " + TOKEN || !TOKEN) return send(401, { error: "auth" });
+  const url = new URL(req.url, "http://x");
+  try {
+    if (url.pathname === "/status") return send(200, { connected, registered: !!sock?.authState?.creds?.registered, me, contacts: Object.keys(contacts).length, pairing: !!pairCode, qr: !!lastQR });
+    if (url.pathname === "/pair" && req.method === "POST") {
+      const { phone } = await body(req); const d = (digitsJid(phone) || "").split("@")[0]; if (!d) return send(400, { error: "nummer" });
+      if (connected) return send(200, { connected: true });
+      // frische Sitzung: alte, halb gekoppelte Daten weg (Kontakte bleiben), neu verbinden, auf Bereitschaft warten, dann Code holen
+      restarting = true; try { sock?.end?.(undefined) } catch {}
+      for (const f of fs.readdirSync(DIR)) if (f !== "contacts.json") fs.rmSync(DIR + "/" + f, { recursive: true, force: true });
+      await sleep(800); restarting = false; await start();
+      for (let i = 0; i < 60 && !lastQR; i++) await sleep(250);
+      await sleep(1500); pairCode = await sock.requestPairingCode(d); console.log("Kopplungscode erzeugt"); return send(200, { code: pairCode })
+    }
+    if (url.pathname === "/qr") return send(200, { qr: lastQR });
+    if (url.pathname === "/contacts") return send(200, findContacts(url.searchParams.get("q") || ""));
+    if (url.pathname === "/send" && req.method === "POST") {
+      if (!connected) return send(503, { error: "nicht verbunden" });
+      const { to, text, audio_b64, seconds, waveform } = await body(req); if (!to || !(text || audio_b64)) return send(400, { error: "to/text" });
+      const jid = await resolve(to); if (!jid) return send(404, { error: "kontakt nicht gefunden" }); if (jid.ambiguous) return send(409, { error: "mehrdeutig", options: jid.ambiguous });
+      if (audio_b64) {
+        // wie Knopf gedrueckt halten: erst "nimmt Audio auf ...", dann Sprachnachricht (ptt) mit Wellenform
+        try { await sock.presenceSubscribe(jid) } catch {}
+        await sock.sendPresenceUpdate("recording", jid); await sleep(Math.min(7000, Math.max(1500, (seconds || 3) * 600))); await sock.sendPresenceUpdate("paused", jid);
+        const r1 = await sock.sendMessage(jid, { audio: Buffer.from(audio_b64, "base64"), mimetype: "audio/ogg; codecs=opus", ptt: true, seconds: Math.round(seconds || 0), waveform: waveform ? new Uint8Array(waveform) : undefined }); SENT.add(r1?.key?.id);
+        console.log("Sprachnachricht an", jid); return send(200, { ok: true, jid })
+      }
+      if (MODE === "bot") { try { await sock.sendPresenceUpdate("composing", jid); await sleep(Math.min(1500, 300 + text.length * 8)); await sock.sendPresenceUpdate("paused", jid) } catch {} }
+      const r2 = await sock.sendMessage(jid, { text }); SENT.add(r2?.key?.id); console.log("gesendet an", jid); return send(200, { ok: true, jid })
+    }
+    send(404, { error: "?" });
+  } catch (e) { console.error(e); send(500, { error: String(e.message || e).slice(0, 200) }) }
+}).listen(PORT, "127.0.0.1");
+start();

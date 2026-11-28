@@ -1,0 +1,12 @@
+[Unit]
+Description=Jarvis WhatsApp (verknuepftes Geraet)
+After=network-online.target
+[Service]
+User=jarvis
+WorkingDirectory=/opt/jarvis/whatsapp
+EnvironmentFile=/etc/jarvis/.env
+ExecStart=/usr/bin/node index.mjs
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=multi-user.target

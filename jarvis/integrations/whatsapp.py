@@ -1,0 +1,184 @@
+"""WhatsApp ueber den lokalen Dienst jarvis-whatsapp (Baileys, verknuepftes Geraet).
+Senden NUR nach Bestaetigung des Boss (confirm) - nie automatisch."""
+import os, re, time, datetime as dt, zoneinfo, logging, httpx
+U = "http://127.0.0.1:8082"; TZ = zoneinfo.ZoneInfo("Europe/Berlin"); log = logging.getLogger("jarvis.whatsapp")
+OWNER_NAME = os.environ.get("OWNER_NAME", "Alex")   # Name des Besitzers fuer Sprachnachrichten an andere
+def _h(): return {"Authorization": "Bearer " + os.environ.get("INTERNAL_TOKEN", "")}
+def status() -> dict:
+    try: return httpx.get(U + "/status", headers=_h(), timeout=5).json()
+    except Exception: return {"connected": False, "down": True}
+def pair(phone: str) -> dict: return httpx.post(U + "/pair", json={"phone": phone}, headers=_h(), timeout=40).json()
+def contacts(q: str) -> list: return httpx.get(U + "/contacts", params={"q": q}, headers=_h(), timeout=5).json()
+def _log_sent(to: str, text: str):
+    """Gesendete Nachrichten 3 Tage merken (z. B. damit Jarvis nach dem Gratulieren nicht nochmal fragt)."""
+    try:
+        from jarvis.core import state
+        L = [x for x in state.get("wa_sent", []) if time.time() - x.get("t", 0) < 3 * 86400]; L.append({"t": time.time(), "to": to, "text": text[:300]}); state.put("wa_sent", L[-60:])
+    except Exception as e: log.warning("wa_sent: %s", str(e)[:80])
+def _name_of(to: str) -> str:
+    try:
+        import json; c = json.load(open("/var/lib/jarvis/whatsapp-auth/contacts.json")).get(to, {})
+        return c.get("name") or c.get("notify") or to
+    except Exception: return to
+def already_greeted(name: str, d: dt.date) -> bool:
+    """Schon gratuliert (seit dem Vortag gesendet) oder Gratulation eingeplant?"""
+    n = name.lower().split()[0]; since = dt.datetime.combine(d - dt.timedelta(days=1), dt.time.min, TZ).timestamp()
+    def hit(to, text): return "geburt" in text.lower() and (n in _name_of(to).lower() or n in text.lower() or n in str(to).lower())
+    try:
+        from jarvis.core import state
+        if any(x.get("t", 0) >= since and hit(x.get("to", ""), x.get("text", "")) for x in state.get("wa_sent", [])): return True
+    except Exception: pass
+    try:
+        from jarvis.core import scheduler
+        for j in scheduler.sched.get_jobs():
+            if j.func is send_job and hit(j.args[0], j.args[1]): return True
+    except Exception: pass
+    return False
+def send(to: str, text: str) -> str:
+    r = httpx.post(U + "/send", json={"to": to, "text": text}, headers=_h(), timeout=40); j = r.json()
+    if r.status_code == 200:
+        try:
+            from jarvis.core import flows; flows.emit("r:ich", "y:WhatsApp", f"An {to}: {text}", "out")
+        except Exception: pass
+        _log_sent(to, text)
+        return "Gesendet, Boss."
+    if r.status_code == 503: return "WhatsApp ist gerade nicht verbunden, Boss. Sag „WhatsApp koppeln“."
+    if r.status_code == 409: return "Da gibt es mehrere: " + ", ".join(o.get("name") or o.get("notify") or o["id"] for o in j.get("options", [])) + ". Wen meinst du, Boss?"
+    if r.status_code == 404: return "Den Kontakt finde ich in WhatsApp nicht, Boss. Sag mir die Nummer."
+    return "Das Senden hat nicht geklappt, Boss."
+def send_job(to: str, text: str):
+    """Fuer geplante Nachrichten (Scheduler): Ergebnis per Telegram melden."""
+    res = send(to, text)
+    try:
+        from jarvis.core import notify; notify.text(("✅ " if res.startswith("Gesendet") else "⚠️ ") + f"WhatsApp an {to}: {res}")
+    except Exception: pass
+def resolve_name(name: str):
+    """-> (anzeige, ziel) oder (None, fehlertext). ziel = JID oder Nummer."""
+    if re.search(r"\d{6,}", name): return name, re.sub(r"[^\d+]", "", name)
+    st = status()
+    if not st.get("connected"): return name, name                 # noch nicht gekoppelt: Name merken, beim Senden aufloesen
+    m = contacts(name)
+    if len(m) == 1: return (m[0].get("name") or m[0].get("notify") or name), m[0]["id"]
+    if len(m) > 1:
+        exact = [c for c in m if (c.get("name") or c.get("notify") or "").lower() == name.lower()]
+        if len(exact) == 1: return name, exact[0]["id"]
+        return None, "Ich finde mehrere: " + ", ".join(c.get("name") or c.get("notify") or "?" for c in m[:5]) + ". Wen meinst du, Boss?"
+    return name, name
+def propose(name: str, text: str, when: dt.datetime | None = None) -> str:
+    """Nachricht vorschlagen; der Boss bestaetigt mit Ja (60 Min gueltig)."""
+    from jarvis.core import confirm, scheduler
+    shown, target = resolve_name(name)
+    if shown is None: return target
+    if when:
+        def fn():
+            scheduler.sched.add_job(send_job, "date", run_date=when, args=[target, text])
+            return f"Alles klar, Boss. Ich schreibe {shown} {'morgen' if when.date() > dt.date.today() else 'heute'} um {when.strftime('%H:%M')} auf WhatsApp."
+        return confirm.request(f"Soll ich {shown} {'morgen' if when.date() > dt.date.today() else 'heute'} um {when.strftime('%H:%M')} auf WhatsApp schreiben: „{text}“?", fn, ttl=6 * 3600, meta={"kind": "wa", "name": name, "when": when}).replace(" Soll ich das tun, Boss?", "")
+    return confirm.request(f"Soll ich {shown} auf WhatsApp schreiben: „{text}“?", lambda: send(target, text), ttl=3600, meta={"kind": "wa", "name": name, "when": None}).replace(" Soll ich das tun, Boss?", "")
+EDIT = re.compile(r"^(?:nein[,.!]?\s*)?(?:(?:schreib|schick|sag)\w*\s+(?:ihm\s+|ihr\s+)?)?(?:lieber|stattdessen|besser|eher)\s*[:,]?\s*(.+)$", re.I | re.S)
+def edit_pending(raw: str):
+    """'schreib lieber X' auf einen offenen WhatsApp-Vorschlag: mit dem neuen Text ausfuehren (der Boss hat Empfaenger und Text selbst festgelegt)."""
+    from jarvis.core import confirm
+    p = confirm._pending; meta = p.get("meta") or {}
+    if meta.get("kind") != "wa" or not (p.get("fn") or meta.get("edit_only")) or time.time() > p.get("until", 0): return None
+    m = EDIT.match(raw.strip())
+    if not m: return None
+    text = m.group(1).strip().strip("„“\"")
+    shown, target = resolve_name(meta["name"])
+    if shown is None: return target
+    p["fn"] = None; p["meta"] = None; when = meta.get("when")
+    if meta.get("voice"): return propose_voice(meta["name"], text)
+    if when:
+        from jarvis.core import scheduler
+        scheduler.sched.add_job(send_job, "date", run_date=when, args=[target, text])
+        return f"Alles klar, Boss. Ich schreibe {shown} {'morgen' if when.date() > dt.date.today() else 'heute'} um {when.strftime('%H:%M')}: „{text}“"
+    return send(target, text)
+
+BDAY = re.compile(r"(geburtstag|geb\.|bday|birthday)", re.I)
+def birthdays(days: int = 1):
+    """Geburtstage heute/morgen aus dem Kalender: [(datum, name)]"""
+    from jarvis.integrations import schedule
+    out = []
+    for d, n, t in schedule._gcal_events(dt.date.today(), dt.date.today() + dt.timedelta(days=days), skip_holidays=True):
+        if BDAY.search(n):
+            name = re.sub(r"(?i)\b(geburtstag|geb\.?|bday|birthday|hat|von|'s|s)\b", " ", n).strip(" -:'")
+            name = re.sub(r"\s+", " ", name).strip()
+            if name: out.append((d, name))
+    return out
+def birthday_text(name: str) -> str: return f"Alles Gute zum Geburtstag, {name}! 🎉 Lass dich heute richtig feiern!"
+def propose_birthday(d: dt.date, name: str) -> str:
+    when = None if d == dt.date.today() else dt.datetime.combine(d, dt.time(9, 0), TZ)
+    return propose(name, birthday_text(name), when)
+
+JARVIS_INTRO = f"Hier ist Jarvis, der Assistent von {OWNER_NAME}."
+def third_person(text: str) -> str:
+    """'dass ich spaeter komme' -> 'Alex kommt später.' (Jarvis spricht ueber den Besitzer, nicht als er)."""
+    t = text.strip()
+    if not re.match(r"(?i)^(dass|das)\s+", t) and not re.search(r"(?i)\b(ich|mir|mich|mein\w*)\b", t): return t
+    import asyncio
+    from jarvis.brain import claude_bridge
+    try:
+        out, _ = asyncio.run(claude_bridge.ask(f"Formuliere diese Nachricht als einen kurzen gesprochenen Satz, den Jarvis im Auftrag von {OWNER_NAME} ausrichtet. Sprich über {OWNER_NAME} in der dritten Person ({OWNER_NAME} …), locker und freundlich. Füge NICHTS hinzu, was nicht in der Nachricht steht. Ohne Anrede, ohne Anführungszeichen, nur der Satz: " + t, context="", effort="low"))
+        return out.strip().strip('"„“') or t
+    except Exception: return t
+def make_voice(text: str, intro: bool = True):
+    """Text -> (ogg_bytes, sekunden, wellenform[64]). Immer mit kurzer Ansage, dass Jarvis spricht. Stimme: Charon wenn verfuegbar, sonst Google."""
+    import asyncio, subprocess, numpy as np
+    from jarvis.voice import tts
+    if intro: text = third_person(text)
+    full = f"{JARVIS_INTRO} {text.strip()}" if intro else text.strip()
+    pcm = b""
+    if tts.gemini_available():
+        try: pcm = tts.polish(tts._gemini(tts.prep(full), 60))
+        except Exception: pcm = b""
+    if not pcm:
+        async def _g(): return b"".join([c async for c in tts.google_stream(full)])
+        pcm = asyncio.run(_g())
+    a = np.frombuffer(pcm, dtype=np.int16).astype(np.float32); sec = len(a) / 24000
+    chunks = np.array_split(np.abs(a), 64); rms = np.array([float(np.sqrt(np.mean(c ** 2))) if len(c) else 0.0 for c in chunks]); wave = (rms / (rms.max() or 1) * 100).astype(int).tolist()
+    ogg = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0", "-ar", "48000", "-c:a", "libopus", "-b:a", "32k", "-application", "voip", "-f", "ogg", "pipe:1"], input=pcm, capture_output=True, check=True).stdout
+    return ogg, sec, wave, full
+def send_voice(to: str, ogg: bytes, sec: float, wave: list, label: str) -> str:
+    import base64
+    r = httpx.post(U + "/send", json={"to": to, "audio_b64": base64.b64encode(ogg).decode(), "seconds": sec, "waveform": wave}, headers=_h(), timeout=60)
+    if r.status_code == 200:
+        try:
+            from jarvis.core import flows; flows.emit("r:ich", "y:WhatsApp", f"Sprachnachricht an {to}: {label}", "out")
+        except Exception: pass
+        return "Sprachnachricht gesendet, Boss."
+    return {503: "WhatsApp ist gerade nicht verbunden, Boss.", 404: "Den Kontakt finde ich in WhatsApp nicht, Boss.", 409: "Da gibt es mehrere mit dem Namen, Boss. Wen genau?"}.get(r.status_code, "Das Senden hat nicht geklappt, Boss.")
+def propose_voice(name: str, text: str) -> str:
+    """Sprachnachricht vorschlagen: Vorschau kommt per Telegram, gesendet wird erst nach Ja."""
+    import tempfile, os as _os
+    from jarvis.core import confirm, notify
+    shown, target = resolve_name(name)
+    if shown is None: return target
+    ogg, sec, wave, full = make_voice(text)
+    p = tempfile.mktemp(suffix=".ogg"); open(p, "wb").write(ogg)
+    try: notify.voice(p, caption=f"Vorschau: Sprachnachricht an {shown} ({sec:.0f} s)")
+    finally: _os.remove(p)
+    return confirm.request(f"Soll ich {shown} diese Sprachnachricht schicken: „{full}“? Die Vorschau zum Anhören habe ich dir gerade geschickt.", lambda: send_voice(target, ogg, sec, wave, text), ttl=3600, meta={"kind": "wa", "name": name, "when": None, "voice": True}).replace(" Soll ich das tun, Boss?", "")
+
+# ---- Jarvis' eigenes WhatsApp-Konto (Bot): Chat mit dem Boss ----
+BOT = "http://127.0.0.1:8083"
+def owner() -> str:
+    d = re.sub(r"\D", "", os.environ.get("OWNER_MOBILE", "").split(",")[0])
+    return ("49" + d[1:]) if d.startswith("0") and not d.startswith("00") else d.lstrip("0")
+def bot_status() -> dict:
+    try: return httpx.get(BOT + "/status", headers=_h(), timeout=4).json()
+    except Exception: return {"connected": False, "down": True}
+def bot_pair(phone: str) -> dict: return httpx.post(BOT + "/pair", json={"phone": phone}, headers=_h(), timeout=40).json()
+def bot_text(text: str, to: str | None = None) -> bool:
+    try: return httpx.post(BOT + "/send", json={"to": to or owner(), "text": text}, headers=_h(), timeout=30).status_code == 200
+    except Exception: return False
+def bot_voice_ogg(ogg: bytes, sec: float, wave: list, to: str | None = None) -> bool:
+    import base64
+    try: return httpx.post(BOT + "/send", json={"to": to or owner(), "audio_b64": base64.b64encode(ogg).decode(), "seconds": sec, "waveform": wave}, headers=_h(), timeout=60).status_code == 200
+    except Exception: return False
+def ogg_meta(ogg: bytes):
+    """Dauer + Wellenform einer OGG-Datei (fuer Vorschauen)."""
+    import subprocess, numpy as np
+    pcm = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-f", "s16le", "-ar", "16000", "-ac", "1", "pipe:1"], input=ogg, capture_output=True).stdout
+    a = np.abs(np.frombuffer(pcm, dtype=np.int16).astype(np.float32)); ch = np.array_split(a, 64)
+    rms = np.array([float(np.sqrt(np.mean(c ** 2))) if len(c) else 0.0 for c in ch])
+    return len(a) / 16000, (rms / (rms.max() or 1) * 100).astype(int).tolist()

@@ -1,0 +1,25 @@
+{
+  "default_room": "wohnzimmer",
+  "lamps": {
+    "wohnzimmer": [
+      "NEQ0000001:1",
+      "dim"
+    ],
+    "kueche": [
+      "NEQ0000002:1",
+      "dim"
+    ],
+    "flur": [
+      "NEQ0000003:1",
+      "sw"
+    ]
+  },
+  "alias": {
+    "küche": "kueche",
+    "gang": "flur",
+    "unten": [
+      "wohnzimmer",
+      "kueche"
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'de.jarvis.echo'
+    compileSdk 30
+    defaultConfig { applicationId 'de.jarvis.echo'; minSdk 24; targetSdk 30; versionCode 1; versionName '1.0' }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.debug } }
+    lint { abortOnError false; checkReleaseBuilds false }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+}
+dependencies { implementation 'com.squareup.okhttp3:okhttp:4.12.0' }

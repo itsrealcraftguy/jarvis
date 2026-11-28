@@ -1,0 +1,282 @@
+"""Lokale Intents zuerst (ohne Claude). Gibt Antworttext oder None zurueck."""
+import re, time, datetime as dt, zoneinfo
+from jarvis.core import state
+TZ = zoneinfo.ZoneInfo("Europe/Berlin")
+WD = ["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"]
+MON = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"]
+def _spoken_time(n):
+    return f"{n.hour} Uhr" + (f" {n.minute}" if n.minute else "")
+def speakable(r: str, n: int = 300) -> str:
+    """Wissens-/Notiz-Treffer sprechbar machen: ohne [Pfad], #, Aufzaehlungszeichen; am Satzende kuerzen."""
+    if not r: return ""
+    r = re.sub(r"\[[^\]]*\.md\]", " ", r); r = re.sub(r"(^|\s)#+\s*", " ", r); r = re.sub(r"[*_`>]|^\s*-\s+", "", r, flags=re.M)
+    r = re.sub(r"\(\d{4}-\d{2}-\d{2}\)", "", r); r = re.sub(r"\s+", " ", r).strip(); r = re.sub(r"\s+([.!?])", r"\1", r)
+    if len(r) > n:
+        cut = r[:n]; i = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? ")); r = cut[:i + 1] if i > 60 else cut.rsplit(" ", 1)[0] + " …"
+    return r if r[-1:] in ".!?…" else r + "."
+
+def schedule_ev(text):
+    from jarvis.integrations import schedule
+    return schedule.parse_new_event(text)
+
+# ---- Tippfehler-Korrektur + "nur antworten, wenn sicher" ----
+VOCAB = ["morgen", "übermorgen", "heute", "termin", "termine", "kalender", "stundenplan", "hausaufgaben", "hausaufgabe", "unterricht", "vertretung", "montag", "dienstag",
+         "mittwoch", "donnerstag", "freitag", "samstag", "sonntag", "wochenende", "nächste", "woche", "licht", "lampe", "wohnzimmer", "schlafzimmer", "badezimmer", "minecraft",
+         "erinnerung", "erinnere", "wecker", "timer", "notiz", "notizen", "briefing", "wetter", "geburtstag", "proben", "schulaufgabe", "eintragen"]
+KEEP = {"sorgen", "borgen", "worden", "morgens", "gestern", "letzte", "letzten", "nächsten", "wetten", "lichter", "termins", "dienst", "tagen", "monat", "kalenders", "lampen", "noten"}
+def fix_typos(text: str) -> str:
+    """'was steht moprgen im kalnder an' -> 'was steht morgen im kalender an' (nur bekannte Fachwoerter, max. 1-2 Tippfehler)."""
+    from rapidfuzz.distance import DamerauLevenshtein
+    out = []
+    for w in re.findall(r"\w+|\W+", text):
+        lw = w.lower()
+        if len(lw) >= 5 and lw.isalpha() and lw not in VOCAB and lw not in KEEP:
+            best = min(VOCAB, key=lambda v: DamerauLevenshtein.distance(lw, v))
+            dmax = 1 if len(best) <= 7 else 2
+            if DamerauLevenshtein.distance(lw, best) <= dmax and abs(len(best) - len(lw)) <= dmax: w = best
+        out.append(w)
+    return "".join(out)
+DAYWORD = re.compile(r"\b(heute|morgen|übermorgen|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|wochenende|diese woche|nächste woche|\d{1,2}\.\s?\d{1,2}\.?|\d{1,2}\.?\s*(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember))\b")
+def explicit_day(t: str) -> bool: return bool(DAYWORD.search(t))
+
+def route(text: str, device: str = 'pc'):
+    raw = text.strip()
+    text = fix_typos(text)
+    t = text.lower().strip(" .!?")
+    n = dt.datetime.now(TZ)
+    if re.search(r"\b(wie spät|uhrzeit|wieviel uhr|wie viel uhr)\b", t):
+        return f"Es ist {_spoken_time(n)}, Boss."
+    if re.search(r"\b(welcher tag|welches datum|den wievielten|welcher wochentag)\b", t):
+        return f"Heute ist {WD[n.weekday()]}, der {n.day}. {MON[n.month-1]}."
+    if re.search(r"hör nicht zu|hoer nicht zu|sei still|stumm", t):
+        state.put("mute_until", -1); return "Verstanden, Boss. Ich höre nicht mehr zu."
+    m = re.match(r"(?:spiel|spiele|mach|leg)\w*\s+(?:mir\s+)?(.+?)(?:\s+(?:an|ab|auf))?$", t)
+    if m and re.match(r"(spiel|spiele)", t): return ("echo", "play", {"query": m.group(1)}, "")
+    if device == "echo":
+        if re.search(r"^(pause|stopp|halt|musik aus|musik stopp)$", t): return ("echo", "pause", {}, "Pausiert.")
+        if re.search(r"^(weiter|fortsetzen|play|musik weiter)$", t): return ("echo", "resume", {}, "Weiter.")
+        if re.search(r"(nächster|nächstes|skip)", t): return ("echo", "next", {}, "Nächster.")
+        m = re.search(r"lautstärke\s+(?:auf\s+)?(\d+)", t)
+        if m: return ("echo", "vol", {"pct": int(m.group(1)) * 10 if int(m.group(1)) <= 10 else int(m.group(1))}, "Okay.")
+        if re.search(r"\blauter\b", t): return ("echo", "volstep", {"delta": 10}, "Lauter.")
+        if re.search(r"\bleiser\b", t): return ("echo", "volstep", {"delta": -10}, "Leiser.")
+        if re.search(r"was läuft|welcher song|welches lied", t): return ("echo", "whatsplaying", {}, "")
+    if re.search(r"minecraft|server (läuft|online|status)", t) and re.search(r"(läuft|online|offline|status|wie geht|spieler|an)", t):
+        return ("mc", "status", {}, "")
+    if re.search(r"\b(gehirn|brain)\b", t) and re.search(r"(zeig|öffne|mach|starte|will|möchte)", t):
+        return ("pc", "open_url", {"url": "http://jarvis.local:8080/brain"}, "Hier ist mein Gehirn, Boss.")
+    if re.search(r"\b(hud|dashboard|armaturenbrett)\b", t) and re.search(r"(zeig|öffne|mach|starte)", t):
+        return ("pc", "open_url", {"url": "http://jarvis.local:8080/hud"}, "Das HUD ist offen, Boss.")
+    m = re.search(r"telefon(?:lautstärke)?\s+(lauter|leiser)", t)
+    if m:
+        g = float(state.get("phone_gain", 1.0)); g = min(2.0, g * 1.3) if m.group(1) == "lauter" else max(0.3, g / 1.3); state.put("phone_gain", round(g, 2))
+        return "Am Telefon spreche ich jetzt " + ("lauter" if m.group(1) == "lauter" else "leiser") + ", Boss."
+    if re.search(r"(falsch ausgelöst|das war falsch|nicht ich|fehlauslösung|hab dich nicht gerufen)", t):
+        return ("pc", "falsch", {}, "Notiert, Boss. Ich werde strenger.")
+    if re.search(r"google.*(neu anmelden|anmeldung erneuern|verbinden)", t):
+        return ("pc", "google_reauth", {}, "Ich öffne die Google-Anmeldung, Boss. Bitte im Firefox zustimmen.")
+    if re.search(r"(zeig|öffne|mach|starte).*(nachrichten|weltlage|weltkarte|world ?monitor)", t) and not re.search(r"(mail|e-mail)", t):
+        return ("pc", "news", {"on": True}, "Die Weltlage ist auf dem Schirm, Boss.")
+    if re.search(r"(nachrichten|weltlage|world ?monitor).*(schließ|zu|aus|beende)|(schließ|beende).*(nachrichten|weltlage)", t):
+        return ("pc", "news", {"on": False}, "Okay, Boss.")
+    if re.search(r"^diktat(\s+(an|ein|starten|beginnen))?$|diktiermodus (an|ein)", t): return ("pc", "dictation", {"on": True}, "Diktat läuft, Boss. Sag Diktat Ende, wenn du fertig bist.")
+    if re.search(r"^(jarvis[, ]*)?(status|systemstatus|läuft alles)\??$", t) or re.search(r"(sag|gib|zeig)\w*.*status", t):
+        return ("status", "all", {}, "")
+    if re.search(r"\b(licht|lichter|lampe|lampen|beleuchtung|dimm\w*|heller|dunkler)\b", t):
+        from jarvis.integrations import lights
+        rooms = lights.rooms_from(t) or [lights.DEFAULT_ROOM]
+        m = re.search(r"(\d{1,3})\s*(?:prozent|%)", t)
+        if re.search(r"welche.*(an|aus|brennen)|was.*(licht|lampe).*(an|brennt)", t): return ("light", "status", {}, "")
+        if m: return ("light", "pct", {"rooms": rooms, "pct": int(m.group(1))}, "Erledigt, Boss.")
+        if re.search(r"\bheller\b", t): return ("light", "step", {"rooms": rooms, "delta": 25}, "Erledigt, Boss.")
+        if re.search(r"\bdunkler\b", t): return ("light", "step", {"rooms": rooms, "delta": -25}, "Erledigt, Boss.")
+        if re.search(r"\b(aus|ausschalten|ausmachen|abschalten|runter)\b|mach.*aus", t): return ("light", "off", {"rooms": rooms}, "Erledigt, Boss.")
+        if re.search(r"\b(an|ein|einschalten|anmachen|anschalten)\b|mach.*an", t): return ("light", "on", {"rooms": rooms}, "Erledigt, Boss.")
+    if re.search(r"\bwetter\b|\btemperatur\b|regnet es|brauche ich (eine )?jacke|wird es (kalt|warm|regnen)", t) and not re.search(r"(münchen|berlin|hamburg|köln|london|wien|zürich|new york|in [A-ZÄÖÜ])", text):
+        from jarvis.integrations import briefing
+        try: return briefing.weather_day(2 if "übermorgen" in t else 1 if "morgen" in t else 0)
+        except Exception: return "Das Wetter erreiche ich gerade nicht, Boss."
+    if re.search(r"(welche|was für|laufende?)\s+(timer|wecker|erinnerungen)|timer.*(laufen|läuft)|was läuft.*(timer|wecker|erinnerung)|wann klingelt", t):
+        from jarvis.core import scheduler; return scheduler.list_jobs() if scheduler.sched else "Der Planer läuft nicht, Boss."
+    mc = re.search(r"(timer|wecker|erinnerungen?)\s*(alle )?(abbrechen|löschen|stoppen|ausschalten)|(brich|lösche|stoppe)\s+(den |die |alle )?(timer|wecker|erinnerungen?)", t)
+    if mc:
+        from jarvis.core import scheduler
+        kind = "timer" if "timer" in t else "wecker" if "wecker" in t else "erinnerung"
+        n = scheduler.cancel_all(kind) if scheduler.sched else 0
+        return f"Erledigt, Boss. {n} gelöscht." if n else "Da läuft nichts, Boss."
+    mn = re.match(r"(?:notiz|notiere|schreib (?:dir )?auf|merk dir als notiz)[:,]?\s+(.+)", t)
+    if mn:
+        from jarvis.brain import knowledge; return knowledge.remember("Notiz " + time.strftime("%d.%m."), mn.group(1), area="notizen")
+    if re.search(r"(lies|lese|was stand|zeig)\w*.*(meine )?notizen", t):
+        from jarvis.brain import knowledge; r = knowledge.search("notiz", k=4, maxchars=600)
+        return speakable(r, 400) or "Du hast keine Notizen, Boss."
+    mnight = re.match(r"(?:heute nacht|über nacht|nachtschicht)[:,]?\s+(.{6,})", text.strip(), re.I)
+    if mnight and not re.match(r"(?:leeren|löschen|aufgaben)", mnight.group(1)):
+        from jarvis.core import proactive; return proactive.add_night(mnight.group(1))
+    if re.fullmatch(r"(was steht )?(in der )?nachtschicht( an)?", t): from jarvis.core import proactive; return proactive.list_night()
+    if re.fullmatch(r"nachtschicht (leeren|löschen)", t): from jarvis.core import proactive; return proactive.clear_night()
+    if re.search(r"wochenrückblick|wochenübersicht|rückblick auf die woche", t): return ("proactive", "weekly", {}, "")
+    if re.search(r"reisemodus (aus|beenden|ende)|ich bin (wieder )?(zurück|zuhause|da)\b", t) and "reisemodus" in t:
+        from jarvis.core import state; state.put("away_until", ""); return "Reisemodus aus, Boss. Die Schule melde ich wieder."
+    mrm = re.search(r"reisemodus.*?(?:bis|an)\s*(.*)", t) or re.search(r"ich bin (?:bis|im schullandheim bis)\s+(.+?)\s+(?:weg|verreist|im schullandheim)", t)
+    if mrm and "reisemodus" in t:
+        from jarvis.integrations import schedule; d = schedule.parse_date(mrm.group(1) or "")
+        if not d: return "Bis wann, Boss? Sag zum Beispiel: Reisemodus bis Freitag."
+        from jarvis.core import state; state.put("away_until", d.isoformat()); return f"Reisemodus an bis {schedule.spoken_date(d)}, Boss. Keine Schulmeldungen, keine Schul-Anrufe."
+    from jarvis.core import topics
+    mbp = re.search(r"(jarvis|dein|eigene)\w*[- ]?whatsapp.*?(kopp|verbind|verknüpf).*?(\+?\d[\d\s/-]{7,})", raw, re.I) or re.search(r"(kopp|verbind|verknüpf)\w*\s+(dein|jarvis)\w*[- ]?whatsapp.*?(\+?\d[\d\s/-]{7,})", raw, re.I)
+    if mbp: return ("wa", "botpair", {"phone": re.sub(r"[^\d+]", "", mbp.group(3))}, "")
+    if re.search(r"(meldungen|benachrichtigungen|nachrichten von dir)", t) and re.search(r"(über|per|auf|in) (telegram|whatsapp)", t):
+        return ("wa", "channel", {"ch": "telegram" if "telegram" in t else "auto"}, "")
+    if re.search(r"whatsapp", t) and re.search(r"(kopp|verbind|verknüpf|einricht|anmeld)", t) and not re.search(r"\bist\b", t): return ("wa", "pair", {}, "")
+    if re.fullmatch(r"(ist )?whatsapp (verbunden|status|da)\??", t): return ("wa", "status", {}, "")
+    if re.search(r"(bestätigungs(anruf|modus|code)|verifizierungs(anruf|code)|code.?anruf)", t) and not re.search(r"\b(aus|stopp|beend)", t):
+        from jarvis.core import state as _vs; _vs.put("verify_until", time.time() + 900)
+        return "Bestätigungsmodus ist an, Boss, für 15 Minuten. Der nächste Anruf auf meiner Nummer wird angenommen, ich höre still zu und schicke dir den Code."
+    if re.search(r"bestätigungs(anruf|modus)", t):
+        from jarvis.core import state as _vs; _vs.put("verify_until", 0); return "Bestätigungsmodus ist aus, Boss."
+    mvn = re.match(r"(?:schick|schicke|sende|send|mach|nimm)\w*\s+(?:mal\s+)?(?:dem\s+|der\s+|an\s+)?(.+?)\s+(?:eine\s+|ne\s+|n\s+)?(?:sprachnachricht|sprachnachi?richt|voice|audio)\w*\s*(?:auf\s+whatsapp\s*|per\s+whatsapp\s*)?[:,]?\s*(?:mit\s+|:)?\s*(.+)", raw, re.I) or re.match(r"sprachnachricht\s+an\s+(.+?)\s*[:,]\s*(.+)", raw, re.I)
+    if mvn and len(mvn.group(2)) > 1: return ("wa", "voice", {"to": mvn.group(1).strip(), "text": mvn.group(2).strip()}, "")
+    mwa = re.match(r"(?:schreib|schreibe|sag|sage|schick|schicke)\w*\s+(?:mal\s+)?(?:dem\s+|der\s+|an\s+)?(.+?)\s+(?:auf|per|über|bei|in)\s+whatsapp\s*[:,]?\s*(?:dass\s+|:)?\s*(.+)", raw, re.I)
+    if mwa and len(mwa.group(2)) > 1: return ("wa", "send", {"to": mwa.group(1).strip(), "text": mwa.group(2).strip()}, "")
+    tp = topics.handle(t)
+    if tp: return tp
+    pc = _pc_intent(t) if (device == "pc" or re.search(r"\b(am|auf dem|auf meinem|beim) pc\b", t)) else None
+    if pc: return pc
+    from jarvis.core import confirm
+    c = confirm.handle(text)
+    if c: return c
+    from jarvis.brain import knowledge
+    if re.search(r"(was gibt(?:'?s| es)? neues|was steht (heute |morgen |übermorgen )?an|was ist (heute |morgen |übermorgen )?los|was habe ich (heute |morgen |übermorgen )?alles|was geht (heute |morgen )?ab)\??$", t):
+        from jarvis.integrations import schedule as _so
+        _d = _so.parse_date(text) or n.date()
+        return ("sched", "overview", {"date": _d.isoformat()}, "")
+    if re.search(r"\b(probe|proben|schulaufgabe|schulaufgaben|test|tests|klausur|klausuren|kurzarbeit|ex|exen|stegreifaufgabe|leistungsnachweis)\b", t) and re.search(r"(wann|welche|habe ich|schreibe|steht|stehen|anstehen)", t):
+        return ("sched", "exams", {}, "")
+    if re.search(r"hausaufgabe", t) and re.search(r"(welche|habe ich|was|offen|stehen|gibt)", t): return ("sched", "homework", {}, "")
+    if re.search(r"(stundenplan|unterricht|stunden|schule|schulfrei|ausfall|vertretung)", t):
+        from jarvis.integrations import schedule
+        d = schedule.parse_date(text)
+        if d: return ("sched", "timetable", {"date": d.isoformat()}, "")
+    if re.search(r"\b(plane?n?|überblick|zusammenfass\w*|analysier\w*|organisier\w*|vorschlag\w*)\b", t) and re.search(r"(kalender|termin|woche|stundenplan|schule|tag)", t): return None     # komplex -> Claude mit Kalender-Werkzeugen
+    if re.search(r"\b(termin|kalender|geburtstag|eintrag\w*)\b", t) and re.search(r"\b(stell\w*|trag\w*|leg\w*|erstell\w*|mach\w*|setz\w*|schreib\w*|speicher\w*|neuen?|eintragen)\b", t) and not re.search(r"(wann|welche|habe ich|gibt es|was für|lösch|streich|entfern|verschieb|steht|stehen|woche|plane|überblick)", t) and schedule_ev(text):
+        from jarvis.integrations import schedule, google
+        ev = schedule.parse_new_event(text)
+        try:
+            if ev[2]: google.create_allday(ev[0], ev[1])
+            else: google.create_event(ev[0], ev[1])
+        except Exception: return "Den Kalender erreiche ich gerade nicht, Boss."
+        if ev[2]: return f"Eingetragen, Boss: {ev[0]}, {schedule.spoken_date(ev[1])}, ganztägig."
+        return f"Eingetragen, Boss: {ev[0]}, {schedule.spoken_date(ev[1].date())} um {schedule.spoken_time(ev[1].time())}."
+    if re.search(r"\b(termin|termine)\b", t) and (re.search(r"(habe ich|stehen|steht|gibt es|welche|was für|was)", t) or re.search(r"\d{1,2}\.\s?\d{1,2}\.?|\d{1,2}\.?\s*(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)", t)) and not re.search(r"(trag|leg|erstell|lösch|streich|entfern)", t):
+        from jarvis.integrations import schedule
+        rng = None
+        mr = schedule.month_range(t) if not re.search(r"\d\.", t) else None
+        if mr: rng = mr
+        elif re.search(r"diese woche", t):
+            a = dt.date.today()
+            if a.weekday() >= 5: a = a + dt.timedelta(days=7 - a.weekday())
+            rng = (a, a + dt.timedelta(days=6 - a.weekday()))
+        elif re.search(r"nächste woche", t): a = dt.date.today() + dt.timedelta(days=7 - dt.date.today().weekday()); rng = (a, a + dt.timedelta(days=6))
+        elif re.search(r"(nächsten?|kommenden?) (\d+|zwei|drei) (tage|wochen|monate)", t): rng = (dt.date.today(), dt.date.today() + dt.timedelta(days=30))
+        else:
+            d = schedule.parse_date(text)
+            if d and not re.search(r"\b(heute|morgen)\b", t): rng = (d, d)
+        if rng: return ("sched", "appointments", {"a": rng[0].isoformat(), "b": rng[1].isoformat()}, "")
+    if re.search(r"\b(kalender|termin|termine)\b", t):
+        from jarvis.integrations import google
+        try:
+            m = re.search(r"(?:trag|leg|erstell|mach)\w*\s+(?:mir\s+)?(?:einen?\s+)?termin\s+(.+?)\s+(?:für|am|morgen|heute|um)\s+(.+)", t)
+            if m or re.search(r"(trag|leg).*termin.*ein", t):
+                import dateparser
+                title_m = re.search(r"termin\s+(?:für\s+|am\s+)?(.*?)(?:\s+(?:morgen|heute|übermorgen|um|am)\b.*)?$", t)
+                tt = re.sub(r"(\d{1,2}) uhr (\d{1,2})", r"\1:\2", t); tt = re.sub(r"(\d{1,2}) uhr", r"\1:00", tt)
+                when = dateparser.parse(re.search(r"((?:heute|morgen|übermorgen)?\s*(?:um\s*)?\d{1,2}:\d{2})", tt).group(1), languages=["de"], settings={"PREFER_DATES_FROM": "future", "TIMEZONE": "Europe/Berlin", "RETURN_AS_TIMEZONE_AWARE": True})
+                title = (title_m.group(1) if title_m and title_m.group(1) else "Termin").strip().capitalize()
+                return google.create_event(title, when)
+            if re.search(r"(lösch|streich|entfern)\w*", t):
+                q = re.sub(r".*?(?:lösch\w*|streich\w*|entfern\w*)\s+(?:den\s+|die\s+)?(?:termin\s+)?", "", t).strip()
+                ev = google.find_event(q)
+                if not ev: return "Den Termin finde ich nicht, Boss."
+                return confirm.request(f"Ich würde den Termin {ev['title']} löschen.", lambda: google.delete_event(ev["id"]))
+            from jarvis.integrations import schedule as _sch; day = _sch.parse_date(text)
+            if not day or not explicit_day(t) or len(t.split()) > 9: return None          # unklar oder komplex -> Claude mit Kalender-Werkzeugen
+            return f"{['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'][day.weekday()]}: " + google.speak_events(google.day_events(day)) + "."
+        except Exception as e: return "Den Kalender erreiche ich gerade nicht, Boss."
+    if re.search(r"\bcode\b.*\b(von|der|vom)\b", t):
+        from jarvis.integrations import google
+        hint = re.sub(r".*\b(?:von|vom)\s+(?:der\s+|dem\s+)?", "", t).replace("mail", "").strip()
+        try: c = google.find_code(hint)
+        except Exception: return "Gmail erreiche ich gerade nicht, Boss."
+        return f"Der Code lautet {' '.join(c)}, Boss." if c else "Ich finde keine passende Mail der letzten Stunde, Boss."
+    m = re.match(r"(?:antworte|schreib|schreibe)\w*\s+(?:auf\s+)?(?:die\s+)?(?:mail|e-?mail|nachricht)\s+von\s+(.+?)\s+(?:mit|dass|und sag(?:e)?(?: ihm| ihr)?(?: dass)?)\s+(.+)", t)
+    if m: return ("mail", "reply", {"who": m.group(1), "instr": m.group(2)}, "")
+    m = re.match(r"(?:lies|lese|was steht in)\w*\s*(?:mir\s+)?(?:die\s+)?(?:mail|e-?mail|nachricht)\s+von\s+(.+?)(?:\s+vor)?$", t)
+    if m: return ("mail", "read", {"who": m.group(1)}, "")
+    if re.search(r"(was wichtiges in meinen mails|neue mails|wichtige mails|posteingang)", t):
+        from jarvis.integrations import google
+        try: ms = google.unread_overview(5)
+        except Exception: return "Gmail erreiche ich gerade nicht, Boss."
+        return ("Nichts Neues, Boss." if not ms else f"{len(ms)} neue Mails: " + "; ".join(f"{m['from']}, {m['subject']}" for m in ms[:3]) + ".")
+    if re.search(r"briefing", t):
+        from jarvis.integrations import briefing
+        try: return briefing.build()
+        except Exception: return "Das Briefing klappt gerade nicht, Boss."
+    if re.search(r"(stundenplan|unterricht|schule|ausfall|vertretung|fällt .* aus)", t) and explicit_day(t) and len(t.split()) <= 9:
+        from jarvis.integrations import edupage
+        from jarvis.integrations import schedule as _sch; day = _sch.parse_date(text) or (n.date() + dt.timedelta(days=1 if "morgen" in t and "übermorgen" not in t else 2 if "übermorgen" in t else 0))
+        try: return edupage.summary_for(day)
+        except Exception: return "EduPage ist gerade nicht erreichbar, Boss."
+    m = re.match(r"(?:merk dir|merke dir|speicher)[:,]? (?:dass )?(.+)", t)
+    if m: return knowledge.remember(m.group(1).split()[0], m.group(1))
+    m = re.match(r"vergiss (?:alles über |das mit )?(.+)", t)
+    if m: return knowledge.forget(m.group(1))
+    m = re.match(r"was weißt du über (.+)", t)
+    if m:
+        r = knowledge.search(m.group(1), k=2, maxchars=500)
+        return speakable(r, 300) or "Dazu habe ich nichts gespeichert, Boss."
+    from jarvis.core import scheduler
+    if scheduler.sched:
+        r = scheduler.parse(text)
+        if r: return r
+    return None
+
+
+APPS = {"firefox": "firefox", "browser": "firefox", "dolphin": "dolphin", "dateimanager": "dolphin", "terminal": "konsole", "konsole": "konsole", "spotify": "spotify", "discord": "discord",
+        "claude": "claude", "einstellungen": "einstellungen", "kate": "kate", "editor": "kate"}
+NUMS = {"eins": 1, "zwei": 2, "drei": 3, "vier": 4, "fünf": 5, "sechs": 6, "sieben": 7, "acht": 8}
+def _workspace_plan(t: str):
+    if "desktop" not in t: return None
+    pairs = re.findall(r"(?:desktop\s+)?(\d|eins|zwei|drei|vier|fünf|sechs)\s+([a-zäöüß]+)", t)
+    plan = [[NUMS.get(n, n) if not str(n).isdigit() else int(n), APPS[a]] for n, a in pairs if a in APPS]
+    return plan if len(plan) >= 2 else None
+
+def _pc_intent(t: str):
+    mv = re.match(r"(?:öffne|starte)\s+(\w+)\s+und\s+(?:bau|mach|schreib|erstell|änder|fix|bring|füg|ergänz|bau mir|programmier|implementier)\w*\s*(.*)", t)
+    if mv and mv.group(1) not in APPS and len(t.split()) >= 5:
+        task = (mv.group(0).split(" und ", 1)[1]).strip()
+        return ("pc", "voice_code", {"project": mv.group(1), "task": task}, f"Verstanden, Boss. Ich starte Claude Code in {mv.group(1)}.")
+    wp = _workspace_plan(t)
+    if wp: return ("pc", "workspaces", {"plan": wp}, "Deine Desktops sind eingerichtet, Boss.")
+    """('pc', action, args, antwort) -> app.py fuehrt es auf dem PC aus."""
+    m = re.search(r"(?:öffne|starte|mach)\s+(?:mir\s+)?(?:den\s+|die\s+|das\s+)?(\w+)\s*(?:auf)?$", t)
+    if m and m.group(1) in APPS: return ("pc", "open_app", {"name": APPS[m.group(1)]}, "Erledigt, Boss.")
+    m = re.search(r"desktop\s+(\w+)", t)
+    if m and re.search(r"(wechsel|geh|zeig|gehe|schalte|auf)", t):
+        n = int(m.group(1)) if m.group(1).isdigit() else NUMS.get(m.group(1))
+        if n: return ("pc", "desktop", {"n": n}, f"Desktop {n}, Boss.")
+    if re.search(r"(nächster|rechter|nächsten) desktop", t): return ("pc", "desktop_step", {"delta": 1}, "Bitte, Boss.")
+    if re.search(r"(vorheriger|linker|vorherigen) desktop", t): return ("pc", "desktop_step", {"delta": -1}, "Bitte, Boss.")
+    if re.search(r"screenshot|bildschirmfoto", t): return ("pc", "screenshot", {"mode": "full"}, "Screenshot gemacht, Boss.")
+    m = re.search(r"lautstärke\s+(?:auf\s+)?(\d+)", t)
+    if m: return ("pc", "volume", {"pct": int(m.group(1))}, f"Lautstärke {m.group(1)}.")
+    if re.search(r"\b(lauter)\b", t): return ("pc", "volume", {"delta": 10}, "Lauter.")
+    if re.search(r"\b(leiser)\b", t): return ("pc", "volume", {"delta": -10}, "Leiser.")
+    if re.search(r"^(pause|musik pause|musik anhalten)$", t): return ("pc", "media", {"cmd": "pause"}, "Pausiert.")
+    if re.search(r"^(weiter|musik weiter|play|abspielen)$", t): return ("pc", "media", {"cmd": "play"}, "Weiter geht's.")
+    if re.search(r"(nächster song|nächstes lied|skip)", t): return ("pc", "media", {"cmd": "next"}, "Nächster Titel.")
+    m = re.match(r"schreib(?:e)?\s+(.+)", t)
+    if m: return ("pc", "type", {"text": m.group(1)}, "Getippt, Boss.")
+    if re.search(r"gestensteuerung\s+(an|ein)", t): return ("pc", "gestures", {"on": True}, "Gestensteuerung ist an.")
+    if re.search(r"gestensteuerung\s+aus", t): return ("pc", "gestures", {"on": False}, "Gestensteuerung ist aus.")
+    return None

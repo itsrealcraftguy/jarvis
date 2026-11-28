@@ -1,0 +1,7 @@
+[Unit]
+Description=Jarvis Watchdog alle 2 Minuten
+[Timer]
+OnBootSec=90
+OnUnitActiveSec=120
+[Install]
+WantedBy=timers.target
