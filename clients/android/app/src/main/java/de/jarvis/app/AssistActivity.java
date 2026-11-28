@@ -22,6 +22,8 @@ public class AssistActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        getWindow().setStatusBarColor(0x59000000);       // Statusleiste (Uhrzeit) genauso abdunkeln wie den Rest
+        getWindow().setNavigationBarColor(0x59000000);
         web = new WebView(this);
         web.setBackgroundColor(Color.TRANSPARENT);
         setContentView(web);

@@ -1040,9 +1040,12 @@ async def api_app_talk(request: Request):
         try:
             from jarvis.voice import eleven
             spoken = re.sub(r"https?://\S+", "", out)[:600]
+            mp3 = None
             if eleven.active(spoken):
-                res["audio_b64"] = base64.b64encode(await asyncio.to_thread(eleven.mp3, spoken)).decode(); res["mime"] = "audio/mpeg"
-            else:
+                try: mp3 = await asyncio.to_thread(eleven.mp3, spoken)
+                except Exception as e: log.warning("app elevenlabs: %s", str(e)[:80])
+            if mp3: res["audio_b64"] = base64.b64encode(mp3).decode(); res["mime"] = "audio/mpeg"
+            else:                                            # Ersatzstimme, damit nie Stille kommt
                 import io, wave
                 pcm = await tts.synth(spoken, live=True); b = io.BytesIO()
                 with wave.open(b, "wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000); w.writeframes(pcm)
