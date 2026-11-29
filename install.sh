@@ -36,6 +36,7 @@ rand() { head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c "${1:-3
 
 SUDO=""; [ "$(id -u)" -eq 0 ] || SUDO="sudo"
 [ -n "$SUDO" ] && ! command -v sudo >/dev/null && die "Bitte als root ausführen oder sudo installieren."
+asj() { if [ "$(id -u)" -eq 0 ]; then runuser -u jarvis -- "$@"; else sudo -u jarvis "$@"; fi; }   # als Benutzer jarvis ausfuehren
 
 cat <<'EOF'
 
@@ -113,14 +114,14 @@ ok "Systempakete da"
 # ---------- 5. Benutzer & Code ----------
 id jarvis >/dev/null 2>&1 || $SUDO useradd -r -m -d /home/jarvis -s /bin/bash jarvis
 $SUDO mkdir -p "$DIR" "$ETC" "$DATA"; $SUDO chown jarvis:jarvis "$DIR" "$DATA"
-if [ -d "$DIR/.git" ]; then say "Aktualisiere $DIR …"; $SUDO -u jarvis git -C "$DIR" pull -q --ff-only
-else say "Lade Jarvis nach $DIR …"; $SUDO -u jarvis git clone -q --depth 1 -b "$BRANCH" "$REPO" "$DIR"; fi
+if [ -d "$DIR/.git" ]; then say "Aktualisiere $DIR …"; asj git -C "$DIR" pull -q --ff-only
+else say "Lade Jarvis nach $DIR …"; asj git clone -q --depth 1 -b "$BRANCH" "$REPO" "$DIR"; fi
 ok "Code in $DIR"
 
 say "Python-Umgebung (dauert ein paar Minuten) …"
-$SUDO -u jarvis python3 -m venv "$DIR/.venv"
-$SUDO -u jarvis "$DIR/.venv/bin/pip" install -q --upgrade pip wheel
-$SUDO -u jarvis "$DIR/.venv/bin/pip" install -q -r "$DIR/requirements.txt"
+asj python3 -m venv "$DIR/.venv"
+asj "$DIR/.venv/bin/pip" install -q --upgrade pip wheel
+asj "$DIR/.venv/bin/pip" install -q -r "$DIR/requirements.txt"
 ok "Python-Pakete installiert"
 
 if [ $F_PHONE = 1 ]; then
@@ -128,11 +129,11 @@ if [ $F_PHONE = 1 ]; then
   T=$(mktemp -d); curl -fsSL "https://github.com/pjsip/pjproject/archive/refs/tags/${PJ_VERSION}.tar.gz" | tar -xz -C "$T"
   ( cd "$T/pjproject-${PJ_VERSION}" && CFLAGS="-fPIC -O2" ./configure --enable-shared --disable-video --disable-sdl >/dev/null \
     && make dep >/dev/null 2>&1 && make -j"$(nproc)" >/dev/null 2>&1 && $SUDO make install >/dev/null && $SUDO ldconfig \
-    && cd pjsip-apps/src/swig/python && make >/dev/null 2>&1 && $SUDO -u jarvis "$DIR/.venv/bin/pip" install -q . ) \
+    && cd pjsip-apps/src/swig/python && make >/dev/null 2>&1 && asj "$DIR/.venv/bin/pip" install -q . ) \
     && ok "pjsua2 gebaut" || warn "pjsua2 konnte nicht gebaut werden – Telefon später nachrüsten (siehe README)."
   $SUDO rm -rf "$T"
 fi
-if [ $F_WA = 1 ]; then say "WhatsApp-Dienst …"; ( cd "$DIR/whatsapp" && $SUDO -u jarvis npm install --silent --omit=dev >/dev/null ) && ok "WhatsApp-Dienst bereit"; fi
+if [ $F_WA = 1 ]; then say "WhatsApp-Dienst …"; ( cd "$DIR/whatsapp" && asj npm install --silent --omit=dev >/dev/null ) && ok "WhatsApp-Dienst bereit"; fi
 
 # ---------- 6. Einstellungen ----------
 if [ ! -f "$ETC/.env" ]; then
@@ -167,9 +168,9 @@ if [ ! -f /etc/sudoers.d/jarvis-svc ]; then
 fi
 
 # ---------- 7. Claude (Gehirn) ----------
-if ! $SUDO -u jarvis bash -lc 'command -v claude || test -x ~/.local/bin/claude' >/dev/null 2>&1; then
+if ! asj bash -lc 'command -v claude || test -x ~/.local/bin/claude' >/dev/null 2>&1; then
   say "Installiere die Claude-CLI (das Gehirn) …"
-  $SUDO -u jarvis bash -lc 'curl -fsSL https://claude.ai/install.sh | bash' >/dev/null 2>&1 && ok "Claude-CLI installiert" || warn "Claude-CLI konnte nicht installiert werden (siehe README)."
+  asj bash -lc 'curl -fsSL https://claude.ai/install.sh | bash' >/dev/null 2>&1 && ok "Claude-CLI installiert" || warn "Claude-CLI konnte nicht installiert werden (siehe README)."
 fi
 
 # ---------- 8. Dienste ----------
