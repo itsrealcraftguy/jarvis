@@ -35,14 +35,19 @@ html.mini,html.mini body{background:transparent!important}
 body.mini>header,body.mini #log,body.mini footer,body.mini #cam{display:none!important}
 #mini{display:none}
 body.mini #mini{display:block;position:fixed;inset:0;z-index:5}
-#mini .bd{position:absolute;inset:0;background:rgba(0,0,0,.35)}
-#mini .card{position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));background:rgba(14,19,26,.96);border:1px solid var(--line);border-radius:22px;padding:18px 18px 16px;box-shadow:0 -10px 40px rgba(0,0,0,.5);animation:up .22s ease-out}
+#mini .bd{position:absolute;inset:0;background:rgba(0,0,0,.12)}
+#mini .card{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));border-radius:34px;padding:16px 20px 18px;overflow:hidden;
+  background:linear-gradient(160deg,rgba(255,255,255,.30),rgba(255,255,255,.10) 45%,rgba(255,255,255,.16));
+  -webkit-backdrop-filter:blur(28px) saturate(180%);backdrop-filter:blur(28px) saturate(180%);
+  border:1px solid rgba(255,255,255,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),inset 0 -1px 0 rgba(255,255,255,.15),0 18px 50px rgba(0,0,0,.35);animation:up .32s cubic-bezier(.2,.9,.3,1.15)}
+#mini .card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(120% 60% at 20% 0%,rgba(255,255,255,.45),rgba(255,255,255,0) 60%)}
+#mini .card>*{position:relative}
 @keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
 #mini .top{display:flex;align-items:center;gap:14px}
 .orb{width:170px;height:170px;margin:-14px auto -4px;cursor:pointer}
 .orb canvas{width:100%;height:100%;display:block}
-#mHeard{color:var(--dim);font-size:14px;text-align:center;min-height:20px;transition:opacity .25s}
-#mReply{margin-top:10px;font-size:16px;line-height:1.45;max-height:38vh;overflow-y:auto;white-space:pre-wrap;transition:opacity .3s}
+#mHeard{color:rgba(255,255,255,.85);text-shadow:0 1px 2px rgba(0,0,0,.35);font-size:14px;text-align:center;min-height:20px;transition:opacity .25s}
+#mReply{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.35);margin-top:10px;font-size:16px;line-height:1.45;max-height:38vh;overflow-y:auto;white-space:pre-wrap;transition:opacity .3s}
 #mReply:empty{display:none}
 </style></head><body>
 <div id="mini"><div class="bd" id="mBd"></div><div class="card"><div id="orb" class="orb idle"><canvas id="ferro" width="360" height="360"></canvas></div><div id="mHeard">Ich höre …</div><div id="mReply"></div></div></div>
@@ -128,30 +133,38 @@ async function envelopeFor(a,b64){ENV=null;ENVA=a;try{const bin=Uint8Array.from(
   const C=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,1,22050);const buf=await C.decodeAudioData(bin.buffer);
   const d=buf.getChannelData(0),step=Math.floor(buf.sampleRate*0.03),E=[];for(let i=0;i<d.length;i+=step){let q=0;for(let j=i;j<Math.min(d.length,i+step);j+=3)q+=d[j]*d[j];E.push(Math.sqrt(q/(step/3)))}
   const mx=Math.max(...E,0.01);ENV=E.map(v=>v/mx*0.09)}catch(e){ENV=null}}
-// ---- Ferrofluid: schwarze, glaenzende Fluessigkeit; Stacheln wachsen mit der Stimme ----
-const FC=$("#ferro"),FX=FC?FC.getContext("2d"):null,SP=16,seed=[...Array(SP)].map(()=>Math.random()*6.28);
-let tt=0,spin=0;
-// Farben: du sprichst = blau, Jarvis spricht = lila, sonst dunkel; weich ineinander uebergehend
-const PAL={idle:[[58,66,80],[14,17,23],[0,0,0],[127,212,255]],think:[[70,90,140],[16,24,48],[2,4,10],[127,212,255]],
-  listen:[[120,195,255],[12,70,170],[2,12,40],[90,180,255]],speak:[[215,170,255],[86,30,160],[18,4,36],[175,120,255]]};
-let COL=JSON.parse(JSON.stringify(PAL.idle));
-const rgb=(c,a)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a===undefined?1:a})`;
+// ---- Liquid Glass: durchsichtiger Glas-Tropfen, weiche Wellen "tanzen" zu Stimme und Musik ----
+const FC=$("#ferro"),FX=FC?FC.getContext("2d"):null;
+const PAL={idle:[150,190,230],think:[120,170,255],listen:[70,160,255],speak:[170,110,255]};   // Toenung: blau = du, lila = Jarvis
+let COL=[...PAL.idle],tt=0,BEAT=0,PREV=0;
+const WAVES=[{k:2,s:.7,a:.9},{k:3,s:-1.1,a:1},{k:4,s:1.6,a:.8},{k:5,s:-2.1,a:.65},{k:7,s:2.7,a:.45}].map(w=>({...w,p:Math.random()*6.28,amp:0}));
+const rgba=(c,a)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`;
 function drawFerro(L){if(!FX||!MINI)return;const W=FC.width,H=FC.height,cx=W/2,cy=H/2;FX.clearRect(0,0,W,H);
-  tt+=0.016;spin+=STATE==="think"?0.03:0.004;
-  const tgt=PAL[STATE]||PAL.idle;for(let i=0;i<4;i++)for(let j=0;j<3;j++)COL[i][j]+=(tgt[i][j]-COL[i][j])*0.08;
-  const LL=Math.min(1,L), R=W*0.20*(1+LL*0.12)+Math.sin(tt*1.7)*W*0.005, A=W*(0.012+LL*0.24), N=480;
-  FX.beginPath();
-  for(let i=0;i<=N;i++){const th=i/N*6.2832;let sp=0;
-    for(let k=0;k<SP;k++){const c=k/SP*6.2832+spin+Math.sin(tt*0.7+seed[k])*0.12;let d=Math.cos(th-c);if(d>0){const amp=0.55+0.45*Math.sin(tt*2.3+seed[k]*3);sp+=(Math.pow(d,260)*0.8+Math.pow(d,24)*0.28)*amp}}
-    const wob=Math.sin(th*3+tt*1.3)*W*0.006+Math.sin(th*5-tt*1.9)*W*0.004;
-    const r=R+wob+A*sp,x=cx+Math.cos(th)*r,y=cy+Math.sin(th)*r;i?FX.lineTo(x,y):FX.moveTo(x,y)}
-  FX.closePath();
-  FX.shadowColor=rgb(COL[3],.85);FX.shadowBlur=W*(0.04+LL*0.07);
-  const g=FX.createRadialGradient(cx-R*0.35,cy-R*0.45,R*0.05,cx,cy,R*1.6);g.addColorStop(0,rgb(COL[0]));g.addColorStop(0.3,rgb(COL[1]));g.addColorStop(1,rgb(COL[2]));
-  FX.fillStyle=g;FX.fill();FX.shadowBlur=0;
-  FX.lineWidth=W*0.006;FX.strokeStyle=rgb(COL[3],.5);FX.stroke();
-  const h=FX.createRadialGradient(cx-R*0.38,cy-R*0.42,0,cx-R*0.38,cy-R*0.42,R*0.45);h.addColorStop(0,"rgba(255,255,255,.55)");h.addColorStop(1,"rgba(255,255,255,0)");
-  FX.fillStyle=h;FX.beginPath();FX.ellipse(cx-R*0.35,cy-R*0.42,R*0.32,R*0.2,-0.6,0,6.2832);FX.fill()}
+  const LL=Math.min(1,L);tt+=0.016;
+  const d=Math.max(0,LL-PREV);PREV=LL;BEAT=Math.max(BEAT*0.88,Math.min(1,d*6));        // Lautstaerke-Spruenge = "Beat"
+  const tgt=PAL[STATE]||PAL.idle;for(let j=0;j<3;j++)COL[j]+=(tgt[j]-COL[j])*0.08;
+  const speed=0.6+LL*3.2+BEAT*4;
+  WAVES.forEach((w,n)=>{w.p+=0.016*w.s*speed;const want=0.012+LL*0.085*w.a+BEAT*(n%2?0.07:0.04);w.amp+=(want-w.amp)*(want>w.amp?0.35:0.08)});
+  const R=W*0.25*(1+LL*0.16+BEAT*0.07)+Math.sin(tt*1.3)*W*0.006, N=180, pts=[];
+  for(let i=0;i<N;i++){const th=i/N*6.2832;let f=1;for(const w of WAVES)f+=w.amp*Math.sin(w.k*th+w.p);pts.push([cx+Math.cos(th)*R*f,cy+Math.sin(th)*R*f])}
+  const path=()=>{FX.beginPath();for(let i=0;i<=N;i++){const a=pts[i%N],b=pts[(i+1)%N],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;i?FX.quadraticCurveTo(a[0],a[1],mx,my):FX.moveTo(mx,my)}FX.closePath()};
+  // Leuchten hinter dem Glas
+  FX.save();path();FX.shadowColor=rgba(COL,.55+LL*.3);FX.shadowBlur=W*(0.06+LL*0.1+BEAT*0.08);FX.fillStyle=rgba(COL,.18);FX.fill();FX.restore();
+  // Glaskoerper: durchsichtig getoent, zum Rand hin dichter
+  path();const g=FX.createRadialGradient(cx-R*.25,cy-R*.3,R*.1,cx,cy,R*1.15);
+  g.addColorStop(0,"rgba(255,255,255,.22)");g.addColorStop(.55,rgba(COL,.18));g.addColorStop(.9,rgba(COL,.45));g.addColorStop(1,rgba(COL,.7));FX.fillStyle=g;FX.fill();
+  // Lichtkante (Rim) + feiner innerer Rand
+  FX.lineWidth=W*0.012;const rim=FX.createLinearGradient(cx-R,cy-R,cx+R,cy+R);rim.addColorStop(0,"rgba(255,255,255,.95)");rim.addColorStop(.45,"rgba(255,255,255,.25)");rim.addColorStop(1,rgba(COL,.9));
+  FX.strokeStyle=rim;FX.stroke();
+  // Glanzlichter (oben links gross, unten rechts klein) - wandern leicht mit
+  FX.save();path();FX.clip();
+  const hx=cx-R*.38+Math.sin(tt*.9)*R*.04,hy=cy-R*.42;const h=FX.createRadialGradient(hx,hy,0,hx,hy,R*.55);h.addColorStop(0,"rgba(255,255,255,.85)");h.addColorStop(.35,"rgba(255,255,255,.25)");h.addColorStop(1,"rgba(255,255,255,0)");
+  FX.fillStyle=h;FX.beginPath();FX.ellipse(hx,hy,R*.5,R*.3,-0.6,0,6.2832);FX.fill();
+  const lx=cx+R*.42,ly=cy+R*.45;const l=FX.createRadialGradient(lx,ly,0,lx,ly,R*.35);l.addColorStop(0,"rgba(255,255,255,.55)");l.addColorStop(1,"rgba(255,255,255,0)");
+  FX.fillStyle=l;FX.beginPath();FX.ellipse(lx,ly,R*.28,R*.14,-0.6,0,6.2832);FX.fill();
+  // Lichtbrechung: farbiger Saum innen unten
+  const c2=FX.createLinearGradient(cx,cy+R*.3,cx,cy+R*1.1);c2.addColorStop(0,"rgba(255,255,255,0)");c2.addColorStop(1,rgba(COL,.55));FX.fillStyle=c2;FX.fillRect(cx-R*1.3,cy,R*2.6,R*1.3);
+  FX.restore()}
 (function loop(){
   if(ENV&&audio&&ENVA===audio&&!audio.paused){const i=Math.floor(audio.currentTime/0.03);setLevel(ENV[Math.min(ENV.length-1,i)]||0)}
   else if(audio&&!audio.paused&&STATE==="speak"){setLevel(0.02+Math.random()*0.05)}

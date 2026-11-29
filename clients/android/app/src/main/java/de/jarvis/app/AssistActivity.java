@@ -24,8 +24,17 @@ public class AssistActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().setStatusBarColor(0x59000000);       // Statusleiste (Uhrzeit) genauso abdunkeln wie den Rest
-        getWindow().setNavigationBarColor(0x59000000);
+        getWindow().setStatusBarColor(0x1F000000);       // Statusleiste genauso leicht abdunkeln wie den Rest
+        getWindow().setNavigationBarColor(0x1F000000);
+        // Liquid Glass: App dahinter weichzeichnen (Android 12+, Blur hinter dem Fenster)
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            try {
+                getWindow().addFlags(0x00000004);                              // FLAG_BLUR_BEHIND
+                android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.getClass().getMethod("setBlurBehindRadius", int.class).invoke(lp, 30);
+                getWindow().setAttributes(lp);
+            } catch (Exception ignored) { }
+        }
         web = new WebView(this);
         web.setBackgroundColor(Color.TRANSPARENT);
         setContentView(web);
