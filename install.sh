@@ -104,7 +104,7 @@ yesno "ElevenLabs-Stimme (schönere Sprachausgabe)" n && F_EL=1
 # ---------- 4. Pakete ----------
 say "Installiere Systempakete …"
 $SUDO apt-get update -qq
-PKGS="git curl ca-certificates python3 python3-venv python3-dev build-essential ffmpeg openssl"
+PKGS="git curl ca-certificates sudo python3 python3-venv python3-dev build-essential ffmpeg openssl"
 [ $F_WA = 1 ] && PKGS="$PKGS nodejs npm"
 [ $F_PHONE = 1 ] && PKGS="$PKGS swig libasound2-dev libssl-dev libopus-dev pkg-config"
 # shellcheck disable=SC2086
@@ -176,9 +176,10 @@ fi
 # ---------- 8. Dienste ----------
 say "Richte Dienste ein …"
 UNITS="jarvis-core.service jarvis-watchdog.service jarvis-watchdog.timer jarvis-backup.service jarvis-backup.timer"
-[ $F_TG = 1 ] && UNITS="$UNITS jarvis-telegram.service"
+envset() { $SUDO grep -q "^$1=." "$ETC/.env"; }          # Variable gesetzt und nicht leer?
+if [ $F_TG = 1 ]; then if envset TELEGRAM_TOKEN; then UNITS="$UNITS jarvis-telegram.service"; else warn "Telegram: kein Token eingetragen – nach dem Eintragen: sudo systemctl enable --now jarvis-telegram"; fi; fi
 [ $F_WA = 1 ] && UNITS="$UNITS jarvis-whatsapp.service jarvis-wabot.service"
-[ $F_PHONE = 1 ] && UNITS="$UNITS jarvis-phone.service"
+if [ $F_PHONE = 1 ]; then if envset FRITZ_SIP_PASSWORD; then UNITS="$UNITS jarvis-phone.service"; else warn "Telefon: kein SIP-Passwort – nach dem Eintragen: sudo systemctl enable --now jarvis-phone"; fi; fi
 for u in $UNITS; do
   [ -f "$DIR/deploy/$u" ] || continue
   sed "s|/opt/jarvis|$DIR|g" "$DIR/deploy/$u" | $SUDO tee "/etc/systemd/system/$u" >/dev/null
