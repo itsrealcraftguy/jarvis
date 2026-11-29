@@ -31,3 +31,16 @@ def transcribe_phone(pcm16: bytes, prompt=None) -> str:
     t = " ".join(x.text.strip() for x in segs).strip()
     if t and segs and sum(x.avg_logprob for x in segs) / len(segs) < -1.1 and len(t.split()) <= 4: return ""   # Rauschen/Halluzination
     return t
+
+def transcribe_auto(pcm16: bytes) -> tuple[str, str]:
+    """Sprache selbst erkennen (Dolmetscher, Antworten in der Sprache des Boss). -> (text, sprachcode).
+    Schnell: kleines Modell erkennt nur die Sprache (~0,1 s); Deutsch laeuft dann ueber die normale Erkennung."""
+    import numpy as np
+    a = np.frombuffer(pcm16, dtype=np.int16).astype(np.float32) / 32768.0
+    try:
+        lang, prob, _ = model("base").detect_language(a[: 16000 * 8])
+    except Exception:
+        _, info = model("base").transcribe(a[: 16000 * 8], language=None, beam_size=1, vad_filter=True); lang, prob = info.language, info.language_probability
+    if lang == "de" or prob < 0.75: return transcribe_phone(pcm16), "de"
+    segs, _ = model("small").transcribe(a, language=lang, beam_size=1, vad_filter=True, condition_on_previous_text=False); segs = list(segs)
+    return " ".join(x.text.strip() for x in segs).strip(), lang

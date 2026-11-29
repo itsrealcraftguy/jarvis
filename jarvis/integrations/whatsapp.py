@@ -273,3 +273,27 @@ def ogg_meta(ogg: bytes):
     a = np.abs(np.frombuffer(pcm, dtype=np.int16).astype(np.float32)); ch = np.array_split(a, 64)
     rms = np.array([float(np.sqrt(np.mean(c ** 2))) if len(c) else 0.0 for c in ch])
     return len(a) / 16000, (rms / (rms.max() or 1) * 100).astype(int).tolist()
+
+def voice_note(who: str = ""):
+    """Neueste Sprachnachricht (von who, sonst irgendeine) -> dict mit name/ts/sec/b64 oder None."""
+    try: L = httpx.get(U + "/voice_notes", headers=_h(), timeout=8).json()
+    except Exception: return None
+    if who:
+        from rapidfuzz import fuzz
+        w = who.lower(); L = [x for x in L if fuzz.partial_ratio(w, (x.get("name") or "").lower()) >= 80 or (x.get("group") and fuzz.partial_ratio(w, x["group"].lower()) >= 80)]
+    if not L: return None
+    v = max(L, key=lambda x: x["ts"])
+    try: return httpx.get(U + "/voice_note", params={"id": v["id"]}, headers=_h(), timeout=15).json()
+    except Exception: return None
+
+def transcribe_note(v: dict) -> str:
+    import base64, subprocess
+    pcm = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-f", "s16le", "-ar", "16000", "-ac", "1", "pipe:1"], input=base64.b64decode(v["b64"]), capture_output=True).stdout
+    from jarvis.voice import stt
+    import numpy as np
+    a = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+    try:
+        from jarvis.core.config import CFG; hint = CFG.get("ort", {}).get("name", "")
+    except Exception: hint = ""
+    segs, _ = stt.model("small").transcribe(a, language=None, beam_size=1, vad_filter=True, condition_on_previous_text=False, initial_prompt=hint or None)
+    return " ".join(x.text.strip() for x in segs).strip()

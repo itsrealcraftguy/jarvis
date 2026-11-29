@@ -113,6 +113,19 @@ def route(text: str, device: str = 'pc'):
     from jarvis.integrations import transit as _tr
     _c = _tr.parse(t)
     if _c: return ("transit",) + _c
+    mvn = re.search(r"(?:was\s+(?:hat|sagt|meint|wollte|will)\s+([a-zäöüß]+)\s+(?:\w+\s+){0,4}?sprachnachricht)|sprachnachricht\s+von\s+([a-zäöüß]+)|(?:fass|hör|hoer|spiel|lies)\w*\s+(?:mir\s+)?(?:die\s+)?(?:letzte\s+)?sprachnachricht(?:\s+von\s+([a-zäöüß]+))?", t)
+    if mvn and "sprachnachricht" in t and not re.search(r"(schick|schreib|sende|nimm\w* .{0,10}auf)", t):
+        return ("vnote", next((g for g in mvn.groups() if g and g not in ("die", "der", "mir", "seiner", "ihrer", "in")), ""))
+    from jarvis.integrations import pricewatch as _pw
+    _c = _pw.parse(t)
+    if _c: return _pw.add(_c[1], _c[2]) if _c[0] == "add" else _pw.listing() if _c[0] == "list" else _pw.delete(_c[1])
+    from jarvis.integrations import translate as _trl
+    _c = _trl.parse(t)
+    if _c: return ("translate",) + _c
+    if re.fullmatch(r"(jarvis[, ]*)?(gute nacht|nacht|ich geh(e)? (jetzt )?(schlafen|pennen|ins bett)|ich bin (jetzt )?im bett)( jarvis)?", t): return ("routine", "nacht")
+    if re.fullmatch(r"(jarvis[, ]*)?guten morgen( jarvis)?", t): return ("routine", "morgen")
+    if re.fullmatch(r"(jarvis[, ]*)?(ich geh(e)? (jetzt )?(los|raus|weg)|ich bin (dann )?weg|ich mach mich (jetzt )?(los|auf den weg))( jarvis)?", t): return ("routine", "los")
+    if re.search(r"abend-?vorschau|vorschau (für|auf) morgen|was erwartet mich morgen", t): return ("routine", "vorschau")
     from jarvis.integrations import student as _stu
     _c = _stu.grades_parse(t)
     if _c: return _stu.grades(_c)

@@ -278,6 +278,10 @@ async def warmup():
     from jarvis.integrations import life as _life
     scheduler.sched.add_job(_life.followup_job, "interval", minutes=5, id="followups", replace_existing=True, max_instances=1, coalesce=True)
     asyncio.create_task(_tls_server())
+    from jarvis.integrations import pricewatch as _pwm
+    scheduler.sched.add_job(_pwm.check, "cron", hour="9,18", minute=7, id="pricewatch", replace_existing=True, max_instances=1, coalesce=True)
+    scheduler.sched.add_job(_leave_job, "interval", minutes=5, id="leave", replace_existing=True, max_instances=1, coalesce=True)
+    scheduler.sched.add_job(_evening_job, "cron", hour=21, minute=0, id="evening", replace_existing=True)
     scheduler.sched.add_job(_music_log_job, "interval", minutes=2, id="musiclog", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_pc_monitor_job, "interval", minutes=10, id="pcmon", replace_existing=True, max_instances=1, coalesce=True)
     from jarvis.core import brain_graph, flows; brain_graph.warm(); flows.LOOP = asyncio.get_running_loop()
@@ -412,6 +416,20 @@ async def _music_for_situation() -> str:
         q = (out or q).strip().strip("„“\"'. ")[:60] or q
     except Exception as e: log.warning("musik situation: %s", str(e)[:80])
     state.put("music_hist", (hist + [q])[-8:]); return q
+
+async def _leave_job():
+    from jarvis.integrations import daily
+    from jarvis.core import actions
+    if actions.halted(): return
+    for msg in await asyncio.to_thread(daily.leave_check):
+        actions.log("Losgehen", msg[:120]); await announce(msg)
+
+async def _evening_job():
+    from jarvis.integrations import daily
+    from jarvis.core import actions
+    if actions.halted(): return
+    txt = await asyncio.to_thread(daily.evening_preview); actions.log("Abend-Vorschau", txt[:120])
+    await asyncio.to_thread(notify.text, txt)
 
 async def _music_log_job():
     if not CLIENTS.get("pc"): return
@@ -576,6 +594,42 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
     if isinstance(r, tuple) and r[0] == "wainbox":
         from jarvis.integrations import whatsapp
         return await asyncio.to_thread(whatsapp.inbox_summary, r[1])
+    if isinstance(r, tuple) and r[0] == "vnote":
+        from jarvis.integrations import whatsapp
+        v = await asyncio.to_thread(whatsapp.voice_note, r[1])
+        if not v: return (f"Ich hab keine Sprachnachricht von {r[1]} aus den letzten zwei Tagen, Boss." if r[1] else "Ich hab keine neue Sprachnachricht für dich, Boss.") + " Ich kann nur die anhören, die ankommen, während ich läuft."
+        txt = await asyncio.to_thread(whatsapp.transcribe_note, v)
+        import datetime as _d
+        when = _d.datetime.fromtimestamp(v["ts"]).strftime("%H:%M"); who = v.get("name") or r[1]; where = f" in {v['group']}" if v.get("group") else ""
+        if not txt: return f"Die Sprachnachricht von {who}{where} ({when}) konnte ich nicht verstehen, Boss."
+        if len(txt) <= 260: return f"{who}{where} um {when}: „{txt}“"
+        try: summ, _ = await claude_bridge.ask(f"Fasse diese WhatsApp-Sprachnachricht von {who} in 2 bis 3 lockeren Sätzen zusammen, für den Empfänger (sag „{who} sagt …“). Nenne Wichtiges wie Uhrzeiten, Orte, Fragen an ihn.\n\n{txt}", context="", effort="low")
+        except Exception: summ = txt[:400] + " …"
+        return f"Sprachnachricht von {who}{where} ({when}, {int(v.get('sec', 0))} s): {summ}"
+    if isinstance(r, tuple) and r[0] == "translate":
+        from jarvis.integrations import translate as _tr
+        if r[1] == "stop": _tr.stop(); return "Dolmetscher aus. Ich bin wieder normal für dich da."
+        _tr.start(r[2], r[3])
+        return f"Dolmetscher an: Was du auf Deutsch sagst, sag ich auf {r[3]}, und was andere sagen, übersetze ich dir auf Deutsch. Benutz dafür die Jarvis-App. Sag „Übersetzung aus“, wenn du fertig bist."
+    if isinstance(r, tuple) and r[0] == "routine":
+        from jarvis.integrations import daily, briefing
+        name = r[1]; out = []
+        if name == "vorschau": return await asyncio.to_thread(daily.evening_preview)
+        for step in daily.routine(name):
+            try:
+                if step == "__preview_short": out.append((await asyncio.to_thread(daily.evening_preview)).replace("🌙 ", ""))
+                elif step == "__briefing": out.append(await asyncio.to_thread(briefing.build))
+                elif step == "__rain": out.append(daily._rain_hint().strip())
+                elif step == "__shoplist":
+                    L = [x["t"] for x in (state.get("lists", {}) or {}).get("einkauf", [])]
+                    if L: out.append("Auf der Einkaufsliste: " + ", ".join(L[:8]) + ".")
+                else:
+                    if step.startswith("musik") and not CLIENTS.get("pc"): continue
+                    res = await _answer(step, device)
+                    if res and step.startswith("wann"): out.append(res)
+            except Exception as e: log.warning("routine %s/%s: %s", name, step, str(e)[:80])
+        head = {"nacht": "Gute Nacht, Boss. Licht ist aus" + (", Musik pausiert" if CLIENTS.get("pc") else "") + ".", "morgen": "", "los": "Alles klar, viel Spaß!"}[name]
+        return " ".join(x for x in [head] + out if x).strip()
     if isinstance(r, tuple) and r[0] == "holidays":
         from jarvis.integrations import student
         try: return await asyncio.to_thread(student.holidays_text, text.lower())
@@ -1060,8 +1114,15 @@ async def api_app_talk(request: Request):
     if not text and body.get("pcm_b64"):
         from jarvis.voice import stt
         pcm = base64.b64decode(body["pcm_b64"])
-        try: text = await asyncio.to_thread(stt.transcribe_phone, pcm)
+        from jarvis.integrations import translate as _tr
+        lang = "de"
+        try: text, lang = await asyncio.to_thread(stt.transcribe_auto, pcm)          # Sprache selbst erkennen
         except Exception as e: log.warning("app stt: %s", str(e)[:80])
+        tr = _tr.active()
+        if tr and text and not _tr.parse(text.lower().strip(" .!?")):            # Dolmetscher: uebersetzen statt antworten
+            _tr.touch(); out = await _tr.translate(text, lang, tr)
+            return await _app_reply(out or "…", text, body)
+        if lang != "de" and text: body["_lang"] = lang
         try:
             from jarvis.voice import voiceid
             from jarvis.core import access as _ac
@@ -1090,9 +1151,10 @@ async def api_app_talk(request: Request):
     if body.get("img_b64"):
         IMAGES.set([("image/jpeg", body["img_b64"])])
         text = "[Der Boss zeigt dir gerade live über die Handykamera, was vor ihm ist (Bild anbei), und spricht dabei mit dir. Antworte gesprochen, locker, ohne Listen oder Markdown, meist 1 bis 4 Sätze.] " + (text or "Was siehst du?")
+    if body.get("_lang"): text = f"[Der Boss spricht gerade {body['_lang']}. Antworte in derselben Sprache.] " + text
     try: out = await answer(text, "whatsapp")
     finally: IMAGES.set(None)
-    return await _app_reply(out, text, body)
+    return await _app_reply(out, re.sub(r"^\[Der Boss spricht gerade \w+\. Antworte in derselben Sprache\.\] ", "", text), body)
 
 @app.post("/api/guest_ask")
 async def api_guest_ask(body: dict, authorization: str = Header("")):

@@ -34,7 +34,7 @@ async function start() {
   });
 }
 // ---- Posteingang (nur Konto des Boss): Nachrichten von anderen, nur im Arbeitsspeicher, fuer "wer hat mir geschrieben?"
-const INBOX = [], GROUPS = {};
+const INBOX = [], GROUPS = {}, VOICE = [];
 async function groupName(jid) { if (GROUPS[jid]) return GROUPS[jid]; try { GROUPS[jid] = (await sock.groupMetadata(jid)).subject || "Gruppe" } catch { GROUPS[jid] = "Gruppe" } return GROUPS[jid] }
 // ---- Eigene Nachrichten des Boss (vom Handy gesendet), nur Arbeitsspeicher 3 Tage: "hat er Max schon selbst gratuliert?"
 const MINE = [];
@@ -58,6 +58,10 @@ async function inboxAdd(m) {
   const item = { chat: jid, group: grp ? await groupName(jid) : null, from, name: contacts[from]?.name || m.pushName || contacts[from]?.notify || "Unbekannt",
                text: text.slice(0, 400), kind, ts: Number(m.messageTimestamp) || Math.floor(Date.now() / 1000), read: false };
   INBOX.push(item);
+  if (msg.audioMessage) {                                                            // Sprachnachricht: kurz im Speicher halten (48 h, max 25) fuer "was hat X gesagt?"
+    try { const buf = await downloadMediaMessage(m, "buffer", {}, { reuploadRequest: sock.updateMediaMessage });
+      VOICE.push({ id: m.key.id, chat: jid, group: item.group, name: item.name, ts: item.ts, sec: Number(msg.audioMessage.seconds || 0), b64: buf.toString("base64") });
+      const cut = Date.now() / 1000 - 48 * 3600; while (VOICE.length && (VOICE[0].ts < cut || VOICE.length > 25)) VOICE.shift() } catch (e) { console.error("sprachnachricht", e?.message) } }
   if (text) fetch("http://127.0.0.1:8080/api/wa/inbox_event", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + TOKEN }, body: JSON.stringify(item) }).catch(() => {});
   if (INBOX.length > 300) INBOX.splice(0, INBOX.length - 300)
 }
@@ -127,6 +131,8 @@ http.createServer(async (req, res) => {
       await sock.updateProfilePicture(sock.user.id, Buffer.from(image_b64, "base64")); console.log("Profilbild gesetzt"); return send(200, { ok: true })
     }
     if (url.pathname === "/inbox") { const all = url.searchParams.get("all") === "1", since = Date.now() / 1000 - 48 * 3600; return send(200, INBOX.filter(x => x.ts > since && (all || !x.read))) }
+    if (url.pathname === "/voice_notes") return send(200, VOICE.map(({ b64, ...v }) => v))
+    if (url.pathname === "/voice_note") { const v = VOICE.find(x => x.id === url.searchParams.get("id")); return v ? send(200, v) : send(404, { error: "weg" }) }
     if (url.pathname === "/mine") { const since = Number(url.searchParams.get("since") || 0); return send(200, MINE.filter(x => x.ts >= since)) }
     if (url.pathname === "/qr") return send(200, { qr: lastQR });
     if (url.pathname === "/contacts") return send(200, findContacts(url.searchParams.get("q") || ""));

@@ -33,7 +33,7 @@ def events(start: dt.datetime, end: dt.datetime) -> list[dict]:
     out = []
     for e in r.get("items", []):
         s = e["start"].get("dateTime") or e["start"].get("date")
-        out.append({"id": e["id"], "title": e.get("summary", "(ohne Titel)"), "start": s, "allday": "dateTime" not in e["start"], "color": e.get("colorId", "")})
+        out.append({"id": e["id"], "title": e.get("summary", "(ohne Titel)"), "start": s, "allday": "dateTime" not in e["start"], "color": e.get("colorId", ""), "location": e.get("location", "")})
     return out
 def day_events(day: dt.date) -> list[dict]:
     a = dt.datetime.combine(day, dt.time.min, TZ); return events(a, a + dt.timedelta(days=1))
