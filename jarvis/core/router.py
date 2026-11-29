@@ -114,6 +114,8 @@ def route(text: str, device: str = 'pc'):
     if m and re.match(r"(spiel|spiele)", t):
         if device == "echo": return ("echo", "play", {"query": m.group(1)}, "")
         q = re.sub(r"\s+(auf|bei|über|mit|in)\s+(spotify|dem pc|meinem pc|pc)$|\s+am pc$", "", m.group(1)).strip()
+        if re.fullmatch(r"((meine|die|mal|bitte|jetzt|wieder|einfach|doch)\s+)*(musik|mukke|song|lied|playlist|sachen)?\s*(weiter|wieder|ab|an|fort)?(\s+bitte)?", q):
+            return ("music", "play", {}, "")          # "spiel (meine Musik) weiter" = fortsetzen, nicht suchen
         if not re.match(r"^(mit mir|was mit mir|ein spiel|minecraft)\b", q): return ("music", "play", {"query": q}, "")
     if device != "echo" and (re.search(r"\b(spotify|musik|song|lied|track|playlist)\b", t) or re.fullmatch(r"(pause|weiter|nächster|skip|was läuft( gerade)?|wer singt( das)?)", t)):
         if re.search(r"was (läuft|hör ich|spielt|ist das für ein)|welche[rs]? (song|lied|track)|wer singt|wie heißt (der song|das lied)", t): return ("music", "status", {}, "")
