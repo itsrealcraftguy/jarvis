@@ -154,4 +154,19 @@ def pc_oeffnen(app_oder_url: str) -> str:
     if s.startswith("http"): return _r(_pc("open_url", {"url": s}))
     return _r(_pc("open_app", {"name": s.lower()}))
 
+@mcp.tool()
+def musik_verlauf(tage: int = 30) -> str:
+    """Was der Boss in letzter Zeit gehoert hat (Spotify am PC): Top-Kuenstler, Top-Songs, Uhrzeiten, zuletzt gehoert.
+    Nutze das IMMER bei Fragen zu seinem Musikgeschmack, Lieblingskuenstlern oder Musikempfehlungen, statt nur den aktuellen Song zu nehmen."""
+    from jarvis.integrations import musiclog
+    return musiclog.summary(int(tage))
+
+@mcp.tool()
+def musik_jetzt() -> str:
+    """Welcher Song gerade am PC laeuft (Spotify)."""
+    res = _pc("spotify", {"cmd": "status"}, timeout=15)
+    x = res.get("result") or {}
+    if not res.get("ok") or not x.get("running"): return "Spotify laeuft am PC gerade nicht (oder der PC ist aus)."
+    return f"{x.get('title', '')} von {x.get('artist', '')} ({'spielt' if x.get('status') == 'Playing' else 'pausiert'})"
+
 if __name__ == "__main__": mcp.run()

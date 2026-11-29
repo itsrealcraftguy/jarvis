@@ -278,6 +278,7 @@ async def warmup():
     from jarvis.integrations import life as _life
     scheduler.sched.add_job(_life.followup_job, "interval", minutes=5, id="followups", replace_existing=True, max_instances=1, coalesce=True)
     asyncio.create_task(_tls_server())
+    scheduler.sched.add_job(_music_log_job, "interval", minutes=2, id="musiclog", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_pc_monitor_job, "interval", minutes=10, id="pcmon", replace_existing=True, max_instances=1, coalesce=True)
     from jarvis.core import brain_graph, flows; brain_graph.warm(); flows.LOOP = asyncio.get_running_loop()
     def wg():
@@ -411,6 +412,11 @@ async def _music_for_situation() -> str:
         q = (out or q).strip().strip("„“\"'. ")[:60] or q
     except Exception as e: log.warning("musik situation: %s", str(e)[:80])
     state.put("music_hist", (hist + [q])[-8:]); return q
+
+async def _music_log_job():
+    if not CLIENTS.get("pc"): return
+    from jarvis.integrations import musiclog
+    await musiclog.job(pc_call)
 
 async def _pc_monitor_job():
     if not CLIENTS.get("pc"): return
@@ -652,6 +658,10 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
         x = res.get("result") or {}
         if not x.get("running"): return "Spotify ist am PC nicht offen, Boss. Sag „spiel …“, dann starte ich es."
         now = f"{x.get('title', '')} von {x.get('artist', '')}".strip(" von")
+        try:
+            from jarvis.integrations import musiclog
+            if x.get("status") == "Playing": musiclog.add(x.get("artist", ""), x.get("title", ""))
+        except Exception: pass
         if cmd == "status": return (f"Gerade läuft {now}." if x.get("status") == "Playing" else f"Pausiert: {now}.") if now else "Gerade läuft nichts."
         if cmd == "pause": return "Pausiert."
         if cmd in ("volume", "volstep"): return f"Lautstärke {round(float(x.get('volume') or 0) * 100)} Prozent."
