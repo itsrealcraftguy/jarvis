@@ -75,6 +75,18 @@ def route(text: str, device: str = 'pc'):
     if m:
         from jarvis.voice import voiceid as _vi
         return f"Die Stimme von {m.group(1).capitalize()} ist vergessen." if _vi.forget(m.group(1)) else "Die Stimme kenne ich gar nicht."
+    m = re.search(r"lass\s+(?:die nummer\s+|den anrufer\s+|die person\s+|ihn\s+|sie\s+|die\s+|den\s+)?(\+?\d[\d /-]{5,}\d)?\s*(?:nochmal\s+|einmal\s+|1x\s+|ein mal\s+)?durch", t)
+    if m and re.search(r"\bdurch\b", t):
+        import time as _t
+        _s = __import__("jarvis.core.state", fromlist=["x"])
+        num = re.sub(r"\D", "", m.group(1) or "")
+        if not num:
+            last = _s.get("guard_last") or {}
+            if not last or _t.time() - last.get("t", 0) > 48 * 3600: return "Welche Nummer denn, Boss? In den letzten zwei Tagen hat mich niemand Fremdes angerufen. Sag „lass“, dann die Nummer, dann „einmal durch“."
+            num = re.sub(r"\D", "", last["num"])
+        if len(num) < 6: return "Die Nummer ist zu kurz, Boss."
+        p = _s.get("guard_pass", {}) or {}; p[num[-9:]] = _t.time() + 24 * 3600; _s.put("guard_pass", p)
+        return f"Alles klar. Wenn {num} in den nächsten 24 Stunden nochmal anruft, nehme ich ab und beantworte genau eine Frage, nichts Privates. Danach lege ich auf und sag dir, was gefragt wurde."
     from jarvis.integrations import transit as _tr
     _c = _tr.parse(t)
     if _c: return ("transit",) + _c

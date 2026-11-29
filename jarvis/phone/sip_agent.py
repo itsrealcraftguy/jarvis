@@ -218,13 +218,54 @@ class Call(pj.Call):
             self.hang()
             who = getattr(self, "caller", "") or "unterdrückte Nummer"
             log.info("Call Guard: Anruf von %s abgewiesen", who)
-            threading.Thread(target=lambda: notify.text(f"🛡️ Call Guard: {who} hat um {time.strftime('%H:%M')} angerufen. Ich habe nur kurz gesagt, dass ich ausschließlich mit dir spreche, und aufgelegt."), daemon=True).start()
+            if getattr(self, "caller", ""):
+                from jarvis.core import state as _st; _st.put("guard_last", {"num": self.caller, "t": time.time()})
+            hint = " Wenn ich die Nummer einmal durchlassen soll (eine Frage, nichts Privates), schreib „lass ihn einmal durch“." if getattr(self, "caller", "") else ""
+            threading.Thread(target=lambda: notify.text(f"🛡️ Call Guard: {who} hat um {time.strftime('%H:%M')} angerufen. Ich habe nur kurz gesagt, dass ich ausschließlich mit dir spreche, und aufgelegt.{hint}"), daemon=True).start()
+    def guest_talk(self):
+        """Vom Boss freigegebene Nummer: begruessen, GENAU EINE Frage hoeren, ohne private Daten beantworten, auflegen, Boss informieren."""
+        who = getattr(self, "caller", "") or "?"; q = ""; ans = ""
+        try:
+            t1 = time.time()
+            while self.port.rx.qsize() < 5 and time.time() - t1 < 3: time.sleep(0.05)
+            time.sleep(1.2)
+            while not self.port.rx.empty(): self.port.rx.get_nowait()
+            owner = os.environ.get("OWNER_NAME", "meinem Besitzer")
+            self.port.speak(say_pcm(f"Hallo, hier ist Jarvis, der Assistent von {owner}. Du darfst mir eine Frage stellen. Was möchtest du wissen?")); self.wait_speech_done()
+            floor = 150.0; buf = []; voiced = 0; silent = 0; started = False; t0 = time.time()
+            while self.active and time.time() - t0 < 25:
+                try: fr = self.port.rx.get(timeout=0.5)
+                except queue.Empty: continue
+                a = np.frombuffer(fr, dtype=np.int16); e = float(np.sqrt(np.mean(a.astype(np.float32) ** 2))) if len(a) else 0
+                if e > max(floor * 3.0, 450): voiced += 1; silent = 0; started = True
+                else:
+                    silent += 1
+                    if not started: floor = 0.98 * floor + 0.02 * e
+                if started: buf.append(fr)
+                if started and silent >= 30 and voiced >= 5: break                 # ~0,6 s Stille nach der Frage
+                if started and len(buf) > 50 * 20: break                           # max ~20 s
+            if buf:
+                from jarvis.voice import stt as STT
+                q = STT.transcribe_phone(b"".join(buf)).strip(); log.info("Gast-Anruf %s fragt %r", who, q)
+            if not q:
+                self.port.speak(say_pcm("Ich hab leider nichts verstanden. Tschüss!")); self.wait_speech_done(); return
+            try: ans = httpx.post(f"{CORE}/api/guest_ask", json={"text": q, "caller": who}, headers=TOK(), timeout=60).json().get("reply", "")
+            except Exception as e: log.warning("guest_ask: %s", e)
+            ans = ans or "Da muss ich leider passen."
+            speak_stream_to(self.port, ans); self.wait_speech_done()
+            self.port.speak(say_pcm(f"Ich sag {owner}, dass du angerufen hast. Tschüss!")); self.wait_speech_done(); time.sleep(0.4)
+        except Exception as ex: log.warning("Gast-Anruf: %s", ex)
+        finally:
+            self.hang()
+            msg = f"📞 {who} hat angerufen (einmal freigegeben)." + (f"\nFrage: „{q[:200]}“\nMeine Antwort: „{ans[:300]}“" if q else " Es kam keine verständliche Frage.") + "\nDie Freigabe ist jetzt verbraucht."
+            threading.Thread(target=lambda: notify.text(msg), daemon=True).start()
     def talk(self):
         ep.libRegisterThread("talk"); t0 = time.time()
         while self.port is None and time.time() - t0 < 5: time.sleep(0.05)
         if self.port is None: return
         if getattr(self, "verify", False): return self.verify_listen()
         if getattr(self, "guard", False): return self.guard_speak()
+        if getattr(self, "guest", False): return self.guest_talk()
         try:
             t1 = time.time()                                  # erst sprechen, wenn der Audiopfad zum Anrufer steht (eingehende Pakete) + Puffer
             while self.port.rx.qsize() < 5 and time.time() - t1 < 3: time.sleep(0.05)
@@ -281,6 +322,11 @@ class Acc(pj.Account):
         if time.time() < float(_st.get("verify_until", 0) or 0):          # Bestaetigungsmodus (z. B. WhatsApp-Anruf mit Code): annehmen, zuhoeren, Code an den Boss
             log.info("Bestaetigungsmodus: nehme Anruf an"); c.verify = True; op = pj.CallOpParam(); op.statusCode = 200; c.answer(op); return
         digits = re.sub(r"\D", "", caller)
+        passes = _st.get("guard_pass", {}) or {}
+        if len(digits) >= 6 and digits[-9:] in passes and time.time() < float(passes[digits[-9:]]):   # einmal freigegeben -> eine Frage
+            passes.pop(digits[-9:], None); _st.put("guard_pass", passes)
+            log.info("Gast-Anruf (einmal freigegeben) von %s", caller); c.guest = True; c.caller = caller
+            op = pj.CallOpParam(); op.statusCode = 200; c.answer(op); return
         if not ALLOW or len(digits) < 6 or not any(caller.endswith(a[-9:]) for a in ALLOW):       # fremd, unbekannt oder unterdrueckt
             log.warning("Call Guard: fremder Anruf von %s", caller); c.guard = True; c.caller = caller if len(digits) >= 6 else ""
             op = pj.CallOpParam(); op.statusCode = 200; c.answer(op); return

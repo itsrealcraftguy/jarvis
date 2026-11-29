@@ -1060,6 +1060,25 @@ async def api_app_talk(request: Request):
     finally: IMAGES.set(None)
     return await _app_reply(out, text, body)
 
+@app.post("/api/guest_ask")
+async def api_guest_ask(body: dict, authorization: str = Header("")):
+    """Gast-Anruf (eine Frage, vom Boss freigegeben): nur Allgemeines, Claude ohne Werkzeuge, Telefonstil."""
+    if not hmac.compare_digest(authorization.removeprefix("Bearer "), os.environ.get("INTERNAL_TOKEN", "x")): raise HTTPException(401)
+    from jarvis.core import access, actions
+    from jarvis.brain import claude_bridge
+    text = (body.get("text") or "").strip(); actions.log("Gast-Anruf", f"{body.get('caller', '?')}: {text[:80]}")
+    d = access.decide(text, "gast")
+    if d == "deny": return {"reply": access.deny_text("gast", None)}
+    if d == "local":
+        tok = LOCAL.set(True)
+        try:
+            out = await _answer(text, "phone")
+            if out and not out.startswith("Diesen Befehl kenne ich nicht"): return {"reply": out.replace(", Boss", "").replace(" Boss", "")}
+        finally: LOCAL.reset(tok)
+    try: out = await claude_bridge.ask_guest(text, access.guest_prompt("gast", None) + " Das ist ein Telefongespräch: höchstens 3 kurze Sätze, gut sprechbar.")
+    except Exception as e: log.warning("guest call ai: %s", str(e)[:80]); out = ""
+    return {"reply": out or "Da muss ich leider passen."}
+
 async def _answer_restricted(text: str, role: str, who, body: dict) -> str:
     """Familie/Gast: nur Erlaubtes; Claude ohne Werkzeuge; der Boss bekommt einen Hinweis bei unbekannten Stimmen."""
     from jarvis.core import access, actions
