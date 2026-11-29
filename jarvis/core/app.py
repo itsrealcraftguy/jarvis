@@ -657,10 +657,15 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
                     mu = re.search(r"open\.spotify\.com/(?:intl-[a-z]+/)?(track|album|playlist|artist)/([A-Za-z0-9]{22})", out or "")
                     if mu: uri = f"spotify:{mu.group(1)}:{mu.group(2)}"; cache[q.lower()] = uri; state.put("spotify_cache", dict(list(cache.items())[-100:]))
                 except Exception as e: log.warning("spotify suche: %s", str(e)[:80])
-            if not uri:
-                from jarvis.integrations import spotapi as _sa
-                if time.time() < claude_bridge.limited_until() and not _sa.available():
-                    return f"Ich kann gerade nicht nach „{q}“ suchen, Boss: mein Claude-Kontingent ist leer und die Spotify-Suche ist noch nicht eingerichtet. Läuft schon was, sag einfach „weiter“."
+            if not uri:                                      # 3) Ersatz ohne KI: genauen Titel bei Deezer holen, Spotify-Suche am PC oeffnen
+                label = q; import httpx
+                try:
+                    d = (await asyncio.to_thread(lambda: httpx.get("https://api.deezer.com/search", params={"q": q, "limit": 1}, timeout=8).json())).get("data") or []
+                    if d: label = f"{d[0]['artist']['name']} {d[0]['title']}"; nice = f"„{d[0]['title']}“ von {d[0]['artist']['name']}"
+                    else: nice = f"„{q}“"
+                except Exception: nice = f"„{q}“"
+                res = await pc_call("spotify", {"cmd": "search", "query": label}, timeout=30)
+                if res.get("ok"): return f"Ich hab dir in Spotify {nice} rausgesucht, es steht ganz oben. Tipp einmal auf Play, Boss."
                 return f"Zu „{q}“ hab ich auf Spotify nichts gefunden, Boss."
             res = await pc_call("spotify", {"cmd": "open", "uri": uri}, timeout=40)
         else: res = await pc_call("spotify", dict(args, cmd=cmd))

@@ -102,6 +102,11 @@ def spotify(a: dict):
                 if sh(*P, "status").returncode == 0: break
             time.sleep(2)
         sh(*P, "open", a["uri"]); time.sleep(1.5); sh(*P, "play")
+    elif cmd == "search":                         # Suche in Spotify oeffnen (ohne KI/Schluessel); laufende Musik bleibt
+        if not running:
+            subprocess.Popen(["setsid", "spotify"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(6)
+        subprocess.Popen(["xdg-open", "spotify:search:" + a["query"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1.5)
+        return {"running": True, "searched": a["query"]}
     elif not running: return {"running": False}
     elif cmd in ("play", "pause", "next", "previous", "play-pause"): sh(*P, cmd); time.sleep(0.6)
     elif cmd == "volume": sh(*P, "volume", str(max(0.0, min(1.0, float(a["value"])))))
