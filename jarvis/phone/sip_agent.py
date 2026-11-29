@@ -86,6 +86,12 @@ def stt(pcm: bytes) -> str:
     from jarvis.voice import stt as S
     t0 = time.time(); r = S.transcribe_phone(pcm, prompt=PHONE_PROMPT); log.info("STT lokal %.2fs: %r", time.time() - t0, r); return r
 
+NO_REC = re.compile(r"(nicht|kein\w*)\s.{0,40}(aufgenommen|aufnehm|aufnahme|aufgezeichnet|aufzeichn|mitschnitt|mitgeschnitten)|(aufnahme|aufzeichnung)\s.{0,20}(aus|stopp|beenden|löschen|nicht)|verklag|anwalt|datenschutz|widersprech|widerspruch|einverstanden\s+bin ich nicht|bin nicht einverstanden", re.I)
+def _short(t: str, n: int = 3, maxc: int = 380) -> str:
+    """Telefon-Antwort fuer Gaeste kurz halten (keine 500 Stellen Pi vorlesen)."""
+    parts = re.split(r"(?<=[.!?])\s+", (t or "").strip()); out = " ".join(parts[:n])
+    return out if len(out) <= maxc else out[:maxc].rsplit(" ", 1)[0] + " …"
+
 def _send_call_recording(pcm: bytes, who: str):
     """Aufnahme als Sprachnachricht an den Boss (WhatsApp, Jarvis-Nummer); Telegram als Reserve."""
     import subprocess
@@ -273,19 +279,38 @@ class Call(pj.Call):
             if buf:
                 from jarvis.voice import stt as STT
                 q = STT.transcribe_phone(b"".join(buf)).strip(); log.info("Gast-Anruf %s fragt %r", who, q)
+            if q and NO_REC.search(q):                              # Widerspruch: Aufnahme sofort verwerfen, nichts schicken
+                self.port.stop_rec(); self.no_rec = True; log.info("Gast-Anruf %s: Aufnahme widersprochen - verworfen", who)
+                self.port.speak(say_pcm("Okay, kein Problem. Ich zeichne nicht auf, die Aufnahme ist gelöscht. Hast du noch eine Frage?")); self.wait_speech_done()
+                q2 = ""; buf = []; voiced = 0; silent = 0; started = False; floor = 150.0; t0 = time.time()
+                while self.active and time.time() - t0 < 15:
+                    try: fr = self.port.rx.get(timeout=0.5)
+                    except queue.Empty: continue
+                    a = np.frombuffer(fr, dtype=np.int16); e = float(np.sqrt(np.mean(a.astype(np.float32) ** 2))) if len(a) else 0
+                    if e > max(floor * 3.0, 450): voiced += 1; silent = 0; started = True
+                    else:
+                        silent += 1
+                        if not started: floor = 0.98 * floor + 0.02 * e
+                    if started: buf.append(fr)
+                    if started and silent >= 30 and voiced >= 5: break
+                if buf: q2 = STT.transcribe_phone(b"".join(buf)).strip()
+                if not q2 or re.search(r"^(nein|nö|ne|nee|nichts|tschüss|danke)\b", q2.lower()):
+                    self.port.speak(say_pcm("Alles klar, tschüss!")); self.wait_speech_done(); q = "(hat der Aufnahme widersprochen, keine weitere Frage)"; ans = "-"; return
+                q = q2
             if not q:
                 self.port.speak(say_pcm("Ich hab leider nichts verstanden. Tschüss!")); self.wait_speech_done(); return
             try: ans = httpx.post(f"{CORE}/api/guest_ask", json={"text": q, "caller": who}, headers=TOK(), timeout=60).json().get("reply", "")
             except Exception as e: log.warning("guest_ask: %s", e)
-            ans = ans or "Da muss ich leider passen."
+            ans = _short(ans or "Da muss ich leider passen.")
             speak_stream_to(self.port, ans); self.wait_speech_done()
             self.port.speak(say_pcm(f"Ich sag {owner}, dass du angerufen hast. Tschüss!")); self.wait_speech_done(); time.sleep(0.4)
         except Exception as ex: log.warning("Gast-Anruf: %s", ex)
         finally:
             time.sleep(0.3); rec = self.port.stop_rec() if self.port else b""
             self.hang()
+            if getattr(self, "no_rec", False): rec = b""                    # widersprochen -> niemals verschicken
             if len(rec) > SR * 2 * 2: threading.Thread(target=_send_call_recording, args=(rec, who), daemon=True).start()
-            msg = f"📞 {who} hat angerufen (einmal freigegeben)." + (f"\nFrage: „{q[:200]}“\nMeine Antwort: „{ans[:300]}“" if q else " Es kam keine verständliche Frage.") + "\nDie Freigabe ist jetzt verbraucht."
+            msg = f"📞 {who} hat angerufen (einmal freigegeben)." + (" Der Aufnahme wurde widersprochen, ich habe nichts aufgezeichnet." if getattr(self, "no_rec", False) else "") + (f"\nFrage: „{q[:200]}“\nMeine Antwort: „{ans[:300]}“" if q else " Es kam keine verständliche Frage.") + "\nDie Freigabe ist jetzt verbraucht."
             threading.Thread(target=lambda: notify.text(msg), daemon=True).start()
     def talk(self):
         ep.libRegisterThread("talk"); t0 = time.time()
