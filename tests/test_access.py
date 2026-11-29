@@ -26,8 +26,15 @@ class VoiceProfiles(unittest.TestCase):
         v = base + np.random.default_rng().normal(size=256) * noise * np.linalg.norm(base) / 16; return v / np.linalg.norm(v)
     def test_learn_and_identify(self):
         V = self.V
-        with mock.patch.object(V, "embed", side_effect=lambda pcm: self._e(self.boss)):
-            for _ in range(V.BOSS_MIN): self.assertEqual(V.identify(b"x", trusted=True)["role"], "boss")
+        from jarvis.core import state
+        st = {}
+        with mock.patch.object(state, "get", side_effect=lambda k, d=None: st.get(k, d)), mock.patch.object(state, "put", side_effect=lambda k, v: st.__setitem__(k, v)):
+          with mock.patch.object(V, "embed", side_effect=lambda pcm: self._e(self.sis)):
+            self.assertTrue(V.identify(b"x", trusted=True).get("no_profile")); self.assertFalse(V.people())   # ohne Ansage wird nichts gelernt
+          V.start_learning()
+          with mock.patch.object(V, "embed", side_effect=lambda pcm: self._e(self.boss)):
+            rs = [V.identify(b"x", trusted=True) for _ in range(V.BOSS_MIN)]
+            self.assertTrue(rs[-1].get("learned_now")); self.assertFalse(V.learning_active())
             self.assertTrue(V.boss_ready()); self.assertEqual(V.identify(b"x")["role"], "boss")
         with mock.patch.object(V, "embed", side_effect=lambda pcm: self._e(self.sis)):
             self.assertEqual(V.identify(b"x")["role"], "gast")

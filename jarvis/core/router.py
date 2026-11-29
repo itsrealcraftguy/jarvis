@@ -61,6 +61,10 @@ def route(text: str, device: str = 'pc'):
         return "Ich hab in der letzten Stunde keine fremde Stimme gehört, Boss. Sag's mir direkt nachdem jemand Fremdes mit mir geredet hat."
     if re.search(r"gast-?modus\s*(an|ein|aktivier)|besuch ist da|freunde sind da", t): __import__("jarvis.core.state", fromlist=["x"]).put("guest_mode", True); return "Gastmodus an, Boss. Ich sage am PC nichts Privates mehr laut und antworte nur dir mit privaten Sachen. Sag „Gastmodus aus“, wenn alle weg sind."
     if re.search(r"gast-?modus\s*(aus|beenden|deaktivier)|besuch ist weg", t): __import__("jarvis.core.state", fromlist=["x"]).put("guest_mode", False); return "Gastmodus aus. Alles wieder normal."
+    if re.search(r"(lern|merk dir|trainier)\w*\s+(jetzt\s+)?(meine stimme|mich)\b|stimme (neu )?(lernen|anlernen)", t):
+        from jarvis.voice import voiceid as _vi
+        _vi.start_learning()
+        return "Okay, red jetzt einfach ein bisschen mit mir, zum Beispiel erzähl mir, was du heute so machst. Nach ein paar Sätzen kenne ich deine Stimme und sag Bescheid."
     if re.search(r"(welche|wessen) stimmen? (kennst|erkennst) du|wen erkennst du|stimm(en)?erkennung status|wie gut kennst du meine stimme", t):
         from jarvis.voice import voiceid as _vi
         P = _vi.people(); b = (P.get("boss") or {}).get("samples", 0)

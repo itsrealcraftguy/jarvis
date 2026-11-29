@@ -1046,6 +1046,9 @@ async def api_app_talk(request: Request):
     if role != "boss" and text:
         out = await _answer_restricted(text, role, who, body)
         return await _app_reply(out, text, body)
+    if ident and ident.get("learned_now"):
+        out = await answer(text, "whatsapp")
+        return await _app_reply((out or "") + "\n\n✅ Jetzt kenn ich deine Stimme, Boss. Andere bekommen ab sofort nichts Privates mehr.", text, body)
     if not text and not body.get("img_b64"): return {"heard": "", "reply": "Hab dich nicht verstanden, Boss. Nochmal?"}
     if body.get("img_b64"):
         IMAGES.set([("image/jpeg", body["img_b64"])])

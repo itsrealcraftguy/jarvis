@@ -78,14 +78,36 @@ def _score(p, e) -> float:
 
 def boss_ready() -> bool: return len((_load().get("boss") or {}).get("embs", [])) >= BOSS_MIN
 
+# ---- Lernen NUR auf Ansage des Boss ("lern meine Stimme"), 10 Minuten lang ----
+LEARN_WIN = 600
+def start_learning():
+    from jarvis.core import state
+    P = _load(); P.pop("boss", None); _save(P)                  # frisch anfangen
+    state.put("voice_learn_until", time.time() + LEARN_WIN)
+def learning_active() -> bool:
+    from jarvis.core import state
+    return time.time() < float(state.get("voice_learn_until", 0) or 0)
+def _stop_learning():
+    from jarvis.core import state
+    state.put("voice_learn_until", 0)
+def _prune(p) -> int:
+    """Ausreisser (andere Stimme, Rauschen) raus: alles, was nicht zum Rest passt."""
+    E = np.array(p["embs"], np.float32)
+    if len(E) < 3: return len(E)
+    c = E.mean(0); c /= np.linalg.norm(c) + 1e-9; keep = (E @ c) >= 0.45
+    p["embs"] = [e for e, k in zip(p["embs"], keep) if k]; return len(p["embs"])
+
 def identify(pcm16: bytes, trusted: bool = False) -> dict:
     """trusted = Quelle gehoert sicher dem Boss (seine App/sein Handy) -> darf das Boss-Profil aufbauen/verfeinern."""
     e = embed(pcm16)
     if e is None: return {"name": None, "role": "unbekannt", "score": None, "reason": "zu kurz"}
     P = _load(); boss = P.get("boss")
-    if not boss or len(boss["embs"]) < BOSS_MIN:                            # Lernphase: Vertrauen in die Quelle
-        if trusted: _update(P, "boss", "boss", e); _save(P)
-        return {"name": "boss", "role": "boss", "score": None, "learning": len((P.get("boss") or {}).get("embs", []))}
+    if learning_active() and trusted:                                       # nur auf Ansage: "lern meine Stimme"
+        _update(P, "boss", "boss", e); n = _prune(P["boss"]); _save(P)
+        if n >= BOSS_MIN: _stop_learning(); return {"name": "boss", "role": "boss", "score": None, "learned_now": True}
+        return {"name": "boss", "role": "boss", "score": None, "learning": n}
+    if not boss or len(boss["embs"]) < BOSS_MIN:                            # noch kein Profil: wie bisher (alle = Boss), aber NICHTS lernen
+        return {"name": "boss", "role": "boss", "score": None, "no_profile": True}
     sb = _score(boss, e)
     best = ("boss", "boss", sb)
     for n, p in P.items():
