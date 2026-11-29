@@ -1,0 +1,33 @@
+# Jarvis-Server (Python 3.11+). Telefon (pjsua2) wird vom Installer separat gebaut.
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+httpx==0.28.1
+websockets==17.4
+PyYAML==6.0.4
+python-dotenv==1.2.4
+numpy==2.5.5
+APScheduler==3.11.3
+SQLAlchemy==2.1.9
+dateparser==1.5.1
+num2words==0.5.14
+RapidFuzz==3.14.6
+psutil==7.2.2
+sdnotify==0.3.2
+# Sprache
+faster-whisper==1.2.1
+onnxruntime==1.32.0
+openwakeword==0.4.0
+edge-tts==7.3.1
+soundfile==0.14.0
+mutagen==1.48.1
+# Dienste
+python-telegram-bot==22.8
+google-api-python-client==2.202.0
+google-auth-oauthlib==1.5.0
+edupage_api==0.13.3
+mcp==1.30.0
+mcstatus==15.0.0
+pycryptodomex==3.24.2
+brotli==1.2.1
+yt-dlp==2026.10.26
+scikit-learn==1.9.1

@@ -1,0 +1,14 @@
+# /etc/jarvis/config.yaml  (der Installer fuellt Ort und Koordinaten aus)
+anrede: Boss
+timezone: Europe/Berlin
+ort: {name: "__ORT__", lat: __LAT__, lon: __LON__}
+tts:
+  server_engine: edge                 # edge (kostenlos) | google (Gemini, braucht GEMINI_API_KEY)
+  fallback_edge_voice: de-DE-ConradNeural
+  gemini_model: gemini-3.8-flash-tts
+  gemini_voice: Charon
+  gemini_live_timeout_s: 12
+  gemini_style: ""
+anruf:
+  ruhezeit: ["22:00", "06:30"]
+  max_pro_stunde: 3

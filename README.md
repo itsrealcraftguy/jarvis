@@ -54,17 +54,58 @@ Verzeichnisse:
 - `deploy/`: systemd-Units und Beispielkonfiguration
 - `tests/` und `tools/`
 
-## Installation (Kurzfassung)
+## Installation
 
-1. **Server einrichten:** Debian-VM mit Python 3.13. Lege mit `python3 -m venv .venv` eine Umgebung an und installiere die Pakete (FastAPI, uvicorn, faster-whisper, openwakeword, edge-tts, python-telegram-bot, google-api-python-client, edupage-api, apscheduler, pjsua2 u. a.).
-2. **Geheimnisse:** Lege sie in `/etc/jarvis/.env` ab, niemals ins Repo. Als Vorlage dient `deploy/env.example`.
-3. **Lampen:** Trage sie in `/etc/jarvis/lights.json` ein. Als Vorlage dient `deploy/lights.example.json`.
-4. **WhatsApp-Dienst:** In `whatsapp/` den Befehl `npm install` ausführen. Danach koppelst du per Sprache oder Chat mit „WhatsApp koppeln“.
-5. **Dienste starten:** Kopiere die Units aus `deploy/` nach `/etc/systemd/system/` und aktiviere sie.
-6. **3D-Gehirn:** Das Gehirnmodell gehört nicht zum Repo. `tools/gifti2bin.py` erzeugt `jarvis/hud/lib/brain.bin` aus dem fsaverage5-Datensatz, der im nilearn-Paket liegt. Beachte dabei die FreeSurfer-Lizenz.
-7. **PC-Client:** Richte `clients/pc` als `systemd --user`-Dienste ein.
+### Linux-Server, Raspberry Pi, Proxmox (empfohlen)
 
-Der Code stammt aus einem laufenden Privatsystem. Pfade, Hostnamen (`jarvis.local`, `fritz.box`, `homematic.local`) und Beispielwerte musst du anpassen.
+Ein Befehl, danach führt dich der Installer durch alles:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/itsrealcraftguy/jarvis/main/install.sh | bash
+```
+
+Der Installer fragt zuerst, **wo Jarvis laufen soll**:
+
+| Auswahl | Wann | Was passiert |
+|---|---|---|
+| **Server** | Du hast ein Gerät, das rund um die Uhr läuft (Mini-PC, Raspberry Pi 5, VM, LXC) | Jarvis wird direkt dort installiert. **Empfohlen.** |
+| **Proxmox** | Der Befehl läuft auf einem Proxmox-Host | Er legt einen eigenen Debian-Container an und installiert Jarvis darin |
+| **Kein Server** | Du hast nur deinen PC | Jarvis läuft auf dem PC. **Achtung:** Ist der PC aus, kann Jarvis nicht reden. Handy-App, WhatsApp, Telefon und Erinnerungen gehen dann nicht. |
+
+Danach wählst du die Funktionen aus (Telegram, WhatsApp, Telefon über FRITZ!Box, Google, EduPage, Homematic, ElevenLabs) und gibst die nötigen Zugangsdaten ein. Sie landen nur auf deinem Gerät in `/etc/jarvis/.env` (nur für Jarvis lesbar).
+
+Voraussetzungen: Debian 12/13, Ubuntu 22.04+ oder Raspberry Pi OS (64 bit), mindestens 3 GB RAM (4 GB+ empfohlen). Für das Gehirn brauchst du ein **Claude-Abo** (Pro/Max). Der Installer richtet die Claude-CLI ein. Anmelden musst du dich einmal selbst:
+
+```bash
+sudo -u jarvis -i claude      # dann /login, danach /exit
+sudo systemctl restart jarvis-core
+```
+
+Ohne Rückfragen (zum Beispiel für Skripte): `curl -fsSL …/install.sh | JARVIS_MODE=server JARVIS_YES=1 bash`. Zum **Aktualisieren** den Befehl einfach noch mal ausführen, deine Einstellungen bleiben erhalten.
+
+### Windows
+
+PowerShell **als Administrator** öffnen:
+
+```powershell
+irm https://raw.githubusercontent.com/itsrealcraftguy/jarvis/main/install.ps1 | iex
+```
+
+Jarvis braucht Linux. Unter Windows richtet das Skript **WSL2 mit Debian** ein, macht Jarvis im Heimnetz erreichbar (Ports 8080/8443, nur privates Netz) und startet ihn beim Anmelden automatisch. Auch hier gilt: Ist der PC aus, ist Jarvis weg. Hast du einen Server, führ dort den Linux-Befehl aus.
+
+### Nach der Installation
+
+- **Kontrollzentrum:** `http://<IP>:8080/control?k=<DASH_KEY>`. Der Installer zeigt dir den fertigen Link.
+- **Handy-App / Assistent:** `https://<IP>:8443/app?k=<DASH_KEY>`. Die Android-App liegt in `clients/android`.
+- **WhatsApp koppeln:** Schreib Jarvis „WhatsApp koppeln“ oder nutze das Kontrollzentrum.
+- **Telefon:** Lege in der FRITZ!Box ein IP-Telefon an und trag Benutzer und Passwort beim Installer ein. Der Installer baut dafür pjsua2 (10–15 Minuten).
+- **Lampen:** Trag sie in `/etc/jarvis/lights.json` ein. Als Vorlage dient `deploy/lights.example.json`.
+- **3D-Gehirn (optional):** `tools/gifti2bin.py` erzeugt `jarvis/hud/lib/brain.bin` aus dem fsaverage5-Datensatz (nilearn). Beachte dabei die FreeSurfer-Lizenz.
+- **PC-Client (Linux/KDE):** Sprechtaste, PC-Steuerung und Überwachung in `clients/pc`, als `systemd --user`-Dienste.
+
+Log: `sudo journalctl -u jarvis-core -f` · Einstellungen: `/etc/jarvis/.env` und `/etc/jarvis/config.yaml`
+
+Der Code stammt aus einem laufenden Privatsystem. Pfade, Hostnamen (`fritz.box`, `homematic.local`) und Beispielwerte musst du gegebenenfalls anpassen.
 
 ## Hinweise
 
