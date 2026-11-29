@@ -1,5 +1,7 @@
 # Jarvis
 
+*von [itsrealcraftguy](https://github.com/itsrealcraftguy) · Apache 2.0 · Nutzung erlaubt mit Namensnennung*
+
 Ein selbst gehosteter, deutschsprachiger Sprachassistent im Stil eines Butlers: Er sagt „Boss“ und antwortet kurz und ehrlich.
 Das Gehirn läuft auf einem kleinen Heimserver (VM). Clients sind der PC, Telegram, WhatsApp, das normale Telefon (SIP über eine FRITZ!Box) und ein Echo Show mit eigenem Launcher.
 Als Sprachmodell dient die Claude-CLI mit Abo-Login, ein API-Key ist nicht nötig. Einfache Dinge erledigt ein lokaler Intent-Router ohne Cloud.
@@ -117,4 +119,8 @@ Der Code stammt aus einem laufenden Privatsystem. Pfade, Hostnamen (`fritz.box`,
 
 ## Lizenz
 
-MIT, siehe [LICENSE](LICENSE).
+[Apache License 2.0](LICENSE). Du darfst Jarvis frei nutzen, verändern und weitergeben, auch kommerziell. Bedingung: Nenne den Ursprung. Liefere dazu die Datei [NOTICE](NOTICE) mit und schreib sichtbar dazu, zum Beispiel in deine README oder in die App:
+
+> Basiert auf „Jarvis“ von [itsrealcraftguy](https://github.com/itsrealcraftguy/jarvis)
+
+© 2026 itsrealcraftguy
