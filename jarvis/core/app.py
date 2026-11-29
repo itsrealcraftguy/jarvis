@@ -727,7 +727,7 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
             _fi, _note = _follow_image(device)
             if _fi: _imgs = [_fi]; prompt = prompt.replace("Boss: " + text, _note + "Boss: " + text)
         if on_sentence and voice: out = await claude_bridge.ask_stream(prompt, effort="low", on_sentence=on_sentence, on_tool=on_tool, images=_imgs)
-        else: out, _ = await claude_bridge.ask(prompt, effort="low" if device == "phone" else "medium", images=_imgs)
+        else: out, _ = await claude_bridge.ask(prompt, effort="low" if device == "phone" else "medium", images=_imgs, on_tool=on_tool)
         from jarvis.core import proactive; proactive.count('claude')
         out = out or "Da bin ich gerade überfragt, Boss."
         if voice:                                              # gesprochen nicht zu lang: hoechstens ~5 Saetze / 520 Zeichen
@@ -1275,14 +1275,54 @@ async def edge_speak(ws, text: str):
     async for chunk in tts.synth_stream(text): await ws.send_bytes(chunk)
     await ws.send_json({"type": "audio_end"})
 
+PC_TOOL_PHRASE = {"pc_bildschirm": "Warte kurz, ich schau auf deinen Bildschirm.", "pc_klicken": "Ich klick mal drauf.", "pc_tippen": "Ich tipp das ein.",
+                  "pc_oeffnen": "Ich mach das mal auf.", "pc_status": "Ich check mal deinen PC.", "musik_verlauf": "Ich schau in deinen Musikverlauf.",
+                  "kalender_termine": "Moment, ich schau in deinen Kalender.", "kalender_eintragen": "Ich trag das ein.", "stundenplan": "Ich schau in deinen Stundenplan.",
+                  "proben_und_tests": "Ich schau nach deinen Proben.", "hausaufgaben": "Ich schau bei den Hausaufgaben.", "gmail_suchen": "Ich schau in deine Mails.",
+                  "gmail_lesen": "Ich les die Mail kurz.", "whatsapp_vorschlagen": "Ich schreib die Nachricht.", "jarvis_befehl": "Ich kümmer mich drum.",
+                  "WebSearch": "Ich such das kurz raus.", "web_search": "Ich such das kurz raus.", "WebFetch": "Ich les mir das kurz durch.", "web_fetch": "Ich les mir das kurz durch."}
+PC_KEEPALIVE = ["Bin noch dran, Boss.", "Dauert noch einen Moment.", "Fast fertig."]
+
+async def _pc_say(ws, text: str):
+    """Kurzen Satz am PC in der Konrad-Stimme sprechen (kurze Saetze landen im Cache, kosten dann nichts)."""
+    from jarvis.voice import eleven
+    if not eleven.active(text): return
+    try:
+        await ws.send_json({"type": "audio_start", "rate": 24000})
+        try:
+            async for c in eleven.stream(text): await ws.send_bytes(c)
+        finally: await ws.send_json({"type": "audio_end"})
+    except Exception as e: log.warning("pc zwischensatz: %s %r", type(e).__name__, e)
+
 async def do_command(ws, text: str, device: str, echo: bool):
     await hud_push({"type": "mode", "mode": "thinking", "say": text}); t0 = time.time()
-    reply = await answer(text, device); log.info("antwort %r (%.1fs)", reply, time.time() - t0)
+    on_tool = None; keep = None; plock = asyncio.Lock(); ps = {"last": 0.0, "start": time.time(), "said": set(), "k": 0}
+    if device == "pc":                                      # Zwischensaetze: sagen, was er gerade macht (hoechstens alle 7 s, jeder nur einmal)
+        async def _say(ph):
+            async with plock: await _pc_say(ws, ph)
+        async def on_tool(name):
+            ph = PC_TOOL_PHRASE.get(name.split("__")[-1])
+            if not ph or ph in ps["said"] or time.time() - ps["last"] < 7: return
+            ps["said"].add(ph); ps["last"] = time.time(); asyncio.create_task(_say(ph))
+        async def _keepalive():
+            await asyncio.sleep(3)
+            if not ps["said"] and not ps["last"]:              # nach 3 s noch nichts gesagt -> kurz melden
+                ps["last"] = time.time(); ps["said"].add("Moment, ich schau mal."); await _say("Moment, ich schau mal.")
+            while True:
+                await asyncio.sleep(3)
+                if time.time() - max(ps["last"], ps["start"]) >= 15:
+                    ps["last"] = time.time(); await _say(PC_KEEPALIVE[ps["k"] % len(PC_KEEPALIVE)]); ps["k"] += 1
+        keep = asyncio.create_task(_keepalive())
+    try: reply = await answer(text, device, on_tool=on_tool)
+    finally:
+        if keep: keep.cancel()
+    log.info("antwort %r (%.1fs)", reply, time.time() - t0)
     if reply is None:
         await ws.send_json({"type": "silent"}); await hud_push({"type": "mode", "mode": "idle", "say": ""}); return
     await ws.send_json({"type": "reply", "text": reply, "heard": text, "mute": state.muted()})
     if device == "pc":                                      # PC (Sprechtaste): Konrad-Stimme (ElevenLabs), sonst Server-Stimme
         await hud_push({"type": "speak", "env": [], "text": reply})
+        async with plock: pass                              # laufenden Zwischensatz erst fertig sprechen lassen
         from jarvis.voice import eleven
         if eleven.active(reply):
             sent = 0

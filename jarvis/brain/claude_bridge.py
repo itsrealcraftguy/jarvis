@@ -44,13 +44,13 @@ async def prewarm(efforts=("low", "medium")):
         if e and (e[0].returncode is not None or time.time() - e[1] > POOL_MAX_AGE): _POOL.pop(key, None); _kill(e[0]); e = None
         if not e: await _refill(key, 0)
 
-async def ask(prompt: str, context: str | None = None, resume: str | None = None, effort: str = "medium", images=None) -> tuple[str, str | None]:
+async def ask(prompt: str, context: str | None = None, resume: str | None = None, effort: str = "medium", images=None, on_tool=None) -> tuple[str, str | None]:
     if context is None:
         from jarvis.brain import knowledge; context = knowledge.search(prompt)
     if time.time() < limited_until():
         raise RuntimeError("claude_limit")
     if not resume:                                   # schneller Weg ueber vorgewaermten Prozess, voller Text mit Absaetzen
-        return await ask_stream(prompt, context=context or "", effort=effort, max_sent=10**6, max_chars=10**9, final_text=True, images=images), None
+        return await ask_stream(prompt, context=context or "", effort=effort, max_sent=10**6, max_chars=10**9, final_text=True, images=images, on_tool=on_tool), None
     cmd = [os.path.expanduser("~/.local/bin/claude"), "-p", "--model", "claude-sonnet-5-5", "--effort", effort,
            "--output-format", "json", "--system-prompt", PROMPT, "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch", "WebFetch", "mcp__jarvis", "--mcp-config", "/etc/jarvis/mcp.json", "--strict-mcp-config", "--no-session-persistence" if not resume else "--resume"]
     if resume: cmd.append(resume)
