@@ -87,6 +87,20 @@ def route(text: str, device: str = 'pc'):
         if len(num) < 6: return "Die Nummer ist zu kurz, Boss."
         p = _s.get("guard_pass", {}) or {}; p[num[-9:]] = _t.time() + 24 * 3600; _s.put("guard_pass", p)
         return f"Alles klar. Wenn {num} in den nächsten 24 Stunden nochmal anruft, nehme ich ab und beantworte genau eine Frage, nichts Privates. Danach lege ich auf und sag dir, was gefragt wurde."
+    from jarvis.integrations import playlists as _pl
+    if _pl.LINK.search(raw) and device != "echo":                        # Spotify-Link geschickt -> Playlist merken
+        mn = re.search(r"(?:heißt|namens|name|als)\s*[:„\"]?\s*([^\n„\"“]+?)[“\"]?\s*(?:https?://|$)", raw, re.I)
+        n = _pl.remember(raw, mn.group(1).strip() if mn else None)
+        if n: return f"Gemerkt: Playlist „{n}“. Sag einfach „spiel meine Playlist {n}“."
+    if re.search(r"(welche|meine) playlists?\b.{0,15}(kennst|hast|gibt)|(liste|zeig).{0,10}meine playlists", t): return _pl.listing()
+    mv = re.search(r"vergiss (?:die |meine )?playlist (.+)", t)
+    if mv: return _pl.forget(mv.group(1))
+    mp = re.match(r"(?:spiel|spiele|mach|leg|starte?)\w*\s+(?:mir\s+)?(?:mal\s+)?(?:(?:meine|die|unsere)\s+)?(?:playlist|liste)\s+(.+?)(?:\s+(?:an|ab|auf))?$", t) \
+        or re.match(r"(?:spiel|spiele|mach|leg|starte?)\w*\s+(?:mir\s+)?(?:mal\s+)?meine\s+(.+?)\s+playlist(?:\s+(?:an|ab))?$", t)
+    if mp and device != "echo":
+        hit = _pl.match(mp.group(1))
+        if hit: return ("music", "play", {"query": hit[0], "uri": hit[1]}, "")
+        if re.search(r"\bmeine\b", t): return f"Die Playlist „{mp.group(1)}“ kenne ich noch nicht, Boss. Schick mir in Spotify Teilen → Link kopieren, dann merk ich sie mir. " + (_pl.listing() if _pl._all() else "")
     m = re.search(r"spotify[- ]?(schlüssel|key|zugang\w*)\s*:?\s*([a-f0-9]{32})\s+([a-f0-9]{32})", raw, re.I)
     if m:
         from jarvis.integrations import spotapi as _sa

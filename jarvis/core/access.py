@@ -11,7 +11,7 @@ def _owner() -> str: return os.environ.get("OWNER_NAME", "meinem Besitzer")
 PRIVATE = re.compile(r"termin|kalender|mail|nachricht|whatsapp|schreib\w*\s+(an|dem|der|den|ihm|ihr|mama|papa|oma|opa)\b|\bsend\w*\s+(an|dem|der|den)|antwort\w* (an|auf)|ruf\w* .{0,20}an|anruf|kontakt|standort|wo bin|wo ist (der |die )?boss|"
                      r"bestätigungscode|verifizierungs|code (aus|von|in)|passwort|pin\b|note[n]?\b|schnitt|geld|ausgab|ausgegeben|taschengeld|gesund|geschlafen|schlaf|sport|hausaufgabe|probe|schulaufgabe|stundenplan|"
                      r"erinner|liste|einkauf|auftrag|nachtschicht|pc\b|computer|rechner|bildschirm|profilbild|status|gedächtnis|weißt du über|merk dir|vergiss|notiz|"
-                     r"geburtstag|follow|wartest|beobacht|überwach|not-?aus|protokoll|was hast du heute|lernmodus|lernzeit|stimme\b|gastmodus|modus|durchlass|lass .{0,25}durch|spotify[- ]?(schlüssel|key)", re.I)
+                     r"geburtstag|follow|wartest|beobacht|überwach|not-?aus|protokoll|was hast du heute|lernmodus|lernzeit|stimme\b|gastmodus|modus|durchlass|lass .{0,25}durch|spotify[- ]?(schlüssel|key)|open\.spotify\.com|vergiss (die |meine )?playlist", re.I)
 LOCAL_FAMILY = re.compile(r"\b(licht|lampe|lampen|heller|dunkler|dimm|spiel|musik|song|lied|pause|weiter|lauter|leiser|nächste[rns]? (song|lied)|timer|wecker|"
                           r"wetter|regen|temperatur|wie spät|uhrzeit|welcher tag|datum|s-?bahn|bus\b|zug|abfahrt|verbindung|wie komm|ferien|schultage)\b", re.I)
 LOCAL_GUEST = re.compile(r"\b(wetter|regen|wie spät|uhrzeit|welcher tag|datum|s-?bahn|bus\b|zug|abfahrt|verbindung|wie komm|ferien|schultage)\b", re.I)

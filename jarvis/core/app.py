@@ -644,7 +644,7 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
         if not CLIENTS.get("pc"): return "Dein PC ist gerade nicht an, Boss, da läuft kein Spotify."
         _, cmd, args, _x = r
         if cmd == "play" and args.get("query"):
-            q = args["query"]; cache = state.get("spotify_cache", {}) or {}; uri = cache.get(q.lower())
+            q = args["query"]; cache = state.get("spotify_cache", {}) or {}; uri = args.get("uri") or cache.get(q.lower())
             if not uri:                                      # 1) offizielle Spotify-Suche (schnell, ohne KI)
                 try:
                     from jarvis.integrations import spotapi
