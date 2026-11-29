@@ -86,14 +86,38 @@ def stt(pcm: bytes) -> str:
     from jarvis.voice import stt as S
     t0 = time.time(); r = S.transcribe_phone(pcm, prompt=PHONE_PROMPT); log.info("STT lokal %.2fs: %r", time.time() - t0, r); return r
 
+def _send_call_recording(pcm: bytes, who: str):
+    """Aufnahme als Sprachnachricht an den Boss (WhatsApp, Jarvis-Nummer); Telegram als Reserve."""
+    import subprocess
+    try:
+        a = np.frombuffer(pcm, dtype=np.int16).astype(np.float32); sec = len(a) / SR
+        ch = np.array_split(np.abs(a), 64); rms = np.array([float(np.sqrt(np.mean(c ** 2))) if len(c) else 0.0 for c in ch]); wave = (rms / (rms.max() or 1) * 100).astype(int).tolist()
+        ogg = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "s16le", "-ar", str(SR), "-ac", "1", "-i", "pipe:0", "-ar", "48000", "-c:a", "libopus", "-b:a", "32k", "-application", "voip", "-f", "ogg", "pipe:1"],
+                             input=pcm, capture_output=True, check=True).stdout
+        from jarvis.integrations import whatsapp
+        notify.text(f"🎙️ Aufnahme des Anrufs von {who} ({int(sec // 60)}:{int(sec % 60):02d} min):")
+        if not whatsapp.bot_voice_ogg(ogg, sec, wave): log.warning("Aufnahme: WhatsApp-Versand fehlgeschlagen")
+    except Exception as e: log.warning("Anrufaufnahme: %s", str(e)[:120])
+
 class Port(pj.AudioMediaPort):
     def __init__(self):
         super().__init__(); self.rx = queue.Queue(); self.tx = bytearray(); self.lock = threading.Lock()
         f = pj.MediaFormatAudio(); f.type = pj.PJMEDIA_TYPE_AUDIO; f.init(pj.PJMEDIA_FORMAT_PCM, SR, 1, 20000, 16, 0, 0)
         self.createPort("jarvis", f)
     def onFrameReceived(self, frame):
-        try: self.rx.put_nowait(bytes(bytearray(b & 0xFF for b in frame.buf)))
+        try:
+            b = bytes(bytearray(x & 0xFF for x in frame.buf)); self.rx.put_nowait(b)
+            if getattr(self, "rec", None) is not None: self.rec["rx"].append(b)
         except Exception: pass
+    def start_rec(self): self.rec = {"rx": [], "tx": []}
+    def stop_rec(self) -> bytes:
+        """Beide Seiten zusammenmischen (je 20-ms-Rahmen) -> PCM 16 kHz mono."""
+        r = getattr(self, "rec", None); self.rec = None
+        if not r: return b""
+        n = max(len(r["rx"]), len(r["tx"]))
+        def arr(L): return np.concatenate([np.frombuffer(x.ljust(FRAME * 2, b"\x00")[:FRAME * 2], dtype=np.int16) for x in L] + [np.zeros(FRAME * (n - len(L)), np.int16)]).astype(np.int32)
+        if n == 0: return b""
+        return np.clip(arr(r["rx"]) + arr(r["tx"]), -32768, 32767).astype(np.int16).tobytes()
     def onFrameRequested(self, frame):
         now = time.time(); self.dt = getattr(self, "dt", []); 
         if getattr(self, "_t", None): self.dt.append(now - self._t)
@@ -101,6 +125,7 @@ class Port(pj.AudioMediaPort):
         with self.lock:
             chunk = bytes(self.tx[:FRAME * 2]); del self.tx[:FRAME * 2]
         if len(chunk) < FRAME * 2: chunk += b"\x00" * (FRAME * 2 - len(chunk))
+        if getattr(self, "rec", None) is not None: self.rec["tx"].append(chunk)
         bv = pj.ByteVector(); [bv.append(x) for x in chunk]; frame.buf = bv; frame.size = len(chunk); frame.type = pj.PJMEDIA_FRAME_TYPE_AUDIO
     def speak(self, pcm: bytes):
         with self.lock: self.tx += pcm
@@ -231,7 +256,8 @@ class Call(pj.Call):
             time.sleep(1.2)
             while not self.port.rx.empty(): self.port.rx.get_nowait()
             owner = os.environ.get("OWNER_NAME", "meinem Besitzer")
-            self.port.speak(say_pcm(f"Hallo, hier ist Jarvis, der Assistent von {owner}. Du darfst mir eine Frage stellen. Was möchtest du wissen?")); self.wait_speech_done()
+            self.port.start_rec()                                   # Aufnahme nur mit Ansage (§ 201 StGB) - wer nicht will, legt auf
+            self.port.speak(say_pcm(f"Hallo, hier ist Jarvis, der Assistent von {owner}. Hinweis: Das Gespräch wird aufgezeichnet und an {owner} geschickt. Du darfst mir eine Frage stellen. Was möchtest du wissen?")); self.wait_speech_done()
             floor = 150.0; buf = []; voiced = 0; silent = 0; started = False; t0 = time.time()
             while self.active and time.time() - t0 < 25:
                 try: fr = self.port.rx.get(timeout=0.5)
@@ -256,7 +282,9 @@ class Call(pj.Call):
             self.port.speak(say_pcm(f"Ich sag {owner}, dass du angerufen hast. Tschüss!")); self.wait_speech_done(); time.sleep(0.4)
         except Exception as ex: log.warning("Gast-Anruf: %s", ex)
         finally:
+            time.sleep(0.3); rec = self.port.stop_rec() if self.port else b""
             self.hang()
+            if len(rec) > SR * 2 * 2: threading.Thread(target=_send_call_recording, args=(rec, who), daemon=True).start()
             msg = f"📞 {who} hat angerufen (einmal freigegeben)." + (f"\nFrage: „{q[:200]}“\nMeine Antwort: „{ans[:300]}“" if q else " Es kam keine verständliche Frage.") + "\nDie Freigabe ist jetzt verbraucht."
             threading.Thread(target=lambda: notify.text(msg), daemon=True).start()
     def talk(self):
