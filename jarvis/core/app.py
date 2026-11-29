@@ -645,13 +645,23 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
         _, cmd, args, _x = r
         if cmd == "play" and args.get("query"):
             q = args["query"]; cache = state.get("spotify_cache", {}) or {}; uri = cache.get(q.lower())
-            if not uri:
+            if not uri:                                      # 1) offizielle Spotify-Suche (schnell, ohne KI)
+                try:
+                    from jarvis.integrations import spotapi
+                    uri = await asyncio.to_thread(spotapi.search, q)
+                    if uri: cache[q.lower()] = uri; state.put("spotify_cache", dict(list(cache.items())[-100:]))
+                except Exception as e: log.warning("spotify api: %s", str(e)[:80])
+            if not uri:                                      # 2) Claude sucht den Link
                 try:
                     out, _ = await claude_bridge.ask(f"Finde auf Spotify den passendsten Treffer für: „{q}“. Ist es ein Song, nimm den Song; ist es ein Künstler, nimm die offizielle „This Is <Künstler>“-Playlist (sonst seinen bekanntesten Song); ist es eine Stimmung/ein Genre, nimm eine passende Spotify-Playlist. Antworte NUR mit der open.spotify.com-URL, sonst nichts.", context="", effort="low")
                     mu = re.search(r"open\.spotify\.com/(?:intl-[a-z]+/)?(track|album|playlist|artist)/([A-Za-z0-9]{22})", out or "")
                     if mu: uri = f"spotify:{mu.group(1)}:{mu.group(2)}"; cache[q.lower()] = uri; state.put("spotify_cache", dict(list(cache.items())[-100:]))
                 except Exception as e: log.warning("spotify suche: %s", str(e)[:80])
-            if not uri: return f"Zu „{q}“ hab ich auf Spotify nichts gefunden, Boss."
+            if not uri:
+                from jarvis.integrations import spotapi as _sa
+                if time.time() < claude_bridge.limited_until() and not _sa.available():
+                    return f"Ich kann gerade nicht nach „{q}“ suchen, Boss: mein Claude-Kontingent ist leer und die Spotify-Suche ist noch nicht eingerichtet. Läuft schon was, sag einfach „weiter“."
+                return f"Zu „{q}“ hab ich auf Spotify nichts gefunden, Boss."
             res = await pc_call("spotify", {"cmd": "open", "uri": uri}, timeout=40)
         else: res = await pc_call("spotify", dict(args, cmd=cmd))
         if not res.get("ok"): return "Spotify am PC reagiert gerade nicht, Boss."
@@ -664,6 +674,7 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
         except Exception: pass
         if cmd == "status": return (f"Gerade läuft {now}." if x.get("status") == "Playing" else f"Pausiert: {now}.") if now else "Gerade läuft nichts."
         if cmd == "pause": return "Pausiert."
+        if cmd == "volstep": state.put("last_vol", {"d": args.get("delta", 0), "t": time.time()})
         if cmd in ("volume", "volstep"): return f"Lautstärke {round(float(x.get('volume') or 0) * 100)} Prozent."
         if r[2].get("query") and state.get("music_hist") and (state.get("music_hist") or [""])[-1] == r[2]["query"]: return f"Passend zur Lage: {r[2]['query']}. Läuft: {now}." if now else f"Passend zur Lage: {r[2]['query']}."
         return f"Läuft: {now}." if now else "Läuft."

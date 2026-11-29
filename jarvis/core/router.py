@@ -87,6 +87,11 @@ def route(text: str, device: str = 'pc'):
         if len(num) < 6: return "Die Nummer ist zu kurz, Boss."
         p = _s.get("guard_pass", {}) or {}; p[num[-9:]] = _t.time() + 24 * 3600; _s.put("guard_pass", p)
         return f"Alles klar. Wenn {num} in den nächsten 24 Stunden nochmal anruft, nehme ich ab und beantworte genau eine Frage, nichts Privates. Danach lege ich auf und sag dir, was gefragt wurde."
+    m = re.search(r"spotify[- ]?(schlüssel|key|zugang\w*)\s*:?\s*([a-f0-9]{32})\s+([a-f0-9]{32})", raw, re.I)
+    if m:
+        from jarvis.integrations import spotapi as _sa
+        return ("✅ Spotify-Suche eingerichtet, Boss. Ab jetzt finde ich Songs auch ohne Claude, und schneller. Du kannst deine Nachricht mit den Schlüsseln jetzt löschen."
+                if _sa.save_keys(m.group(2), m.group(3)) else "Die Spotify-Schlüssel funktionieren nicht, Boss. Prüf Client-ID und Secret in deiner Spotify-App.")
     from jarvis.integrations import transit as _tr
     _c = _tr.parse(t)
     if _c: return ("transit",) + _c
@@ -117,11 +122,19 @@ def route(text: str, device: str = 'pc'):
         if re.fullmatch(r"((meine|die|mal|bitte|jetzt|wieder|einfach|doch)\s+)*(musik|mukke|song|lied|playlist|sachen)?\s*(weiter|wieder|ab|an|fort)?(\s+bitte)?", q):
             return ("music", "play", {}, "")          # "spiel (meine Musik) weiter" = fortsetzen, nicht suchen
         if not re.match(r"^(mit mir|was mit mir|ein spiel|minecraft)\b", q): return ("music", "play", {"query": q}, "")
+    mnb = re.fullmatch(r"(?:noch\s+)?(?:ein\s+)?(?:bisschen|bissl|bissel|stück|stückchen|etwas|mal|klein wenig)(?:\s+(?:mehr|noch))?(?:\s+(lauter|leiser))?(?:\s+bitte)?|noch\s+(lauter|leiser)(?:\s+bitte)?", t)
+    if mnb and device != "echo":                      # "noch ein bisschen" direkt nach lauter/leiser -> nochmal in dieselbe Richtung
+        import time as _t
+        lv = __import__("jarvis.core.state", fromlist=["x"]).get("last_vol") or {}
+        word = mnb.group(1) or mnb.group(2) if mnb.lastindex else None
+        if word or (lv and _t.time() - lv.get("t", 0) < 180):
+            d = (0.08 if word == "lauter" else -0.08) if word else (0.08 if lv.get("d", 0) > 0 else -0.08)
+            return ("music", "volstep", {"delta": d}, "")
     if device != "echo" and (re.search(r"\b(spotify|musik|song|lied|track|playlist)\b", t) or re.fullmatch(r"(pause|weiter|nächster|skip|was läuft( gerade)?|wer singt( das)?)", t)):
         if re.search(r"was (läuft|hör ich|spielt|ist das für ein)|welche[rs]? (song|lied|track)|wer singt|wie heißt (der song|das lied)", t): return ("music", "status", {}, "")
         if re.search(r"\b(nächste[rns]?|skip|skippe?|überspring\w*|anderen? (song|lied))\b", t): return ("music", "next", {}, "")
         if re.search(r"\b(vorherige[rns]?|zurück|letzten? (song|lied) nochmal)\b", t): return ("music", "previous", {}, "")
-        mv = re.search(r"lautstärke\s+(?:auf\s+)?(\d{1,3})", t)
+        mv = re.search(r"lautstärke\s+(?:auf\s+)?(\d{1,3})", t) or re.search(r"(?:auf|zu)\s+(\d{1,3})\s*(?:%|prozent)", t)
         if mv: return ("music", "volume", {"value": min(100, int(mv.group(1))) / 100}, "")
         if re.search(r"\blauter\b", t): return ("music", "volstep", {"delta": .12}, "")
         if re.search(r"\bleiser\b", t): return ("music", "volstep", {"delta": -.12}, "")
