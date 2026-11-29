@@ -10,6 +10,8 @@ import android.os.Bundle;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.SslErrorHandler;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -28,13 +30,17 @@ public class AssistActivity extends Activity {
         web.setBackgroundColor(Color.TRANSPARENT);
         setContentView(web);
         WebSettings s = web.getSettings();
-        s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setMediaPlaybackRequiresUserGesture(false); s.setAllowFileAccess(false);
+        s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setMediaPlaybackRequiresUserGesture(false); s.setAllowFileAccess(true);   // nur fuer die eingebaute Offline-Seite (assets)
         web.addJavascriptInterface(new Object() {
             @JavascriptInterface public void close() { runOnUiThread(() -> finish()); }
+            @JavascriptInterface public void retry() { runOnUiThread(() -> load()); }
         }, "JarvisNative");
         web.setWebViewClient(new WebViewClient() {
             @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) {
                 if (MainActivity.pinned(e.getCertificate()) && e.getUrl().startsWith(BuildConfig.URL.substring(0, BuildConfig.URL.indexOf("/app")))) h.proceed(); else h.cancel();
+            }
+            @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError err) {
+                if (r.isForMainFrame()) v.loadUrl("file:///android_asset/offline.html");     // eigene Meldung, nie Adresse/Schluessel zeigen
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -43,8 +49,9 @@ public class AssistActivity extends Activity {
                 if (hasPerms()) r.grant(r.getResources()); else { pending = r; requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA}, 2); }
             }
         });
-        web.loadUrl(BuildConfig.URL + "?k=" + BuildConfig.DASH_KEY + "&mini=1&auto=1");
+        load();
     }
+    private void load() { web.loadUrl(BuildConfig.URL + "?k=" + BuildConfig.DASH_KEY + "&mini=1&auto=1"); }
     private boolean hasPerms() { return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] g) {
         if (pending != null) { if (hasPerms()) pending.grant(pending.getResources()); else pending.deny(); pending = null; }
