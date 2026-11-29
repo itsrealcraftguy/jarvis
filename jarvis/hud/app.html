@@ -86,24 +86,27 @@ async function jarvisListen(){if(busy||recording)return;await recStart(true)}
 window.jarvisListen=jarvisListen;
 async function recStart(isAuto){
   if(busy)return;try{
-  if(!micS)micS=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}});
+  if(!micS)micS=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
   ac=ac||new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
   const src=ac.createMediaStreamSource(micS);proc=ac.createScriptProcessor(4096,1,1);chunks=[];
-  auto=isAuto?{t0:Date.now(),voiced:0,lastVoice:0,floor:0.01}:null;
+  auto=isAuto?{t0:Date.now(),voiced:0,lastVoice:0,floor:1,peak:0}:null;
+  if(isAuto&&navigator.vibrate)navigator.vibrate(30);                       // kurzes Vibrieren: jetzt reden
   proc.onaudioprocess=e=>{if(!recording)return;const d=new Float32Array(e.inputBuffer.getChannelData(0));chunks.push(d);
     {let q=0;for(let i=0;i<d.length;i+=4)q+=d[i]*d[i];setLevel(Math.sqrt(q/(d.length/4)))}
     if(auto){let s=0;for(let i=0;i<d.length;i++)s+=d[i]*d[i];const r=Math.sqrt(s/d.length),now=Date.now();
-      if(now-auto.t0<400){auto.floor=Math.max(auto.floor,r*1.5);return}
-      if(r>Math.max(0.02,auto.floor*2.2)){auto.voiced++;auto.lastVoice=now}
-      if((auto.voiced>3&&now-auto.lastVoice>1200)||now-auto.t0>15000||(auto.voiced<=3&&now-auto.t0>6000))recStop()}};
+      auto.peak=Math.max(auto.peak,r);
+      if(now-auto.t0<350)auto.floor=Math.min(auto.floor,r);                   // Grundrauschen = LEISESTER Moment (sofort losreden stoert nicht)
+      const fl=Math.min(auto.floor>0.5?0.004:auto.floor,0.01),thr=Math.max(0.007,fl*3);
+      if(r>thr){auto.voiced++;auto.lastVoice=now}
+      if((auto.voiced>2&&now-auto.lastVoice>1300)||now-auto.t0>15000||(auto.voiced<=2&&now-auto.t0>7000))recStop()}};
   src.connect(proc);proc.connect(ac.destination);recording=true;$("#talk").classList.add("rec");$("#talk").textContent="HÖRE";st(isAuto?"Ich höre …":"");miniState("listen","Ich höre …");clearTimeout(miniT);
   if(navigator.vibrate)navigator.vibrate(20)}catch(e){st("Mikrofon geht nicht: "+e.message)}}
 function toPcm16(){const n=chunks.reduce((a,c)=>a+c.length,0),all=new Float32Array(n);let o=0;for(const c of chunks){all.set(c,o);o+=c.length}
   const r=ac.sampleRate/16000,m=Math.floor(n/r),out=new Int16Array(m);for(let i=0;i<m;i++){const v=all[Math.floor(i*r)];out[i]=Math.max(-1,Math.min(1,v))*32767}
   let b="";const u=new Uint8Array(out.buffer);for(let i=0;i<u.length;i+=32768)b+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return [btoa(b),m/16000]}
 async function recStop(){if(!recording)return;recording=false;$("#talk").classList.remove("rec");$("#talk").textContent="SPRECHEN";if(proc){proc.disconnect();proc=null}
-  const wasAuto=!!auto;const heard=auto?auto.voiced:9;auto=null;
-  const [pcm,sec]=toPcm16();if(wasAuto&&heard<=3){st(MINI?"Nichts gehört. Tipp auf den Kreis.":"Nichts gehört. Tipp auf den Knopf oder halt ihn.");miniState("");miniDone(5000);return}
+  const wasAuto=!!auto;const heard=auto?auto.voiced:9;const peak=auto?auto.peak:1;auto=null;
+  const [pcm,sec]=toPcm16();if(wasAuto&&heard<=2&&peak<0.006){st(MINI?"Nichts gehört. Tipp auf den Kreis.":"Nichts gehört. Tipp auf den Knopf oder halt ihn.");miniState("");miniDone(5000);return}
   if(sec<0.5){st("Zu kurz, halt den Knopf beim Sprechen.");return}send({pcm_b64:pcm})}
 const T=$("#talk");let downAt=0;
 T.addEventListener("pointerdown",e=>{e.preventDefault();if(recording&&auto){recStop();return}downAt=Date.now();recStart(false)});
