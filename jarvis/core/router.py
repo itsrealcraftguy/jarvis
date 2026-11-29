@@ -52,6 +52,25 @@ def route(text: str, device: str = 'pc'):
         from jarvis.integrations import climate; return climate.describe(t)
     if re.search(r"hör nicht zu|hoer nicht zu|sei still|stumm", t):
         state.put("mute_until", -1); return "Verstanden, Boss. Ich höre nicht mehr zu."
+    m = re.search(r"(?:das|die stimme)\s+(?:war|ist|eben war)\s+(?:meine?|mein)\s+(schwester|bruder|mama|mutter|papa|vater|oma|opa|cousine?|freundin|freund|kumpel|tante|onkel)\s*,?\s*([a-zäöüß]+)?", t)
+    if m:
+        from jarvis.voice import voiceid as _vi
+        name = (m.group(2) or m.group(1)).strip(); role = "familie" if m.group(1) not in ("freundin", "freund", "kumpel") else "gast_bekannt"
+        if _vi.enroll_last_unknown(name, "familie" if role == "familie" else "gast"):
+            return f"Alles klar, ich merk mir die Stimme von {name.capitalize()}. {'Sie' if m.group(1) in ('schwester','mama','mutter','oma','cousine','freundin','tante') else 'Er'} darf ab jetzt Allgemeines fragen{', Licht und Musik steuern' if role == 'familie' else ''}, aber nichts Privates von dir."
+        return "Ich hab in der letzten Stunde keine fremde Stimme gehört, Boss. Sag's mir direkt nachdem jemand Fremdes mit mir geredet hat."
+    if re.search(r"gast-?modus\s*(an|ein|aktivier)|besuch ist da|freunde sind da", t): __import__("jarvis.core.state", fromlist=["x"]).put("guest_mode", True); return "Gastmodus an, Boss. Ich sage am PC nichts Privates mehr laut und antworte nur dir mit privaten Sachen. Sag „Gastmodus aus“, wenn alle weg sind."
+    if re.search(r"gast-?modus\s*(aus|beenden|deaktivier)|besuch ist weg", t): __import__("jarvis.core.state", fromlist=["x"]).put("guest_mode", False); return "Gastmodus aus. Alles wieder normal."
+    if re.search(r"(welche|wessen) stimmen? (kennst|erkennst) du|wen erkennst du|stimm(en)?erkennung status|wie gut kennst du meine stimme", t):
+        from jarvis.voice import voiceid as _vi
+        P = _vi.people(); b = (P.get("boss") or {}).get("samples", 0)
+        others = [f"{n.capitalize()} ({p['role']})" for n, p in P.items() if n != "boss"]
+        return (f"Deine Stimme kenne ich aus {b} Sätzen" + (" und lerne noch" if b < _vi.BOSS_MIN else "") + ". " +
+                ("Außerdem kenne ich: " + ", ".join(others) + "." if others else "Andere Stimmen kenne ich noch nicht."))
+    m = re.search(r"vergiss die stimme (?:von )?([a-zäöüß]+)", t)
+    if m:
+        from jarvis.voice import voiceid as _vi
+        return f"Die Stimme von {m.group(1).capitalize()} ist vergessen." if _vi.forget(m.group(1)) else "Die Stimme kenne ich gar nicht."
     from jarvis.integrations import transit as _tr
     _c = _tr.parse(t)
     if _c: return ("transit",) + _c

@@ -193,7 +193,8 @@ async def announce(text: str, voice_telegram: bool = False):
     """Ansage: PC spricht mit seiner lokalen Stimme (Dylan), Echo bekommt Server-TTS; Telegram immer als Text."""
     try: await asyncio.to_thread(notify.text, text)
     except Exception as e: log.error("telegram: %s", e)
-    ws = CLIENTS.get("pc")
+    from jarvis.core import access as _acc
+    ws = CLIENTS.get("pc") if not _acc.guest_mode() else None
     if ws:                                   # PC spricht mit der Konrad-Stimme (ElevenLabs) - nur wenn genug Kontingent, sonst still (WhatsApp kommt ja)
         try:
             from jarvis.voice import eleven
@@ -1026,16 +1027,54 @@ async def api_app_talk(request: Request):
     if not _dash_ok(request): raise HTTPException(401)
     import base64
     body = await request.json(); text = (body.get("text") or "").strip()
+    ident = None
     if not text and body.get("pcm_b64"):
         from jarvis.voice import stt
-        try: text = await asyncio.to_thread(stt.transcribe_phone, base64.b64decode(body["pcm_b64"]))
+        pcm = base64.b64decode(body["pcm_b64"])
+        try: text = await asyncio.to_thread(stt.transcribe_phone, pcm)
         except Exception as e: log.warning("app stt: %s", str(e)[:80])
+        try:
+            from jarvis.voice import voiceid
+            from jarvis.core import access as _ac
+            if voiceid.available() and text: ident = await asyncio.to_thread(voiceid.identify, pcm, not _ac.guest_mode())   # im Gastmodus nichts dazulernen
+            if ident and ident.get("role") == "gast": await asyncio.to_thread(voiceid.remember_unknown, pcm)
+            log.info("Stimme: %s", ident)
+        except Exception as e: log.warning("voiceid: %s", str(e)[:80])
+    from jarvis.core import access
+    role, who = access.role_for(ident)
+    if access.guest_mode() and ident and ident.get("learning") is not None: role = "gast"     # Gastmodus + Profil noch nicht fertig: vorsichtig sein
+    if role != "boss" and text:
+        out = await _answer_restricted(text, role, who, body)
+        return await _app_reply(out, text, body)
     if not text and not body.get("img_b64"): return {"heard": "", "reply": "Hab dich nicht verstanden, Boss. Nochmal?"}
     if body.get("img_b64"):
         IMAGES.set([("image/jpeg", body["img_b64"])])
         text = "[Der Boss zeigt dir gerade live über die Handykamera, was vor ihm ist (Bild anbei), und spricht dabei mit dir. Antworte gesprochen, locker, ohne Listen oder Markdown, meist 1 bis 4 Sätze.] " + (text or "Was siehst du?")
     try: out = await answer(text, "whatsapp")
     finally: IMAGES.set(None)
+    return await _app_reply(out, text, body)
+
+async def _answer_restricted(text: str, role: str, who, body: dict) -> str:
+    """Familie/Gast: nur Erlaubtes; Claude ohne Werkzeuge; der Boss bekommt einen Hinweis bei unbekannten Stimmen."""
+    from jarvis.core import access, actions
+    from jarvis.brain import claude_bridge
+    d = access.decide(text, role); actions.log("App", f"[{who or role}] {text[:70]}")
+    if role == "gast" and time.time() - (state.get("unknown_voice_note", 0) or 0) > 1800:
+        state.put("unknown_voice_note", time.time())
+        try: await asyncio.to_thread(notify.text, f"👂 Eine Stimme, die ich nicht kenne, hat gerade über deine Jarvis-App gefragt: „{text[:120]}“. Ich hab nur Allgemeines beantwortet. Wenn du weißt, wer das war, sag z. B. „das war meine Schwester Lena“, dann merk ich mir die Stimme.")
+        except Exception: pass
+    if d == "deny": return access.deny_text(role, who)
+    if d == "local":
+        tok = LOCAL.set(True)
+        try:
+            out = await _answer(text, "whatsapp")
+            if out and not out.startswith("Diesen Befehl kenne ich nicht"): return out.replace(", Boss", "").replace(" Boss", "")
+        finally: LOCAL.reset(tok)
+    try: return await claude_bridge.ask_guest(text, access.guest_prompt(role, who)) or "Hm, da fällt mir gerade nichts ein."
+    except Exception as e: log.warning("guest ai: %s", str(e)[:80]); return "Da hänge ich gerade, frag gleich nochmal."
+
+async def _app_reply(out, text: str, body: dict) -> dict:
+    import base64
     out, _files = chat_out(out or "Da ist gerade was schiefgelaufen, Boss.")
     heard = re.sub(r"^\[.*?\]\s*", "", text)
     res = {"heard": heard, "reply": out}

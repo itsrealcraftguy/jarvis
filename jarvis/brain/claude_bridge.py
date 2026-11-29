@@ -129,3 +129,13 @@ async def _ask_stream_once(prompt: str, context: str | None = None, effort: str 
     if state["sent"] and not (final_text and state["final"]): return " ".join(state["sent"])
     if state["final"]: return re.sub(r"<(invoke|function_calls|parameter)[\s\S]*?(</\1>|$)", "", state["final"]).strip()
     raise RuntimeError("claude_error: leer")
+
+async def ask_guest(prompt: str, system: str, timeout: int = 90) -> str:
+    """Fuer Gaeste/Familie: Claude OHNE Jarvis-Werkzeuge (kein Kalender, keine Mails, kein WhatsApp), ohne Wissensspeicher, nur Websuche."""
+    if time.time() < limited_until(): raise RuntimeError("claude_limit")
+    cmd = [os.path.expanduser("~/.local/bin/claude"), "-p", "--model", "claude-sonnet-5-5", "--effort", "low", "--output-format", "json",
+           "--system-prompt", system, "--tools", "WebSearch", "--allowedTools", "WebSearch", "--strict-mcp-config", "--no-session-persistence"]
+    p = await asyncio.create_subprocess_exec(*cmd, prompt, cwd=WORK, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    out, err = await asyncio.wait_for(p.communicate(), timeout)
+    try: return (json.loads(out.decode(errors="ignore")).get("result") or "").strip()
+    except Exception: return ""
