@@ -1047,8 +1047,11 @@ async def api_app_talk(request: Request):
         out = await _answer_restricted(text, role, who, body)
         return await _app_reply(out, text, body)
     if ident and ident.get("learned_now"):
-        out = await answer(text, "whatsapp")
-        return await _app_reply((out or "") + "\n\n✅ Jetzt kenn ich deine Stimme, Boss. Andere bekommen ab sofort nichts Privates mehr.", text, body)
+        return await _app_reply("✅ Fertig, jetzt kenn ich deine Stimme, Boss! Andere bekommen ab sofort nichts Privates mehr. Sag „danke“, wenn du nichts mehr brauchst.", text, body)
+    if ident and ident.get("learning") is not None:                         # gefuehrtes Lernen: Stand + naechster Satz
+        from jarvis.voice import voiceid as _vi
+        n = ident["learning"]; nxt = _vi.SENTENCES[n % len(_vi.SENTENCES)]
+        return await _app_reply(f"{n} von {_vi.BOSS_MIN}. Sag jetzt: „{nxt}“", text, body)
     if not text and not body.get("img_b64"): return {"heard": "", "reply": "Hab dich nicht verstanden, Boss. Nochmal?"}
     if body.get("img_b64"):
         IMAGES.set([("image/jpeg", body["img_b64"])])

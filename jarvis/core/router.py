@@ -64,7 +64,7 @@ def route(text: str, device: str = 'pc'):
     if re.search(r"(lern|merk dir|trainier)\w*\s+(jetzt\s+)?(meine stimme|mich)\b|stimme (neu )?(lernen|anlernen)", t):
         from jarvis.voice import voiceid as _vi
         _vi.start_learning()
-        return "Okay, red jetzt einfach ein bisschen mit mir, zum Beispiel erzähl mir, was du heute so machst. Nach ein paar Sätzen kenne ich deine Stimme und sag Bescheid."
+        return f"Okay, ich lerne jetzt deine Stimme. Sprich mir {_vi.BOSS_MIN} Sätze nach. Der erste: „{_vi.SENTENCES[0]}“"
     if re.search(r"(welche|wessen) stimmen? (kennst|erkennst) du|wen erkennst du|stimm(en)?erkennung status|wie gut kennst du meine stimme", t):
         from jarvis.voice import voiceid as _vi
         P = _vi.people(); b = (P.get("boss") or {}).get("samples", 0)

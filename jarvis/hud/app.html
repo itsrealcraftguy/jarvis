@@ -86,7 +86,7 @@ let ac=null,micS=null,proc=null,chunks=[],recording=false,auto=null;
 let CONVO={on:false,rounds:0,follow:false};
 const BYE=/^(danke|dankeschön|danke dir|nein|nö|ne|nee|nix|nichts|passt|okay|ok|alles klar|tschüss|ciao|bye|gut|das war's|das wars|nichts mehr)\b/i;
 async function jarvisListen(){if(busy||recording)return;CONVO={on:true,rounds:0,follow:false};await recStart(true)}
-function followUp(){if(!CONVO.on||CONVO.rounds>=6||recording||busy){miniDone(4000);return}
+function followUp(){if(!CONVO.on||CONVO.rounds>=8||recording||busy){miniDone(4000);return}
   CONVO.rounds++;CONVO.follow=true;setTimeout(()=>{if(!recording&&!busy)recStart(true)},250)}
 window.jarvisListen=jarvisListen;
 async function recStart(isAuto){

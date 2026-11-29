@@ -80,6 +80,9 @@ def boss_ready() -> bool: return len((_load().get("boss") or {}).get("embs", [])
 
 # ---- Lernen NUR auf Ansage des Boss ("lern meine Stimme"), 10 Minuten lang ----
 LEARN_WIN = 600
+SENTENCES = ["Morgen fahre ich mit der S-Bahn nach München.", "Nach der Schule spiele ich gern Minecraft mit meinen Freunden.",
+             "Jarvis, wie wird das Wetter am Wochenende?", "Ich hätte heute Abend richtig Lust auf Pizza.",
+             "Erinnere mich bitte morgen früh an meine Hausaufgaben.", "Mach mal das Licht im Wohnzimmer etwas heller.", "Wann sind eigentlich die nächsten Ferien?"]
 def start_learning():
     from jarvis.core import state
     P = _load(); P.pop("boss", None); _save(P)                  # frisch anfangen
@@ -104,6 +107,7 @@ def identify(pcm16: bytes, trusted: bool = False) -> dict:
     P = _load(); boss = P.get("boss")
     if learning_active() and trusted:                                       # nur auf Ansage: "lern meine Stimme"
         _update(P, "boss", "boss", e); n = _prune(P["boss"]); _save(P)
+        from jarvis.core import state as _s; _s.put("voice_learn_until", time.time() + LEARN_WIN)          # jedes Stueck verlaengert das Fenster
         if n >= BOSS_MIN: _stop_learning(); return {"name": "boss", "role": "boss", "score": None, "learned_now": True}
         return {"name": "boss", "role": "boss", "score": None, "learning": n}
     if not boss or len(boss["embs"]) < BOSS_MIN:                            # noch kein Profil: wie bisher (alle = Boss), aber NICHTS lernen
