@@ -112,8 +112,11 @@ async def google_check():
         await asyncio.to_thread(google.creds); await asyncio.to_thread(google.cal().calendarList().list(maxResults=1).execute)
         pass                                   # App ist seit 28.11. 'In Produktion': kein 7-Tage-Ablauf mehr, gewarnt wird nur noch bei echtem Fehler
     except Exception as e:
+        msg = f"{type(e).__name__} {e}".lower()
+        if not re.search(r"invalid_grant|unauthorized|revoked|expired|invalid_client|401|403", msg):
+            log.warning("google check (kein Anmeldefehler, vermutlich Netz): %s", msg[:120]); return     # Netz weg != Anmeldung abgelaufen
         if time.time() - state.get("google_warned", 0) > 6 * 3600:
-            state.put("google_warned", time.time()); await asyncio.to_thread(notify.text, "🔑 Die Google-Anmeldung ist abgelaufen oder ungültig. Sag am PC „Hey Jarvis, Google neu anmelden“ und stimme im Firefox zu, Boss.")
+            state.put("google_warned", time.time()); await asyncio.to_thread(notify.text, "🔑 Die Google-Anmeldung ist abgelaufen oder ungültig. Schreib mir „Google neu anmelden“, wenn du am PC bist, und stimm im Firefox zu, Boss.")
         log.error("google_check: %s", str(e)[:120])
 
 async def _warm_edge():
