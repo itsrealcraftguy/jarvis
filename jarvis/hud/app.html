@@ -82,7 +82,12 @@ function snap(){if(!stream)return null;const v=$("#cam"),c=document.createElemen
 // ---- Mikrofon: 16 kHz PCM ----
 let ac=null,micS=null,proc=null,chunks=[],recording=false,auto=null;
 // Freihaendig (Handy-Assistent): hoert bis ca. 1,2 s Stille nach dem Sprechen, max. 15 s
-async function jarvisListen(){if(busy||recording)return;await recStart(true)}
+// Gespraech: nach der Antwort automatisch weiter zuhoeren (wie am Telefon), bis Stille oder "danke/nix/passt"
+let CONVO={on:false,rounds:0,follow:false};
+const BYE=/^(danke|dankeschön|danke dir|nein|nö|ne|nee|nix|nichts|passt|okay|ok|alles klar|tschüss|ciao|bye|gut|das war's|das wars|nichts mehr)\b/i;
+async function jarvisListen(){if(busy||recording)return;CONVO={on:true,rounds:0,follow:false};await recStart(true)}
+function followUp(){if(!CONVO.on||CONVO.rounds>=6||recording||busy){miniDone(4000);return}
+  CONVO.rounds++;CONVO.follow=true;setTimeout(()=>{if(!recording&&!busy)recStart(true)},250)}
 window.jarvisListen=jarvisListen;
 async function recStart(isAuto){
   if(busy)return;try{
@@ -90,7 +95,7 @@ async function recStart(isAuto){
   ac=ac||new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
   const src=ac.createMediaStreamSource(micS);proc=ac.createScriptProcessor(4096,1,1);chunks=[];
   auto=isAuto?{t0:Date.now(),voiced:0,lastVoice:0,floor:1,peak:0}:null;
-  if(isAuto&&navigator.vibrate)navigator.vibrate(30);                       // kurzes Vibrieren: jetzt reden
+  if(isAuto&&navigator.vibrate)navigator.vibrate(CONVO.follow?12:30);                       // kurzes Vibrieren: jetzt reden
   proc.onaudioprocess=e=>{if(!recording)return;const d=new Float32Array(e.inputBuffer.getChannelData(0));chunks.push(d);
     {let q=0;for(let i=0;i<d.length;i+=4)q+=d[i]*d[i];setLevel(Math.sqrt(q/(d.length/4)))}
     if(auto){let s=0;for(let i=0;i<d.length;i++)s+=d[i]*d[i];const r=Math.sqrt(s/d.length),now=Date.now();
@@ -106,7 +111,8 @@ function toPcm16(){const n=chunks.reduce((a,c)=>a+c.length,0),all=new Float32Arr
   let b="";const u=new Uint8Array(out.buffer);for(let i=0;i<u.length;i+=32768)b+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return [btoa(b),m/16000]}
 async function recStop(){if(!recording)return;recording=false;$("#talk").classList.remove("rec");$("#talk").textContent="SPRECHEN";if(proc){proc.disconnect();proc=null}
   const wasAuto=!!auto;const heard=auto?auto.voiced:9;const peak=auto?auto.peak:1;auto=null;
-  const [pcm,sec]=toPcm16();if(wasAuto&&heard<=2&&peak<0.006){st(MINI?"Nichts gehört. Tipp auf den Kreis.":"Nichts gehört. Tipp auf den Knopf oder halt ihn.");miniState("");miniDone(5000);return}
+  const [pcm,sec]=toPcm16();if(wasAuto&&heard<=2&&peak<0.006&&CONVO.follow){CONVO.on=false;st("");miniState("");miniDone(600);return}
+  if(wasAuto&&heard<=2&&peak<0.006){st(MINI?"Nichts gehört. Tipp auf den Kreis.":"Nichts gehört. Tipp auf den Knopf oder halt ihn.");miniState("");miniDone(5000);return}
   if(sec<0.5){st("Zu kurz, halt den Knopf beim Sprechen.");return}send({pcm_b64:pcm})}
 const T=$("#talk");let downAt=0;
 T.addEventListener("pointerdown",e=>{e.preventDefault();if(recording&&auto){recStop();return}downAt=Date.now();recStart(false)});
@@ -164,8 +170,8 @@ async function send(body){
     const d=await r.json();if(!body.text)me.lastChild.textContent=d.heard||"(nichts verstanden)";
     add("j",d.reply||"…");st("");miniState("speak",d.heard||body.text||"");if(MINI){const R=$("#mReply");R.style.opacity=0;R.textContent=d.reply||"…";requestAnimationFrame(()=>R.style.opacity=1)}
     const rd=Math.min(20000,3000+(d.reply||"").length*45);
-    if(d.audio_b64){if(audio)audio.pause();audio=new Audio("data:"+d.mime+";base64,"+d.audio_b64);envelopeFor(audio,d.audio_b64);audio.onended=()=>{miniState("");miniDone(5000)};audio.play().catch(()=>{miniState("");miniDone(rd)})}
-    else{miniState("");miniDone(rd)}}
+    if(d.audio_b64){if(audio)audio.pause();audio=new Audio("data:"+d.mime+";base64,"+d.audio_b64);envelopeFor(audio,d.audio_b64);audio.onended=()=>{miniState("");if(CONVO.on&&!BYE.test((d.heard||body.text||"").trim()))followUp();else miniDone(4000)};audio.play().catch(()=>{miniState("");miniDone(rd)})}
+    else{miniState("");if(CONVO.on&&!BYE.test((d.heard||body.text||"").trim()))setTimeout(followUp,Math.min(rd,6000));else miniDone(rd)}}
   catch(e){st("Fehler: "+e.message);miniState("");miniDone(5000)}finally{busy=false;T.classList.remove("busy")}}
 $("#send").onclick=()=>{const t=$("#txt").value.trim();if(t){$("#txt").value="";send({text:t})}};
 $("#txt").addEventListener("keydown",e=>{if(e.key==="Enter")$("#send").onclick()});
