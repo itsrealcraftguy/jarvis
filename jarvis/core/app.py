@@ -1138,8 +1138,9 @@ async def _app_reply(out, text: str, body: dict) -> dict:
             spoken = re.sub(r"https?://\S+", "", out)[:600]
             mp3 = None
             if eleven.active(spoken):
-                try: mp3 = await asyncio.to_thread(eleven.mp3, spoken)
-                except Exception as e: log.warning("app elevenlabs: %s", str(e)[:80])
+                for attempt in (1, 2):                       # ein Aussetzer -> nochmal mit Konrad
+                    try: mp3 = await asyncio.to_thread(eleven.mp3, spoken); break
+                    except Exception as e: log.warning("app elevenlabs (Versuch %d): %s %r", attempt, type(e).__name__, e); await asyncio.sleep(0.3)
             if mp3: res["audio_b64"] = base64.b64encode(mp3).decode(); res["mime"] = "audio/mpeg"
             else:                                            # Ersatzstimme, damit nie Stille kommt
                 import io, wave
@@ -1284,13 +1285,18 @@ async def do_command(ws, text: str, device: str, echo: bool):
         await hud_push({"type": "speak", "env": [], "text": reply})
         from jarvis.voice import eleven
         if eleven.active(reply):
-            try:
-                await ws.send_json({"type": "audio_start", "rate": 24000})
+            sent = 0
+            for attempt in (1, 2):                            # ein Aussetzer -> nochmal mit Konrad, nicht gleich Ersatzstimme
                 try:
-                    async for c in eleven.stream(reply): await ws.send_bytes(c)
-                finally: await ws.send_json({"type": "audio_end"})
-                return
-            except Exception as e: log.warning("pc konrad: %s", str(e)[:80])
+                    await ws.send_json({"type": "audio_start", "rate": 24000})
+                    try:
+                        async for c in eleven.stream(reply): await ws.send_bytes(c); sent += len(c)
+                    finally: await ws.send_json({"type": "audio_end"})
+                    return
+                except Exception as e:
+                    log.warning("pc konrad (Versuch %d, %d Bytes schon gesendet): %s %r", attempt, sent, type(e).__name__, e)
+                    if sent: return                           # Teil schon in Konrads Stimme gehoert -> nicht in anderer Stimme wiederholen
+                    await asyncio.sleep(0.3)
         await edge_speak(ws, reply); return
     banked = phrasebank.compose(reply, "edge")
     if banked:
