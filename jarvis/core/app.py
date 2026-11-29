@@ -1070,6 +1070,11 @@ async def api_app_talk(request: Request):
             log.info("Stimme: %s", ident)
         except Exception as e: log.warning("voiceid: %s", str(e)[:80])
     from jarvis.core import access
+    if ident and ident.get("role") == "boss" and ident.get("score"): state.put("boss_seen", time.time())
+    if ident and ident.get("reason") == "zu kurz":            # "Hallo" o. ae.: zu kurz fuer die Stimmerkennung -> keine fremde Stimme
+        recent = time.time() - float(state.get("boss_seen", 0) or 0) < 600
+        if recent or access.decide(text, "gast") != "deny": ident = None          # kurz nach sicherer Erkennung oder harmlos -> Boss
+        else: return await _app_reply("Der Satz war zu kurz, um deine Stimme sicher zu erkennen, Boss. Sag's bitte nochmal in einem ganzen Satz.", text, body)
     role, who = access.role_for(ident)
     if access.guest_mode() and ident and ident.get("learning") is not None: role = "gast"     # Gastmodus + Profil noch nicht fertig: vorsichtig sein
     if role != "boss" and text:
@@ -1115,7 +1120,7 @@ async def _answer_restricted(text: str, role: str, who, body: dict) -> str:
     d = access.decide(text, role); actions.log("App", f"[{who or role}] {text[:70]}")
     if role == "gast" and time.time() - (state.get("unknown_voice_note", 0) or 0) > 1800:
         state.put("unknown_voice_note", time.time())
-        try: await asyncio.to_thread(notify.text, f"👂 Eine Stimme, die ich nicht kenne, hat gerade über deine Jarvis-App gefragt: „{text[:120]}“. Ich hab nur Allgemeines beantwortet. Wenn du weißt, wer das war, sag z. B. „das war meine Schwester Lena“, dann merk ich mir die Stimme.")
+        try: await asyncio.to_thread(notify.text, f"👂 Eine Stimme, die ich nicht kenne, hat gerade über deine Jarvis-App gefragt: „{text[:120]}“. Ich hab nur Allgemeines beantwortet. Warst du das, schreib „das war ich“. Sonst z. B. „das war meine Schwester Lena“, dann merk ich mir die Stimme.")
         except Exception: pass
     if d == "deny": return access.deny_text(role, who)
     if d == "local":

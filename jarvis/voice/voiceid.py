@@ -134,6 +134,13 @@ def remember_unknown(pcm16: bytes):
 def enroll_last_unknown(name: str, role: str = "familie") -> bool:
     if _LAST_UNKNOWN["e"] is None or time.time() - _LAST_UNKNOWN["t"] > 3600: return False
     P = _load(); _update(P, name.strip().lower(), role, _LAST_UNKNOWN["e"]); _save(P); return True
+def enroll_last_unknown_as_boss() -> bool:
+    """'Das war ich': die zuletzt als fremd eingestufte Stimme gehoert doch dem Boss -> ins Boss-Profil."""
+    if _LAST_UNKNOWN["e"] is None or time.time() - _LAST_UNKNOWN["t"] > 3600: return False
+    P = _load()
+    if "boss" not in P: return False
+    _update(P, "boss", "boss", _LAST_UNKNOWN["e"]); _save(P); _LAST_UNKNOWN.update(e=None, t=0.0); return True
+
 def people() -> dict:
     P = _load(); return {n: {"role": p["role"], "samples": len(p["embs"])} for n, p in P.items()}
 def forget(name: str) -> bool:

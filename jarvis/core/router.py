@@ -52,6 +52,10 @@ def route(text: str, device: str = 'pc'):
         from jarvis.integrations import climate; return climate.describe(t)
     if re.search(r"hör nicht zu|hoer nicht zu|sei still|stumm", t):
         state.put("mute_until", -1); return "Verstanden, Boss. Ich höre nicht mehr zu."
+    if re.fullmatch(r"(das war ich|ich war das|das bin ich|das war ich selbst|war ich|ich|das war doch ich)( (selber|selbst|boss|jarvis))?", t):
+        from jarvis.voice import voiceid as _vi
+        return ("Alles klar, dann war das deine Stimme. Ich hab sie zu deinem Profil hinzugefügt, damit ich dich nächstes Mal erkenne."
+                if _vi.enroll_last_unknown_as_boss() else "Alles klar, kein Problem. Das war wohl nur ein zu kurzer Satz, den ich nicht sicher zuordnen konnte. Ab jetzt melde ich mich bei so kurzen Sätzen nicht mehr.")
     m = re.search(r"(?:das|die stimme)\s+(?:war|ist|eben war)\s+(?:meine?|mein)\s+(schwester|bruder|mama|mutter|papa|vater|oma|opa|cousine?|freundin|freund|kumpel|tante|onkel)\s*,?\s*([a-zäöüß]+)?", t)
     if m:
         from jarvis.voice import voiceid as _vi
