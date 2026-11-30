@@ -102,6 +102,18 @@ def latest_code(hint: str = "", hours: int = 2):
 def draft(to: str, subject: str, body: str) -> str:
     m = MIMEText(body); m["to"] = to; m["subject"] = subject
     d = gm().users().drafts().create(userId="me", body={"message": {"raw": base64.urlsafe_b64encode(m.as_bytes()).decode()}}).execute(); return d["id"]
+def find_draft(query: str = "") -> dict | None:
+    """Passenden Gmail-Entwurf finden (Betreff/Empfaenger enthaelt query; sonst der neueste). -> {id, subject, to}"""
+    L = gm().users().drafts().list(userId="me", maxResults=15).execute().get("drafts", [])
+    q = re.sub(r"\b(die|den|der|meine?n?|mail|e-?mail|entwurf|entwürfe|test-?mail)\b", " ", (query or "").lower()).strip()
+    best = None
+    for d in L:
+        m = gm().users().drafts().get(userId="me", id=d["id"], format="metadata").execute()["message"]
+        h = {x["name"].lower(): x["value"] for x in m.get("payload", {}).get("headers", [])}
+        item = {"id": d["id"], "subject": h.get("subject", "(ohne Betreff)"), "to": h.get("to", "")}
+        if best is None: best = item                                   # neuester Entwurf als Rueckfall
+        if not q or q in item["subject"].lower() or q in item["to"].lower() or ("test" in (query or "").lower() and "test" in item["subject"].lower()): return item
+    return best if not q else None
 def send_draft(draft_id: str) -> str:
     gm().users().drafts().send(userId="me", body={"id": draft_id}).execute(); return "Gesendet, Boss."
 

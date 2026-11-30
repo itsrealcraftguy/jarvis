@@ -10,6 +10,13 @@ class Routing(unittest.TestCase):
         self.assertEqual(r.route("was hat max in seiner sprachnachricht gesagt", "whatsapp"), ("vnote", "max"))
         self.assertIsNone(r.route("schick max eine sprachnachricht", "whatsapp") if False else None)
 
+class Drafts(unittest.TestCase):
+    def test_route(self):
+        from jarvis.core import router as r
+        self.assertEqual(r.route("schicke die test mail ab", "whatsapp"), ("draftsend", "test"))
+        self.assertEqual(r.route("schick den entwurf an max ab", "whatsapp"), ("draftsend", "max"))
+        self.assertIsNone(r.route("antworte max: passt", "whatsapp") if False else None)
+
 class Translate(unittest.TestCase):
     def test_parse(self):
         from jarvis.integrations.translate import parse

@@ -594,6 +594,14 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
     if isinstance(r, tuple) and r[0] == "wainbox":
         from jarvis.integrations import whatsapp
         return await asyncio.to_thread(whatsapp.inbox_summary, r[1])
+    if isinstance(r, tuple) and r[0] == "draftsend":
+        from jarvis.integrations import google; from jarvis.core import confirm
+        try: d = await asyncio.to_thread(google.find_draft, r[1])
+        except Exception as e: log.warning("entwurf: %s", str(e)[:80]); return "Gmail erreiche ich gerade nicht, Boss."
+        if not d: return f"Ich finde keinen Entwurf{' zu „' + r[1] + '“' if r[1] else ''} in deinem Gmail, Boss."
+        to = re.sub(r"<.*?>", "", d["to"]).strip(' "') or d["to"] or "(kein Empfänger)"
+        if not d["to"]: return f"Der Entwurf „{d['subject']}“ hat noch keinen Empfänger, Boss. Trag ihn in Gmail ein, dann schick ich ihn ab."
+        return confirm.request(f"Soll ich die Mail „{d['subject']}“ an {to} jetzt senden?", lambda: google.send_draft(d["id"]), ttl=600).replace(" Soll ich das tun, Boss?", "") + " Antworte mit Ja oder Nein."
     if isinstance(r, tuple) and r[0] == "vnote":
         from jarvis.integrations import whatsapp
         v = await asyncio.to_thread(whatsapp.voice_note, r[1])

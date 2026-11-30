@@ -116,6 +116,10 @@ def route(text: str, device: str = 'pc'):
     mvn = re.search(r"(?:was\s+(?:hat|sagt|meint|wollte|will)\s+([a-zäöüß]+)\s+(?:\w+\s+){0,4}?sprachnachricht)|sprachnachricht\s+von\s+([a-zäöüß]+)|(?:fass|hör|hoer|spiel|lies)\w*\s+(?:mir\s+)?(?:die\s+)?(?:letzte\s+)?sprachnachricht(?:\s+von\s+([a-zäöüß]+))?", t)
     if mvn and "sprachnachricht" in t and not re.search(r"(schick|schreib|sende|nimm\w* .{0,10}auf)", t):
         return ("vnote", next((g for g in mvn.groups() if g and g not in ("die", "der", "mir", "seiner", "ihrer", "in")), ""))
+    mds = re.search(r"(?:schick|send|verschick)\w*\s+(?:mir\s+)?(?:den|die|das|meinen|meine)?\s*(?:(.{1,40}?)[- ]?)?(?:entwurf|e-?mail|mail)\s*(.{0,40}?)\s*(?:jetzt\s+)?(?:ab|los|raus|weg)?$", t)
+    if mds and re.search(r"(entwurf|mail)", t) and not re.search(r"\b(an|schreib\w*|antwort\w*)\b\s+\w+\s*:", t):
+        q = re.sub(r"^(an|von)\s+", "", " ".join(x for x in (mds.group(1), mds.group(2)) if x).strip())
+        return ("draftsend", q)
     from jarvis.integrations import pricewatch as _pw
     _c = _pw.parse(t)
     if _c: return _pw.add(_c[1], _c[2]) if _c[0] == "add" else _pw.listing() if _c[0] == "list" else _pw.delete(_c[1])
