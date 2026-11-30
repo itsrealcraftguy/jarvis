@@ -39,6 +39,12 @@ def fix_typos(text: str) -> str:
 DAYWORD = re.compile(r"\b(heute|morgen|übermorgen|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|wochenende|diese woche|nächste woche|\d{1,2}\.\s?\d{1,2}\.?|\d{1,2}\.?\s*(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember))\b")
 def explicit_day(t: str) -> bool: return bool(DAYWORD.search(t))
 
+def _ev_when(e: dict) -> str:
+    try:
+        d = dt.datetime.fromisoformat(e["start"]); wd = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"][d.weekday()]
+        return f"{wd}, {d.day}.{d.month}." + ("" if e.get("allday") else f" um {d.hour}:{d.minute:02d} Uhr")
+    except Exception: return e.get("start", "")[:10]
+
 def route(text: str, device: str = 'pc'):
     raw = text.strip()
     text = fix_typos(text)
@@ -349,10 +355,14 @@ def route(text: str, device: str = 'pc'):
                 title = (title_m.group(1) if title_m and title_m.group(1) else "Termin").strip().capitalize()
                 return google.create_event(title, when)
             if re.search(r"(lösch|streich|entfern)\w*", t):
-                q = re.sub(r".*?(?:lösch\w*|streich\w*|entfern\w*)\s+(?:den\s+|die\s+)?(?:termin\s+)?", "", t).strip()
-                ev = google.find_event(q)
-                if not ev: return "Den Termin finde ich nicht, Boss."
-                return confirm.request(f"Ich würde den Termin {ev['title']} löschen.", lambda: google.delete_event(ev["id"]))
+                q = re.sub(r"\b(lösch\w*|streich\w*|entfern\w*|termin|den|die|bitte|ähm|äh)\b", " ", t).strip()
+                ev = google.find_event(q) if q else None
+                if not ev and not re.search(r"\d|[a-zäöü]{3,}", q):
+                    up = google.upcoming_events(3)
+                    if len(up) == 1: ev = up[0]
+                    elif up: return "Welchen Termin meinst du, Boss? " + "; ".join(f"{e['title']} ({_ev_when(e)})" for e in up[:5]) + "."
+                if not ev: return "Den Termin finde ich nicht, Boss. Sag mir am besten Titel oder Uhrzeit."
+                return confirm.request(f"Ich würde den Termin „{ev['title']}“ am {_ev_when(ev)} löschen.", lambda: google.delete_event(ev["id"]))
             from jarvis.integrations import schedule as _sch; day = _sch.parse_date(text)
             if not day or not explicit_day(t) or len(t.split()) > 9: return None          # unklar oder komplex -> Claude mit Kalender-Werkzeugen
             return f"{['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'][day.weekday()]}: " + google.speak_events(google.day_events(day)) + "."

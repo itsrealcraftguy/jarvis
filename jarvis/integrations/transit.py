@@ -137,6 +137,8 @@ def parse(t: str):
     if m: return ("leave", m.group(1).strip(" ,."), int(m.group(2)), int(m.group(3) or 0), True)
     m = re.search(r"(?:wie komm(?:e)? ich|verbindung|wie fahr(?:e)? ich|route mit (?:bus|bahn|öffis))\s+(?:von\s+(.+?)\s+)?(?:nach|zu|zur|zum|in die|ins)\s+(.+?)$", t)
     if m and not re.search(r"\b(auto|fahrrad|rad)\b", t): return ("route", m.group(2).strip(" ,.?"), (m.group(1) or "zuhause").strip())
+    m = re.search(r"(?:zeig\w*\s+(?:mir\s+)?)?(?:den\s+)?weg\s+(?:von\s+(.+?)\s+)?(?:nach|zu|zur|zum|in die|ins)\s+(.+?)\??$", t)
+    if m and not re.search(r"\b(auto|fahrrad|rad)\b", t): return ("route", m.group(2).strip(" ,.?"), (m.group(1) or "zuhause").strip())
     m = re.search(r"(?:wann|welche)\w*\s+(?:fährt|kommt|geht|fahren|kommen)\s+(?:die\s+|der\s+|mein\w*\s+)?(?:nächste\w*\s+)?(s-?bahn|bus|zug|bahn|u-?bahn|tram|s\s?\d+)(?:\s+(?:ab|von|in|an der)\s+(.+?))?$", t) \
         or re.search(r"(?:nächste\w*|abfahrt\w*)\s+(s-?bahn|bus|zug|bahn|u-?bahn|tram)?(?:\s*(?:ab|von|in|an der)\s+(.+?))?$", t)
     if m and re.search(r"s-?bahn|bus|zug|bahn|tram|abfahrt|s\s?\d", t):

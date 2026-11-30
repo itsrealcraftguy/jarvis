@@ -10,6 +10,22 @@ class Routing(unittest.TestCase):
         self.assertEqual(r.route("was hat max in seiner sprachnachricht gesagt", "whatsapp"), ("vnote", "max"))
         self.assertIsNone(r.route("schick max eine sprachnachricht", "whatsapp") if False else None)
 
+class EventMatch(unittest.TestCase):
+    def test_match(self):
+        import datetime as dt
+        from jarvis.integrations import google as g
+        today = dt.date(2026, 11, 30)
+        evs = [{"id": "a", "title": "Doctor Neumann", "start": "2026-12-01T16:00:00+01:00", "allday": False},
+               {"id": "b", "title": "Zahnarzt", "start": "2026-12-02T09:00:00+01:00", "allday": False}]
+        self.assertEqual(g.match_events("16 uhr doctor neumann", evs, today)[0]["id"], "a")
+        self.assertEqual(g.match_events("dr neumann", evs, today)[0]["id"], "a")
+        self.assertEqual(g.match_events("übermorgen", evs, today)[0]["id"], "b")
+        self.assertEqual(g.match_events("morgen um 9 uhr", evs, today), [])
+        self.assertEqual(g.match_events("friseur", evs, today), [])
+    def test_weg(self):
+        from jarvis.integrations import transit as t
+        self.assertEqual(t.parse("zeig mir den weg zur bahnhofstraße 1")[:2], ("route", "bahnhofstraße 1"))
+
 class CallBlock(unittest.TestCase):
     def test_block(self):
         N = "7" * 10

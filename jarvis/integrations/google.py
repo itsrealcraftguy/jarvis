@@ -50,10 +50,42 @@ def create_event(title: str, start: dt.datetime, minutes=60) -> str:
 def create_allday(title: str, day: dt.date) -> str:
     cal().events().insert(calendarId="primary", body={"summary": title, "start": {"date": day.isoformat()}, "end": {"date": (day + dt.timedelta(days=1)).isoformat()}}).execute()
     _changed(); return f"Eingetragen, Boss: {title}."
+_EV_STOP = {"den", "die", "das", "der", "dem", "termin", "termine", "kalender", "bitte", "mal", "um", "uhr", "am", "beim", "bei", "mit",
+            "von", "vom", "zum", "zur", "mein", "meinen", "meine", "ähm", "äh", "ab", "weg", "raus", "aus", "dem", "heute", "morgen",
+            "übermorgen", "streichen", "löschen", "lösche", "entfernen", "absagen", "jetzt", "doch", "einfach", "eintrag", "the"}
+def _ev_norm(s: str) -> str:
+    s = s.lower(); s = re.sub(r"\b(doktor|doctor|dr)\b\.?", "dr", s); return s
+
+def match_events(query: str, evs: list[dict], today: dt.date | None = None) -> list[dict]:
+    """Termine zu einer losen Beschreibung finden: Woerter im Titel (unscharf), Uhrzeit, heute/morgen/uebermorgen."""
+    import difflib
+    q = _ev_norm(query or ""); today = today or dt.datetime.now(TZ).date()
+    mh = re.search(r"\b(\d{1,2})(?:[:.](\d{2}))?\s*uhr\b|\bum\s+(\d{1,2})(?:[:.](\d{2}))?\b", q)
+    hour = int(mh.group(1) or mh.group(3)) if mh else None
+    day = today if re.search(r"\bheute\b", q) else today + dt.timedelta(days=1) if re.search(r"\bmorgen\b", q) and not re.search(r"übermorgen", q) else today + dt.timedelta(days=2) if re.search(r"übermorgen", q) else None
+    words = [w for w in re.findall(r"[a-zäöüß0-9]+", re.sub(r"\b\d{1,2}([:.]\d{2})?\s*uhr\b", " ", q)) if w not in _EV_STOP and not w.isdigit() and len(w) >= 2]
+    if not words and hour is None and day is None: return []
+    out = []
+    for e in evs:
+        try: st = dt.datetime.fromisoformat(e["start"]) if not e.get("allday") else None; d = st.date() if st else dt.date.fromisoformat(e["start"][:10])
+        except Exception: continue
+        if day and d != day: continue
+        if hour is not None and (not st or st.hour != hour): continue
+        tw = re.findall(r"[a-zäöüß0-9]+", _ev_norm(e["title"]))
+        hit = sum(1 for w in words if any(w == x or (len(w) >= 4 and (w in x or difflib.SequenceMatcher(None, w, x).ratio() >= 0.8)) for x in tw))
+        if words and not hit and not (hour is not None or day): continue
+        if words and not hit and len(words) > 1: continue
+        out.append((hit * 3 + (2 if hour is not None else 0) + (1 if day else 0), e))
+    out.sort(key=lambda x: -x[0])
+    return [e for _, e in out]
+
 def find_event(query: str) -> dict | None:
     now = dt.datetime.now(TZ); r = events(now, now + dt.timedelta(days=60))
-    q = query.lower(); hits = [e for e in r if q in e["title"].lower()]
+    hits = match_events(query, r)
     return hits[0] if hits else None
+
+def upcoming_events(days: int = 3) -> list[dict]:
+    now = dt.datetime.now(TZ); return events(now, now + dt.timedelta(days=days))
 def delete_event(eid: str) -> str:
     cal().events().delete(calendarId="primary", eventId=eid).execute(); _changed(); return "Gelöscht, Boss."
 
