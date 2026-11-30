@@ -102,7 +102,6 @@ def _send_call_recording(pcm: bytes, who: str):
         ogg = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "s16le", "-ar", str(SR), "-ac", "1", "-i", "pipe:0", "-ar", "48000", "-c:a", "libopus", "-b:a", "32k", "-application", "voip", "-f", "ogg", "pipe:1"],
                              input=pcm, capture_output=True, check=True).stdout
         from jarvis.integrations import whatsapp
-        notify.text(f"🎙️ Aufnahme des Anrufs von {who} ({int(sec // 60)}:{int(sec % 60):02d} min):")
         if not whatsapp.bot_voice_ogg(ogg, sec, wave): log.warning("Aufnahme: WhatsApp-Versand fehlgeschlagen")
     except Exception as e: log.warning("Anrufaufnahme: %s", str(e)[:120])
 
@@ -252,8 +251,18 @@ class Call(pj.Call):
             log.info("Call Guard: Anruf von %s abgewiesen", who)
             if getattr(self, "caller", ""):
                 from jarvis.core import state as _st; _st.put("guard_last", {"num": self.caller, "t": time.time()})
-            hint = " Wenn ich die Nummer einmal durchlassen soll (eine Frage, nichts Privates), schreib „lass ihn einmal durch“." if getattr(self, "caller", "") else ""
-            threading.Thread(target=lambda: notify.text(f"🛡️ Call Guard: {who} hat um {time.strftime('%H:%M')} angerufen. Ich habe nur kurz gesagt, dass ich ausschließlich mit dir spreche, und aufgelegt.{hint}"), daemon=True).start()
+            hint = " Einmal durchlassen (eine Frage, nichts Privates): „lass ihn einmal durch“. Für immer sperren: „sperr die Nummer“." if getattr(self, "caller", "") else ""
+            from jarvis.core import state as _st2
+            key = re.sub(r"\D", "", getattr(self, "caller", "") or "anon")[-9:] or "anon"
+            seen = _st2.get("guard_seen", {}) or {}; now = time.time()
+            seen = {k: v for k, v in seen.items() if now - v.get("t", 0) < 3600}
+            e = seen.get(key) or {"t": now, "n": 0}; e["n"] += 1; first = now - e["t"] > 900 or e["n"] == 1
+            if first: e = {"t": now, "n": 1}
+            seen[key] = e; _st2.put("guard_seen", seen)
+            if first: txt = f"🛡️ Call Guard: {who} hat um {time.strftime('%H:%M')} angerufen. Ich habe nur kurz gesagt, dass ich ausschließlich mit dir spreche, und aufgelegt.{hint}"
+            elif e["n"] == 3: txt = f"🛡️ Call Guard: {who} ruft immer wieder an (schon 3× seit {time.strftime('%H:%M', time.localtime(e['t']))}). Ich lege jedes Mal auf und melde mich erst wieder, wenn es länger ruhig war. Schreib „sperr die Nummer“, dann nehme ich gar nicht mehr ab."
+            else: txt = ""
+            if txt: threading.Thread(target=lambda: notify.text(txt), daemon=True).start()
     def _hear(self, max_s: float = 20, end_silence: int = 30) -> str:
         """Eine Aeusserung des Anrufers hoeren (Energie-VAD) und lokal transkribieren."""
         floor = 150.0; buf = []; voiced = 0; silent = 0; started = False; t0 = time.time()
@@ -294,11 +303,11 @@ class Call(pj.Call):
                 self.port.speak(say_pcm("Alles klar, ich zeichne nichts auf. Du darfst mir trotzdem eine Frage stellen. Was möchtest du wissen?"))
             self.wait_speech_done()
             # 2) genau eine Frage
-            q = self._hear(max_s=20); log.info("Gast-Anruf %s fragt %r", who, q)
+            q = self._hear(max_s=25, end_silence=60); log.info("Gast-Anruf %s fragt %r", who, q)
             if q and self.rec_ok and NO_REC.search(q):               # Zustimmung widerrufen -> Aufnahme sofort verwerfen
                 self.port.stop_rec(); self.rec_ok = False; self.no_rec = True; log.info("Gast-Anruf %s: Aufnahme widerrufen - verworfen", who)
                 self.port.speak(say_pcm("Okay, kein Problem. Ich zeichne nicht auf, die Aufnahme ist gelöscht. Was möchtest du wissen?")); self.wait_speech_done()
-                q = self._hear(max_s=15)
+                q = self._hear(max_s=20, end_silence=60)
             if not q:
                 self.port.speak(say_pcm("Ich hab leider nichts verstanden. Tschüss!")); self.wait_speech_done(); return
             try: ans = httpx.post(f"{CORE}/api/guest_ask", json={"text": q, "caller": who}, headers=TOK(), timeout=60).json().get("reply", "")
@@ -311,10 +320,14 @@ class Call(pj.Call):
             time.sleep(0.3); rec = self.port.stop_rec() if self.port else b""
             self.hang()
             if not getattr(self, "rec_ok", False): rec = b""                # ohne ausdrueckliches Ja: niemals verschicken
-            if len(rec) > SR * 2 * 2: threading.Thread(target=_send_call_recording, args=(rec, who), daemon=True).start()
-            how = " Aufnahme: zugestimmt, kommt gleich." if getattr(self, "rec_ok", False) else (" Der Aufnahme wurde widersprochen, nichts aufgezeichnet." if getattr(self, "no_rec", False) else " Keine Zustimmung zur Aufnahme, nichts aufgezeichnet.")
+            if len(rec) <= SR * 2 * 2: rec = b""
+            dur = len(rec) // (SR * 2)
+            how = f" Aufnahme ({dur // 60}:{dur % 60:02d} min) kommt direkt darunter." if rec else " Aufnahme: zugestimmt, aber zu kurz." if getattr(self, "rec_ok", False) else (" Der Aufnahme wurde widersprochen, nichts aufgezeichnet." if getattr(self, "no_rec", False) else " Keine Zustimmung zur Aufnahme, nichts aufgezeichnet.")
             msg = f"📞 {who} hat angerufen (einmal freigegeben).{how}" + (f"\nFrage: „{q[:200]}“\nMeine Antwort: „{ans[:300]}“" if q else " Es kam keine verständliche Frage.") + "\nDie Freigabe ist jetzt verbraucht."
-            threading.Thread(target=lambda: notify.text(msg), daemon=True).start()
+            def _send(m=msg, r=rec):
+                notify.text(m)
+                if r: time.sleep(1.0); _send_call_recording(r, who)
+            threading.Thread(target=_send, daemon=True).start()
     def talk(self):
         ep.libRegisterThread("talk"); t0 = time.time()
         while self.port is None and time.time() - t0 < 5: time.sleep(0.05)
@@ -378,6 +391,11 @@ class Acc(pj.Account):
         if time.time() < float(_st.get("verify_until", 0) or 0):          # Bestaetigungsmodus (z. B. WhatsApp-Anruf mit Code): annehmen, zuhoeren, Code an den Boss
             log.info("Bestaetigungsmodus: nehme Anruf an"); c.verify = True; op = pj.CallOpParam(); op.statusCode = 200; c.answer(op); return
         digits = re.sub(r"\D", "", caller)
+        if len(digits) >= 6 and digits[-9:] in (_st.get("call_block", {}) or {}):   # gesperrt: nicht abnehmen, nicht melden
+            log.info("Gesperrte Nummer %s abgewiesen", caller)
+            try: op = pj.CallOpParam(); op.statusCode = 603; c.hangup(op)
+            except Exception as ex: log.warning("Sperre: %s", ex)
+            return
         passes = _st.get("guard_pass", {}) or {}
         if len(digits) >= 6 and digits[-9:] in passes and time.time() < float(passes[digits[-9:]]):   # einmal freigegeben -> eine Frage
             passes.pop(digits[-9:], None); _st.put("guard_pass", passes)

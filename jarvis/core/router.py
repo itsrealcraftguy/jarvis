@@ -79,6 +79,27 @@ def route(text: str, device: str = 'pc'):
     if m:
         from jarvis.voice import voiceid as _vi
         return f"Die Stimme von {m.group(1).capitalize()} ist vergessen." if _vi.forget(m.group(1)) else "Die Stimme kenne ich gar nicht."
+    mb = re.search(r"\b(ent)?(?:ge)?(?:sperr|block|blockier)\w*\b", t)
+    if mb and re.search(r"(nummer|anruf|anrufer|\bihn\b|\bsie\b|\d{6,}|\bdie\b.*\bab\b)", t) and not re.search(r"(handy|bildschirm|pc|tür|haustür)", t):
+        import time as _t
+        _s = __import__("jarvis.core.state", fromlist=["x"])
+        bl = _s.get("call_block", {}) or {}
+        if re.search(r"(welche|liste|zeig|alle)", t) and not re.search(r"\d{6,}", t):
+            return "Gesperrte Nummern: " + ", ".join(v.get("num", k) for k, v in bl.items()) + "." if bl else "Ich habe gerade keine Nummer gesperrt, Boss."
+        nm = re.search(r"(\+?\d[\d /-]{5,}\d)", raw)
+        num = re.sub(r"\D", "", nm.group(1)) if nm else ""
+        if not num:
+            last = _s.get("guard_last") or {}
+            if not last or _t.time() - last.get("t", 0) > 7 * 86400: return "Welche Nummer soll ich sperren, Boss? Schreib sie einfach dazu."
+            num = re.sub(r"\D", "", last["num"])
+        if len(num) < 6: return "Die Nummer ist zu kurz, Boss."
+        if mb.group(1):
+            if bl.pop(num[-9:], None) is None: return f"{num} war gar nicht gesperrt, Boss."
+            _s.put("call_block", bl); return f"{num} ist wieder entsperrt. Ruft sie an, meldet sich wieder der Call Guard."
+        bl[num[-9:]] = {"num": num, "t": _t.time()}; _s.put("call_block", bl)
+        p = _s.get("guard_pass", {}) or {}
+        if p.pop(num[-9:], None) is not None: _s.put("guard_pass", p)
+        return f"Erledigt, {num} ist gesperrt. Ich nehme bei ihr nicht mehr ab und melde mich dazu auch nicht mehr. Wieder freigeben geht mit „entsperr {num}“. Wichtig: Das gilt nur für die Jarvis-Nummer, nicht für dein Handy."
     m = re.search(r"lass\s+(?:die nummer\s+|den anrufer\s+|die person\s+|ihn\s+|sie\s+|die\s+|den\s+)?(\+?\d[\d /-]{5,}\d)?\s*(?:nochmal\s+|einmal\s+|1x\s+|ein mal\s+)?durch", t)
     if m and re.search(r"\bdurch\b", t):
         import time as _t

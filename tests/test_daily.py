@@ -10,6 +10,18 @@ class Routing(unittest.TestCase):
         self.assertEqual(r.route("was hat max in seiner sprachnachricht gesagt", "whatsapp"), ("vnote", "max"))
         self.assertIsNone(r.route("schick max eine sprachnachricht", "whatsapp") if False else None)
 
+class CallBlock(unittest.TestCase):
+    def test_block(self):
+        N = "7" * 10
+        from jarvis.core import router as r, state as s
+        old = s.get("call_block", {}) or {}
+        try:
+            self.assertIn("gesperrt", r.route("blocke die anrufe von " + N, "whatsapp"))
+            self.assertIn(N[-9:], s.get("call_block"))
+            self.assertIn("entsperrt", r.route("entsperr " + N, "whatsapp"))
+            self.assertIsNone(r.route("sperr meinen bildschirm", "whatsapp"))
+        finally: s.put("call_block", old)
+
 class Drafts(unittest.TestCase):
     def test_route(self):
         from jarvis.core import router as r

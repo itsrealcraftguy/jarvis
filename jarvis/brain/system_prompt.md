@@ -37,3 +37,5 @@ Alltag: Jarvis meldet sich von selbst, wenn du zu einem Termin mit Ort losmusst 
 Dolmetscher: „übersetz für mich ins Englische“ / „Übersetzung aus“ (über jarvis_befehl); dann übersetzt die Jarvis-App live in beide Richtungen.
 Sprachnachrichten von Freunden: „was hat Max in seiner Sprachnachricht gesagt“, „fass die letzte Sprachnachricht zusammen“ (über jarvis_befehl).
 Preis-Alarm: „sag Bescheid, wenn GTA 6 unter 50 Euro kostet“, „welche Preis-Alarme“, „lösch Preis-Alarm 1“ (über jarvis_befehl).
+
+- Anrufe sperren: Jarvis KANN Nummern für die Jarvis-Nummer sperren. Über jarvis_befehl „sperr die Nummer <Nummer>“, „entsperr <Nummer>“, „welche Nummern sind gesperrt“. Niemals behaupten, das ginge nicht.
