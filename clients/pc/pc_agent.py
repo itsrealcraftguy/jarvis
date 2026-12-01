@@ -2,6 +2,20 @@
 import json, os, re, shlex, shutil, subprocess, tempfile, time
 SAFE_APPS = {"firefox": "firefox", "dolphin": "org.kde.dolphin", "konsole": "org.kde.konsole", "spotify": "spotify", "discord": "discord",
              "claude": "claude-desktop", "einstellungen": "systemsettings", "spectacle": "org.kde.spectacle", "kate": "org.kde.kate"}
+GUI_KEYS = ("WAYLAND_DISPLAY", "DISPLAY", "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION", "XAUTHORITY", "QT_QPA_PLATFORMTHEME", "KDE_FULL_SESSION")
+def gui_env():
+    """Der Dienst startet oft vor dem Desktop und kennt dann WAYLAND_DISPLAY nicht -> Fenster gehen nicht auf. Fehlende Werte aus der Sitzung nachladen."""
+    if os.environ.get("WAYLAND_DISPLAY") and os.environ.get("DISPLAY"): return
+    try:
+        out = subprocess.run(["systemctl", "--user", "show-environment"], capture_output=True, text=True, timeout=5).stdout
+        for line in out.splitlines():
+            k, _, v = line.partition("=")
+            if k in GUI_KEYS and v and not os.environ.get(k): os.environ[k] = v
+    except Exception: pass
+    if not os.environ.get("WAYLAND_DISPLAY"):
+        rd = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+        for n in ("wayland-0", "wayland-1"):
+            if os.path.exists(os.path.join(rd, n)): os.environ["WAYLAND_DISPLAY"] = n; break
 def sh(*a, inp=None, timeout=15): 
     return subprocess.run(a, capture_output=True, text=True, input=inp, timeout=timeout)
 def kwin(method, *args): return sh("qdbus6", "org.kde.KWin", "/KWin", f"org.kde.KWin.{method}", *map(str, args)).stdout.strip()
@@ -20,7 +34,21 @@ def desktop_step(delta: int):
 def open_app(name: str):
     key = name.lower().strip()
     if key not in SAFE_APPS: return f"'{name}' steht nicht auf der Liste erlaubter Programme"
-    subprocess.Popen(["gtk-launch", SAFE_APPS[key]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True); return f"{name} gestartet"
+    gui_env()
+    proc = {"spotify": "spotify", "discord": "discord", "firefox": "firefox", "dolphin": "dolphin", "konsole": "konsole", "claude": "claude", "einstellungen": "systemsettings", "kate": "kate", "spectacle": "spectacle"}.get(key, key)
+    before = sh("pgrep", "-x", proc).returncode == 0
+    p = subprocess.Popen(["gtk-launch", SAFE_APPS[key]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    try: rc = p.wait(timeout=5)
+    except subprocess.TimeoutExpired: rc = 0
+    if rc != 0:
+        exe = shutil.which(proc)
+        if not exe: return f"FEHLER: {name} ist auf dem PC nicht installiert"
+        subprocess.Popen([exe], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    if before: return f"{name} war schon offen und ist jetzt vorne"
+    for _ in range(24):
+        time.sleep(0.5)
+        if sh("pgrep", "-x", proc).returncode == 0: return f"{name} gestartet"
+    return f"FEHLER: {name} ist nicht aufgegangen"
 def open_url(url: str):
     if not re.match(r"https?://", url): return "nur http(s)"
     subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True); return "geöffnet"
@@ -272,6 +300,7 @@ ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: scree
            "open_url": lambda a: open_url(a["url"]), "screenshot": lambda a: screenshot(a.get("mode", "full")), "volume": lambda a: volume(a.get("pct"), a.get("delta"), a.get("mute")),
            "media": lambda a: media(a["cmd"]), "type": lambda a: type_text(a["text"]), "key": lambda a: key(a["combo"]), "shell_ro": lambda a: run_readonly(a["cmd"])}
 def do(action: str, args: dict):
+    gui_env()
     try: return {"ok": True, "result": ACTIONS[action](args)}
     except Exception as e: return {"ok": False, "error": str(e)[:200]}
 if __name__ == "__main__":

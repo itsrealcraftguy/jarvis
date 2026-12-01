@@ -790,6 +790,11 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None)
     if isinstance(r, tuple):
         _, action, args, ok = r; res = await pc_call(action, args)
         if action == "voice_code" and res.get("ok") and res.get("result") != "ok": return res["result"]
+        if action == "open_app" and res.get("ok"):
+            rr = str(res.get("result", ""))
+            if rr.startswith("FEHLER"): return rr.replace("FEHLER: ", "").rstrip(".") + ", Boss. Ich schau, woran es liegt, sag einfach nochmal Bescheid."
+            if "schon offen" in rr: return f"{args.get("name", "Das").capitalize()} ist schon offen, Boss."
+            if "nicht auf der Liste" in rr: return f"{args.get("name", "Das")} darf ich nicht öffnen, Boss, steht nicht auf meiner Liste."
         return ok if res.get("ok") else (res.get("error") or "Das hat nicht geklappt, Boss.")
     if r: return r
     if LOCAL.get(): return "Diesen Befehl kenne ich nicht direkt. Erledige es mit deinen anderen Werkzeugen oder sag dem Boss ehrlich, was nicht geht."
