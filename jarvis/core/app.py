@@ -284,6 +284,7 @@ async def warmup():
     scheduler.sched.add_job(_evening_job, "cron", hour=21, minute=0, id="evening", replace_existing=True)
     scheduler.sched.add_job(_music_log_job, "interval", minutes=2, id="musiclog", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_pc_monitor_job, "interval", minutes=10, id="pcmon", replace_existing=True, max_instances=1, coalesce=True)
+    scheduler.sched.add_job(_wa_watch_job, "interval", minutes=5, id="wawatch", replace_existing=True, max_instances=1, coalesce=True)
     from jarvis.core import brain_graph, flows; brain_graph.warm(); flows.LOOP = asyncio.get_running_loop()
     def wg():
         try:
@@ -435,6 +436,26 @@ async def _music_log_job():
     if not CLIENTS.get("pc"): return
     from jarvis.integrations import musiclog
     await musiclog.job(pc_call)
+
+async def _wa_watch_job():
+    """WhatsApp-Verbindungen pruefen: laenger als 15 Min weg -> einmal melden (faellt automatisch auf Telegram zurueck), wieder da -> melden."""
+    import time as _t, httpx as _hx
+    from jarvis.core import state as _s, notify as _n
+    names = {8082: "dein verknüpftes WhatsApp", 8083: "die Jarvis-WhatsApp-Nummer"}
+    st = _s.get("wa_down", {}) or {}; ch = False
+    for port, name in names.items():
+        try: ok = bool(_hx.get(f"http://127.0.0.1:{port}/status", headers={"Authorization": "Bearer " + os.environ.get("INTERNAL_TOKEN", "")}, timeout=5).json().get("connected"))
+        except Exception: ok = False
+        k = str(port); e = st.get(k)
+        if ok:
+            if e and e.get("told"): await asyncio.to_thread(_n.text, f"✅ {name[0].upper() + name[1:]} ist wieder verbunden.")
+            if e: st.pop(k, None); ch = True
+        else:
+            if not e: st[k] = {"t": _t.time(), "told": False}; ch = True
+            elif not e["told"] and _t.time() - e["t"] > 900:
+                await asyncio.to_thread(_n.text, f"⚠️ {name[0].upper() + name[1:]} ist seit über 15 Minuten nicht verbunden. Ich versuche es weiter; wenn es so bleibt, sag „WhatsApp koppeln“ oder schau in die Logs.")
+                e["told"] = True; ch = True
+    if ch: _s.put("wa_down", st)
 
 async def _pc_monitor_job():
     if not CLIENTS.get("pc"): return

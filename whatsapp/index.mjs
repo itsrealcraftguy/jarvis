@@ -1,10 +1,11 @@
 // Jarvis-WhatsApp: verknuepftes Geraet (Baileys). Nur lokal (127.0.0.1:8082), Token-Pflicht. Sendet NUR auf Anfrage des Core (der vorher das "Ja" vom Boss hat).
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, Browsers, downloadMediaMessage } from "@whiskeysockets/baileys";
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, Browsers, downloadMediaMessage, fetchLatestWaWebVersion } from "@whiskeysockets/baileys";
 import pino from "pino"; import http from "node:http"; import fs from "node:fs";
 const DIR = process.env.WA_DIR || "/var/lib/jarvis/whatsapp-auth", CF = DIR + "/contacts.json", TOKEN = process.env.INTERNAL_TOKEN || "";
 const PORT = +(process.env.WA_PORT || 8082), MODE = process.env.WA_MODE || "user";            // "bot" = Jarvis' eigenes Konto: hoert nur auf den Boss
 const OWNER = (() => { let d = (process.env.OWNER_MOBILE || "").split(",")[0].replace(/[^\d]/g, ""); if (d.startsWith("00")) d = d.slice(2); else if (d.startsWith("0")) d = "49" + d.slice(1); return d })();
 const SENT = new Set();
+let waVer = null, waVerT = 0;
 let sock = null, connected = false, lastQR = null, pairCode = null, me = null, restarting = false;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let contacts = {}; try { contacts = JSON.parse(fs.readFileSync(CF, "utf8")) } catch {}
@@ -12,7 +13,9 @@ const saveContacts = () => { try { fs.writeFileSync(CF, JSON.stringify(contacts)
 function upsert(list) { for (const c of list || []) { if (!c.id) continue; const o = contacts[c.id] || {}; contacts[c.id] = { ...o, name: c.name || o.name, notify: c.notify || o.notify, verified: c.verifiedName || o.verified, phone: c.phoneNumber || o.phone } } saveContacts() }
 async function start() {
   const { state, saveCreds } = await useMultiFileAuthState(DIR);
-  lastQR = null; sock = makeWASocket({ auth: state, browser: Browsers.macOS("Chrome"), qrTimeout: 180000, logger: pino({ level: "warn" }), markOnlineOnConnect: false, syncFullHistory: false });
+  // WhatsApp lehnt veraltete Web-Versionen ab (Fehler 405) -> aktuelle Version holen, hoechstens alle 6 h, sonst letzte bekannte
+  if (!waVer || Date.now() - waVerT > 6 * 3600e3) { try { const r = await fetchLatestWaWebVersion({ timeout: 10000 }); if (r?.version) { waVer = r.version; waVerT = Date.now(); console.log("WhatsApp-Web-Version", waVer.join(".")) } } catch (e) { console.log("Versionsabfrage fehlgeschlagen", String(e).slice(0, 80)) } }
+  lastQR = null; sock = makeWASocket({ auth: state, ...(waVer ? { version: waVer } : {}), browser: Browsers.macOS("Chrome"), qrTimeout: 180000, logger: pino({ level: "warn" }), markOnlineOnConnect: false, syncFullHistory: false });
   sock.ev.on("creds.update", saveCreds);
   sock.ev.on("contacts.upsert", upsert); sock.ev.on("contacts.update", upsert);
   sock.ev.on("messaging-history.set", ({ contacts: cs }) => upsert(cs));
@@ -29,7 +32,7 @@ async function start() {
     if (u.qr) lastQR = u.qr;
     if (u.connection === "open") { connected = true; lastQR = null; pairCode = null; me = sock.user?.id; console.log("WhatsApp verbunden als", me) }
     if (u.connection === "close") { connected = false; const code = u.lastDisconnect?.error?.output?.statusCode;
-      console.log("WhatsApp getrennt", code); if (code === DisconnectReason.loggedOut) { console.log("abgemeldet - neu koppeln noetig"); fs.rmSync(DIR, { recursive: true, force: true }); fs.mkdirSync(DIR, { mode: 0o700 }) }
+      console.log("WhatsApp getrennt", code); if (code === 405) waVerT = 0; if (code === DisconnectReason.loggedOut) { console.log("abgemeldet - neu koppeln noetig"); fs.rmSync(DIR, { recursive: true, force: true }); fs.mkdirSync(DIR, { mode: 0o700 }) }
       if (!restarting) setTimeout(start, 4000) }
   });
 }
