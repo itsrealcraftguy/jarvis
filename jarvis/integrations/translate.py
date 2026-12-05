@@ -28,10 +28,10 @@ def touch():
 
 async def translate(text: str, src: str, s: dict) -> str:
     """Deutsch -> Zielsprache, sonst -> Deutsch. Nur die Uebersetzung, sprechbar."""
-    from jarvis.brain import claude_bridge
+    from jarvis.brain import codex_bridge
     to = "Deutsch" if src != "de" else s["name"]
     prompt = f"Übersetze den folgenden Satz natürlich und umgangssprachlich ins {to}. Antworte NUR mit der Übersetzung, ohne Anführungszeichen oder Erklärungen.\n\n{text}"
-    try: out, _ = await claude_bridge.ask(prompt, context="", effort="low"); return (out or "").strip().strip('„“"')
+    try: out, _ = await codex_bridge.ask(prompt, context="", effort="low"); return (out or "").strip().strip('„“"')
     except Exception:
         from jarvis.brain import gemini_chat
         return ((await gemini_chat.ask(prompt)) or "").strip()

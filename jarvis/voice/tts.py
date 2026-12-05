@@ -65,7 +65,7 @@ def _pcm_from(b: bytes) -> bytes:
 
 LEXIKON_EDGE = [(r"\bJarvis\b", "Dscharvis"), (r"\bEduPage\b", "Edju-Pädsch"), (r"\bMinecraft\b", "Meinkräft"), (r"\bGmail\b", "Dschi-Mehl"), (r"\bWireGuard\b", "Weierguard"),
                 (r"\bDiscord\b", "Diskord"), (r"\bFirefox\b", "Feierfox"), (r"\bSpotify\b", "Spotifei"), (r"\bTelegram\b", "Telegramm"), (r"\bGoogle\b", "Guhgel"),
-                (r"\bClaude\b", "Klaud"), (r"\bWLAN\b", "Wehlahn"), (r"\bHUD\b", "Hatt Juh Di"), (r"\bPC\b", "Peh Zeh"), (r"\bOK\b|\bOkay\b", "Okeh")]
+                (r"\bCodex\b", "Kohdex"), (r"\bWLAN\b", "Wehlahn"), (r"\bHUD\b", "Hatt Juh Di"), (r"\bPC\b", "Peh Zeh"), (r"\bOK\b|\bOkay\b", "Okeh")]
 def edge_fix(text: str) -> str:
     """Brian ist eine englische Stimme: deutsche Zahlwoerter in Lautschrift (sechs -> zeks, vierzig -> fiirtsig)."""
     t = text

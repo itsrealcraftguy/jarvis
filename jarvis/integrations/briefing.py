@@ -29,7 +29,7 @@ def build() -> str:
 
 _WX = {"t": 0.0, "r": None}
 def weather_day(offset: int = 0) -> str:
-    """Wetter fuer heute (0) oder morgen (1), lokal ueber Open-Meteo (ohne Claude)."""
+    """Wetter fuer heute (0) oder morgen (1), lokal ueber Open-Meteo (ohne ChatGPT)."""
     import time
     o = CFG["ort"]
     if _WX["r"] is None or time.time() - _WX["t"] > 600:            # 10 Min Zwischenspeicher (Open-Meteo braucht manchmal ~2 s)

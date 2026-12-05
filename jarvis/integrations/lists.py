@@ -1,4 +1,4 @@
-"""Listen: Einkaufsliste (kommt automatisch, wenn der Boss beim Supermarkt ist), Packlisten (von Claude erstellt), beliebige eigene Listen."""
+"""Listen: Einkaufsliste (kommt automatisch, wenn der Boss beim Supermarkt ist), Packlisten (von ChatGPT erstellt), beliebige eigene Listen."""
 import re, time
 from jarvis.core import state
 SHOPS = re.compile(r"edeka|rewe|aldi|lidl|netto|penny|kaufland|norma|supermarkt|dm\b|rossmann|müller|getränke", re.I)
@@ -59,12 +59,12 @@ def at_shop(region: str):
     return f"🛒 Du bist bei {region}, Boss. Deine Einkaufsliste:\n" + "\n".join(f"☐ {x['t']}" for x in L) + "\n\nSchreib „hab Milch“ zum Abhaken oder „Einkauf erledigt“."
 
 def packlist(spec: str) -> str:
-    """Claude erstellt eine Packliste (Ziel, Dauer, Wetter, Anlass) und speichert sie."""
+    """ChatGPT erstellt eine Packliste (Ziel, Dauer, Wetter, Anlass) und speichert sie."""
     import asyncio
-    from jarvis.brain import claude_bridge
+    from jarvis.brain import codex_bridge
     prompt = (f"Erstelle eine praktische Packliste für einen Jugendlichen: {spec}. Denk an Wetter/Jahreszeit (jetzt: {time.strftime('%B')}), Dauer und Anlass. "
               "Nur die Gegenstände, einer pro Zeile, ohne Nummern, ohne Überschriften, höchstens 25 Zeilen, Mengen in Klammern wenn sinnvoll (z. B. „T-Shirts (3)“).")
-    out, _ = asyncio.run(claude_bridge.ask(prompt, context="", effort="low"))
+    out, _ = asyncio.run(codex_bridge.ask(prompt, context="", effort="low"))
     items = [re.sub(r"^[\-•*☐\d.)\s]+", "", l).strip() for l in out.splitlines() if l.strip()]
     items = [i for i in items if 1 < len(i) < 80][:25]
     n = "pack " + re.sub(r"\b(für|nach|zu|zum|zur|\d+\s*tage?)\b", " ", spec.lower()).split(",")[0].strip()[:30]

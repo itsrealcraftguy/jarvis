@@ -10,12 +10,23 @@ def _bot_on() -> bool:
         if state.get("notify_channel", "auto") == "telegram": return False
         from jarvis.integrations import whatsapp; return bool(whatsapp.bot_status().get("connected"))
     except Exception: return False
-def text(msg: str):
+def text(msg: str, *, urgent: bool = False):
+    from jarvis.core import focus
+    if not urgent and focus.defer(msg):
+        return True
     if _bot_on():
         from jarvis.integrations import whatsapp
-        if whatsapp.bot_text(msg): _flow("y:WhatsApp", msg); return
+        if whatsapp.bot_text(msg): _flow("y:WhatsApp", msg); return True
     _flow("y:Telegram", msg)
-    httpx.post(_api("sendMessage"), data={"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": msg}, timeout=20)
+    response = httpx.post(_api("sendMessage"), data={"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": msg}, timeout=20)
+    if response.is_success:
+        try: body = response.json()
+        except ValueError: return
+        if body.get("ok"):
+            from jarvis.core import notice_context
+            notice_context.record("telegram", msg, body.get("result", {}).get("message_id"))
+            return True
+    return False
 def voice(ogg_path: str, caption: str = ""):
     if _bot_on():
         from jarvis.integrations import whatsapp
@@ -35,9 +46,9 @@ def call(msg: str, urgent: bool = False):
     recent = [t for t in state.get("call_log", []) if time.time() - t < 3600]
     if not mob or quiet or len(recent) >= 3:
         why = "keine Handynummer hinterlegt" if not mob else "Ruhezeit" if quiet else "Anruflimit erreicht"
-        log.warning("Anruf unterdrueckt (%s): %s", why, msg); text(f"📞 {msg}" + ("" if mob else " (Anruf nicht möglich: Handynummer fehlt)")); return
+        log.warning("Anruf unterdrueckt (%s): %s", why, msg); text(f"📞 {msg}" + ("" if mob else " (Anruf nicht möglich: Handynummer fehlt)"), urgent=True); return
     try:
         httpx.post("http://127.0.0.1:8081/call", json={"number": mob, "message": f"Boss, {msg}"}, timeout=10)
-        state.put("call_log", recent + [time.time()]); text(f"📞 Ich rufe dich an: {msg}")
+        state.put("call_log", recent + [time.time()]); text(f"📞 Ich rufe dich an: {msg}", urgent=True)
     except Exception as e:
-        log.error("Anruf fehlgeschlagen: %s", e); text(f"📞 {msg} (Anruf fehlgeschlagen)")
+        log.error("Anruf fehlgeschlagen: %s", e); text(f"📞 {msg} (Anruf fehlgeschlagen)", urgent=True)

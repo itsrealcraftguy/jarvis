@@ -1,6 +1,6 @@
 """Standort ueber OwnTracks (App am Handy, Sparmodus 'Significant changes' + Orte/Regionen), per VPN nur zu Jarvis.
 Gespeichert wird nur die letzte Position und die letzten ~30 Punkte fuer die Heimweg-Schaetzung, keine Historie.
-Koordinaten gehen nie an Claude oder ins Gehirn."""
+Koordinaten gehen nie an ChatGPT oder ins Gehirn."""
 import math, time, logging
 from jarvis.core import state
 log = logging.getLogger("jarvis.location")
@@ -71,7 +71,7 @@ def save_here(name: str) -> str:
     add_place(name, last[0], last[1]); return f"Gespeichert, Boss: „{name}“ ist hier. Ich merke ab jetzt, wenn du kommst oder gehst."
 
 def places_context() -> str:
-    """Fuer Claude: Orte mit Adresse und Luftlinie ab Zuhause (keine Koordinaten)."""
+    """Fuer ChatGPT: Orte mit Adresse und Luftlinie ab Zuhause (keine Koordinaten)."""
     h = home(); out = []
     for n, r in regions().items():
         if n.lower() == "zuhause": continue

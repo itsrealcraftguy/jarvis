@@ -1,5 +1,5 @@
 """Ueberwachungen: neue Minecraft-Version, GitHub-Releases, Webseiten-Aenderungen (optional mit Bedingung, z. B. Preis unter X).
-Alle 30 Min geprueft; Meldung per WhatsApp (bzw. Telegram). Webseiten: nur bei geaendertem Text wird (falls Bedingung) Claude gefragt."""
+Alle 30 Min geprueft; Meldung per WhatsApp (bzw. Telegram). Webseiten: nur bei geaendertem Text wird (falls Bedingung) ChatGPT gefragt."""
 import hashlib, html, json, logging, re, time, urllib.request
 from jarvis.core import state
 log = logging.getLogger("jarvis.watch")
@@ -48,10 +48,10 @@ def _current(w) -> str:
 
 def _cond_met(w, text: str):
     import asyncio
-    from jarvis.brain import claude_bridge
+    from jarvis.brain import codex_bridge
     p = (f"Webseite (Auszug): {text[:3500]}\n\nBedingung des Boss: „{w['cond']}“. Ist sie JETZT erfüllt? "
          "Antworte NUR mit JSON: {\"erfuellt\": true/false, \"kurz\": \"ein Satz mit dem relevanten Wert, z. B. Preis jetzt 39,99 €\"}")
-    out, _ = asyncio.run(claude_bridge.ask(p, context="", effort="low"))
+    out, _ = asyncio.run(codex_bridge.ask(p, context="", effort="low"))
     j = json.loads(re.search(r"\{.*\}", out, re.S).group(0)); return bool(j.get("erfuellt")), j.get("kurz", "")
 
 def check_all():

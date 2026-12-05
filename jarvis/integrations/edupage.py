@@ -1,8 +1,11 @@
 """EduPage (Schueler-Login): Ausfall/Vertretung, Hausaufgaben, Tests/Termine, Noten. Diff gegen gespeicherten Stand."""
-import datetime as dt, json, os, re, threading
+import datetime as dt, json, os, re, threading, time
 from edupage_api import Edupage
 from jarvis.core.config import DATA
 SEEN = DATA / "edupage_seen.json"; _e = None; _lock = threading.Lock()
+_timeline_lock = threading.Lock()
+_timeline = None
+TIMELINE_TTL = 60
 SCHOOL = os.environ.get("EDUPAGE_SCHOOL", "deineschule")   # Subdomain: <name>.edupage.org
 WD = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
@@ -10,10 +13,35 @@ def client() -> Edupage:
     global _e
     with _lock:
         if _e is None:
-            _e = Edupage(); _e.login(os.environ["EDUPAGE_USER"], os.environ["EDUPAGE_PASSWORD"], SCHOOL)
+            session = Edupage()
+            session.login(os.environ["EDUPAGE_USER"], os.environ["EDUPAGE_PASSWORD"], SCHOOL)
+            _e = session
         return _e
+
 def reset():
-    global _e; _e = None
+    global _e, _timeline
+    with _timeline_lock, _lock:
+        _e = None
+        _timeline = None
+
+def notifications():
+    """Fetch the current timeline. get_notifications() uses the login snapshot."""
+    global _timeline
+    with _timeline_lock:
+        now = time.monotonic()
+        if _timeline is None or now - _timeline[0] >= TIMELINE_TTL:
+            start = dt.date.today() - dt.timedelta(days=30)
+            events = client().get_notification_history(start)
+            _timeline = (time.monotonic(), tuple(events))
+        return _timeline[1]
+
+def homework_due(event) -> dt.date | None:
+    data = event.additional_data if isinstance(event.additional_data, dict) else {}
+    try:
+        return dt.date.fromisoformat(data.get("date"))
+    except (TypeError, ValueError):
+        when = getattr(event, "event_time", None)
+        return when.date() if when else None
 
 def day_status(day: dt.date) -> dict:
     """Wie viele Stunden fallen aus, gibt es ganztaegige Termine?"""
@@ -28,9 +56,9 @@ def _loadseen() -> set:
     try: return set(json.loads(SEEN.read_text()))
     except Exception: return set()
 
-def poll() -> list[dict]:
-    """Neue Hinweise seit dem letzten Lauf: [{kind, text, day, key}]. kind: ausfall|vertretung|hausaufgabe|termin|note"""
-    e = client(); seen = _loadseen(); out = []; today = dt.date.today()
+def poll_timetable() -> list[dict]:
+    """Ausfälle und Änderungen in den nächsten Schultagen."""
+    seen = _loadseen(); out = []; today = dt.date.today()
     for off in range(0, 4):
         day = today + dt.timedelta(days=off)
         if day.weekday() >= 5: continue
@@ -42,13 +70,28 @@ def poll() -> list[dict]:
             out.append({"kind": "ausfall", "text": txt, "day": day, "key": key})
     try: out += [c for c in timetable_changes() if c["key"] not in seen]
     except Exception: pass
-    for ev in e.get_notifications():
-        key = f"ev:{ev.event_id}"; t = str(ev.event_type)
-        if key in seen or not ev.timestamp: continue
-        if (dt.datetime.now() - ev.timestamp.replace(tzinfo=None)).days > 7: continue
-        ad = ev.additional_data if isinstance(ev.additional_data, dict) else {}
+    return out
+
+def poll_notifications() -> list[dict]:
+    """Neue Aufgaben und andere Hinweise aus der Live-Zeitleiste."""
+    seen = _loadseen()
+    out = []
+    now = dt.datetime.now()
+    for ev in notifications():
+        key = f"ev:{ev.event_id}"
+        t = str(ev.event_type)
+        if key in seen or not ev.timestamp or getattr(ev, "is_removed", False):
+            continue
+        if now - ev.timestamp.replace(tzinfo=None) > dt.timedelta(days=7):
+            continue
         if t.endswith(".HOMEWORK"):
-            due = ad.get("date"); out.append({"kind": "hausaufgabe", "text": f"Neue Hausaufgabe: {ev.text}" + (f", fällig {due}" if due else ""), "day": dt.date.fromisoformat(due) if due else None, "key": key})
+            due = homework_due(ev)
+            if getattr(ev, "is_done", False) or (due and due < now.date()):
+                continue
+            text = (ev.text or "").strip() or "Aufgabe in EduPage ansehen"
+            deadline = f", fällig am {due:%d.%m.%Y}" if due else ""
+            out.append({"kind": "hausaufgabe", "text": f"Neue Hausaufgabe: {text}{deadline}",
+                        "day": due, "key": key})
         elif t.endswith(".SUBSTITUTION"):
             out.append({"kind": "vertretung", "text": "Neue Vertretung veröffentlicht", "day": None, "key": key})
         elif t.endswith(".EVENT") and re.search(r"test|klausur|schulaufgabe|ex\b|arbeit|probe|leistungsnachweis|kurztest|stegreif|referat|prüfung", f"{ev.text}", re.I):
@@ -82,7 +125,13 @@ def timetable_changes() -> list[dict]:
     return out
 
 def mark_seen(items: list[dict]):
-    s = _loadseen(); s.update(i["key"] for i in items); SEEN.write_text(json.dumps(sorted(s)[-2000:]))
+    if not items:
+        return
+    seen = _loadseen()
+    seen.update(item["key"] for item in items)
+    tmp = SEEN.with_suffix(".tmp")
+    tmp.write_text(json.dumps(sorted(seen)[-2000:]))
+    tmp.replace(SEEN)
 
 def summary_for(day: dt.date) -> str:
     s = day_status(day); n = WD[day.weekday()]

@@ -1,0 +1,238 @@
+"""ChatGPT per Codex App Server, mit dem ChatGPT-Login des Jarvis-Dienstes."""
+import asyncio
+import json
+import os
+import re
+import signal
+import sys
+import time
+from pathlib import Path
+
+from jarvis.core.config import DATA
+
+PROMPT = Path(__file__).with_name("system_prompt.md").read_text()
+CODEX = Path.home() / ".local/bin/codex"
+CODEX_HOME = Path.home() / ".config/jarvis/codex"
+PROJECT = Path(__file__).resolve().parents[2]
+WORK = DATA / "brain-work"
+LIMIT_FILE = DATA / "codex_limit.json"
+SENTENCE_END = re.compile(r"[.!?](?=\s)")
+ABBREVIATION = re.compile(r"\b(z|d|u|bzw|ca|Dr|Nr|usw|ggf)\.$")
+LIMIT_ERRORS = {"usageLimitExceeded", "rateLimitExceeded"}
+# Only the existing owner tools are authorized for the unattended voice flow.
+OWNER_TOOLS = (
+    "kalender_termine", "kalender_eintragen", "stundenplan", "proben_und_tests",
+    "hausaufgaben", "gmail_suchen", "gmail_lesen", "gmail_entwurf",
+    "whatsapp_vorschlagen", "whatsapp_sprachnachricht_vorschlagen", "jarvis_befehl",
+    "pc_status", "pc_bildschirm", "pc_klicken", "pc_tippen", "pc_taste",
+    "pc_scrollen", "pc_oeffnen", "musik_verlauf", "musik_jetzt",
+)
+
+
+def configured() -> bool:
+    return CODEX.is_file() and (CODEX_HOME / "auth.json").is_file()
+
+
+def limited_until() -> float:
+    try:
+        return float(json.loads(LIMIT_FILE.read_text()).get("until", 0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0
+
+
+def _check_turn(turn):
+    if turn["status"] == "completed":
+        return
+    error = turn.get("error") or {}
+    code = error.get("codexErrorInfo")
+    if isinstance(code, str) and code in LIMIT_ERRORS:
+        try:
+            LIMIT_FILE.write_text(json.dumps({"until": time.time() + 300}))
+        except OSError:
+            pass
+        raise RuntimeError("chatgpt_limit")
+    label = code if isinstance(code, str) else turn["status"]
+    raise RuntimeError(f"ChatGPT-Anfrage fehlgeschlagen ({label}).")
+
+
+class _AppServer:
+    def __init__(self, process):
+        self.process = process
+        self.events = []
+        self.request_id = 0
+
+    async def initialize(self):
+        await self.request("initialize", {
+            "clientInfo": {"name": "jarvis", "version": "1.0"},
+            "capabilities": {"experimentalApi": True},
+        })
+        await self.send({"method": "initialized"})
+
+    async def send(self, message):
+        self.process.stdin.write((json.dumps(message) + "\n").encode())
+        await self.process.stdin.drain()
+
+    async def receive(self):
+        while line := await self.process.stdout.readline():
+            message = json.loads(line)
+            if "method" in message and "id" in message:
+                await self.send({"id": message["id"], "error": {
+                    "code": -32601, "message": "Jarvis erlaubt diese interaktive Aktion nicht."
+                }})
+            else:
+                return message
+        raise RuntimeError("Codex App Server hat die Verbindung beendet.")
+
+    async def request(self, method, params):
+        self.request_id += 1
+        await self.send({"id": self.request_id, "method": method, "params": params})
+        while True:
+            message = await self.receive()
+            if message.get("id") != self.request_id:
+                self.events.append(message)
+                continue
+            if "error" in message:
+                raise RuntimeError(f"Codex-Aufruf {method} fehlgeschlagen ({message['error'].get('code')}).")
+            return message["result"]
+
+
+async def _start(owner_tools):
+    if not configured():
+        raise RuntimeError("ChatGPT-Anmeldung für Jarvis fehlt.")
+    if time.time() < limited_until():
+        raise RuntimeError("chatgpt_limit")
+    WORK.mkdir(exist_ok=True)
+    env = {key: os.environ[key] for key in ("HOME", "PATH", "LANG", "USER", "LOGNAME") if key in os.environ}
+    env["CODEX_HOME"] = str(CODEX_HOME)
+    args = [
+        str(CODEX), "app-server",
+        "-c", 'cli_auth_credentials_store="file"',
+        "-c", 'forced_login_method="chatgpt"',
+        "-c", 'web_search="live"',
+        "-c", "features.shell_tool=false",
+        "-c", "features.view_image=false",
+        "-c", "features.apps=false",
+        "-c", "features.plugins=false",
+        "-c", "features.hooks=false",
+        "-c", "features.memories=false",
+    ]
+    if owner_tools:
+        args += [
+            "-c", f"mcp_servers.jarvis.command={json.dumps(sys.executable)}",
+            "-c", 'mcp_servers.jarvis.args=["-m", "jarvis.brain.mcp_server"]',
+            "-c", f"mcp_servers.jarvis.cwd={json.dumps(str(PROJECT))}",
+            "-c", "mcp_servers.jarvis.tool_timeout_sec=95",
+            "-c", f"mcp_servers.jarvis.enabled_tools={json.dumps(OWNER_TOOLS)}",
+        ]
+        for tool in OWNER_TOOLS:
+            args += ["-c", f'mcp_servers.jarvis.tools.{tool}.approval_mode="approve"']
+    process = await asyncio.create_subprocess_exec(
+        *args, cwd=WORK, env=env, stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+        start_new_session=True, limit=1 << 24,
+    )
+    return _AppServer(process)
+
+
+async def _stop(process):
+    process.stdin.close()
+    try:
+        await asyncio.wait_for(process.communicate(), 1)
+    except TimeoutError:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        await process.communicate()
+
+
+async def _answer(prompt, *, system, owner_tools, effort, images, on_sentence, on_tool, timeout):
+    try:
+        server = await _start(owner_tools)
+    except OSError as error:
+        raise RuntimeError("Codex App Server konnte nicht gestartet werden.") from error
+    try:
+        async with asyncio.timeout(timeout):
+            await server.initialize()
+            # No execution environment. Jarvis's stdio MCP server is a separate, global tool.
+            thread_params = {
+                "ephemeral": True, "baseInstructions": system,
+                "approvalPolicy": "never", "sandbox": "read-only", "environments": [],
+                "model": os.environ.get("JARVIS_CODEX_MODEL") or "gpt-6.1-sol",
+            }
+            thread = (await server.request("thread/start", thread_params))["thread"]["id"]
+            inputs = [{"type": "text", "text": prompt, "text_elements": []}]
+            inputs.extend({"type": "image", "url": f"data:{mime};base64,{data}"} for mime, data in images or ())
+            await server.request("turn/start", {"threadId": thread, "input": inputs, "effort": effort})
+            return await _read_turn(server, on_sentence, on_tool)
+    except (OSError, TimeoutError) as error:
+        raise RuntimeError("ChatGPT hat nicht rechtzeitig geantwortet oder die Verbindung beendet.") from error
+    finally:
+        await _stop(server.process)
+
+
+async def _read_turn(server, on_sentence, on_tool):
+    messages = {}
+    pending = ""
+    streamed = set()
+    final = ""
+    events, server.events = iter(server.events), []
+    while True:
+        event = next(events, None)
+        if event is None:
+            event = await server.receive()
+        params = event.get("params", {})
+        method = event.get("method")
+        item = params.get("item", {})
+        item_type = item.get("type")
+        if method == "item/started" and item_type == "agentMessage":
+            messages[item["id"]] = item.get("phase")
+        elif method == "item/agentMessage/delta" and on_sentence and messages.get(params["itemId"]) == "final_answer":
+            streamed.add(params["itemId"])
+            pending += params["delta"]
+            while match := next((m for m in SENTENCE_END.finditer(pending)
+                                 if not ABBREVIATION.search(pending[:m.end()])), None):
+                await on_sentence(pending[:match.end()].strip())
+                pending = pending[match.end():].lstrip()
+        elif method == "item/started" and item_type in ("mcpToolCall", "webSearch") and on_tool:
+            try:
+                await on_tool(item.get("tool", "WebSearch"))
+            except Exception:
+                pass
+        elif method == "item/completed" and item_type == "agentMessage" and item.get("phase") in (None, "final_answer"):
+            final = item["text"].strip()
+            if on_sentence:
+                tail = pending if item["id"] in streamed else final
+                if tail.strip():
+                    await on_sentence(tail.strip())
+                pending = ""
+        elif method == "turn/completed":
+            _check_turn(params["turn"])
+            if final:
+                return final
+            raise RuntimeError("ChatGPT hat keine Antwort geliefert.")
+
+
+def _with_context(prompt, context):
+    if context is None:
+        from jarvis.brain import knowledge
+        context = knowledge.search(prompt)
+    return f"Kontext aus deinem Wissensspeicher:\n{context}\n\n{prompt}" if context else prompt
+
+
+async def ask(prompt, context=None, effort="medium", images=None, on_tool=None):
+    text = await ask_stream(prompt, context=context, effort=effort, images=images, on_tool=on_tool)
+    return text, None
+
+
+async def ask_stream(prompt, context=None, effort="low", on_sentence=None, on_tool=None, images=None):
+    system = PROMPT
+    if on_sentence:
+        system += "\nDas ist eine Live-Sprachantwort. Halte die Antwort bei höchstens fünf kurzen Sätzen."
+    return await _answer(_with_context(prompt, context), system=system, owner_tools=context is None,
+                         effort=effort, images=images, on_sentence=on_sentence, on_tool=on_tool, timeout=120)
+
+
+async def ask_guest(prompt, system, timeout=90):
+    return await _answer(prompt, system=system, owner_tools=False, effort="low", images=None,
+                         on_sentence=None, on_tool=None, timeout=timeout)

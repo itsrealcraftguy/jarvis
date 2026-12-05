@@ -20,7 +20,7 @@ async def fire(text: str, kind: str):
     try:
         from jarvis.core import flows; flows.emit("r:kalender", "r:ich", msg, "in")
     except Exception: pass
-    await ANNOUNCE(msg)
+    await ANNOUNCE(msg, urgent=True)
 
 NUM = {"ein":1,"eine":1,"einer":1,"zwei":2,"drei":3,"vier":4,"fünf":5,"sechs":6,"sieben":7,"acht":8,"neun":9,"zehn":10,"fünfzehn":15,"zwanzig":20,"dreißig":30,"vierzig":40,"fünfundvierzig":45,"sechzig":60}
 def _n(s): return int(s) if s.isdigit() else NUM.get(s, 0)

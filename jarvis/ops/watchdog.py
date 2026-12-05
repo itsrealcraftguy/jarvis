@@ -54,8 +54,8 @@ def checks(st) -> dict:
     du = shutil.disk_usage("/"); pct = du.used / du.total * 100
     out["Die Festplatte"] = None if pct < 90 else f"ist {pct:.0f} % voll"
     try:
-        from jarvis.brain import claude_bridge
-        out["Claude"] = "Kontingent ist leer, ich laufe im Notbetrieb" if time.time() < claude_bridge.limited_until() else None
+        from jarvis.brain import codex_bridge
+        out["ChatGPT"] = "Kontingent ist leer, ich laufe im Notbetrieb" if time.time() < codex_bridge.limited_until() else None if codex_bridge.configured() else "Anmeldung fehlt"
     except Exception: pass
     try:
         from jarvis.voice import eleven

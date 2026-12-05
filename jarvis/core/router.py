@@ -1,4 +1,4 @@
-"""Lokale Intents zuerst (ohne Claude). Gibt Antworttext oder None zurueck."""
+"""Lokale Intents zuerst (ohne ChatGPT). Gibt Antworttext oder None zurueck."""
 import re, time, datetime as dt, zoneinfo
 from jarvis.core import state
 TZ = zoneinfo.ZoneInfo("Europe/Berlin")
@@ -45,8 +45,31 @@ def _ev_when(e: dict) -> str:
         return f"{wd}, {d.day}.{d.month}." + ("" if e.get("allday") else f" um {d.hour}:{d.minute:02d} Uhr")
     except Exception: return e.get("start", "")[:10]
 
+FAST_MUSIC = re.compile(
+    r"(?:(?:hey )?jarvis[, ]+)?(?:spiel(?:e| a)?|spill(?: a)?|spil) "
+    r"(?:(?:mal|bitte|wieder) )?(?:(?:meine|die) )?(?:musik|mukke)"
+    r"(?: (?:an|weiter|ab|bitte))?"
+)
+
 def route(text: str, device: str = 'pc'):
     raw = text.strip()
+    stripped = raw.lower().strip(" .!?")
+    from jarvis.core import focus
+    if match := re.fullmatch(r"(?:sprachtext|sprachbefehle?) (?:prüfen|kontrollieren) (an|ein|aus)", stripped):
+        enabled = match[1] != "aus"
+        return ("pc", "speech_review", {"on": enabled},
+                "Sprachtext-Prüfung am PC " + ("an." if enabled else "aus."))
+    if cmd := focus.parse(stripped):
+        return ("focus", *cmd)
+    from jarvis.integrations import project_inbox, school_changes
+    if project := project_inbox.parse(raw):
+        return ("project_inbox", *project)
+    if school_changes.matches(stripped):
+        return ("school_changes",)
+    if device != "echo" and FAST_MUSIC.fullmatch(stripped):
+        return ("music", "play", {}, "")
+    if device in ("pc", "app") and re.fullmatch(r"(?:spiel a|spill(?: a)?|spil) (?:meine|die) (?:musi|mussik|muk)", stripped):
+        return "Meinst du „Spiel meine Musik“? Sag den Befehl bitte noch einmal."
     text = fix_typos(text)
     t = text.lower().strip(" .!?")
     n = dt.datetime.now(TZ)
@@ -135,7 +158,7 @@ def route(text: str, device: str = 'pc'):
     m = re.search(r"spotify[- ]?(schlüssel|key|zugang\w*)\s*:?\s*([a-f0-9]{32})\s+([a-f0-9]{32})", raw, re.I)
     if m:
         from jarvis.integrations import spotapi as _sa
-        return ("✅ Spotify-Suche eingerichtet, Boss. Ab jetzt finde ich Songs auch ohne Claude, und schneller. Du kannst deine Nachricht mit den Schlüsseln jetzt löschen."
+        return ("✅ Spotify-Suche eingerichtet, Boss. Ab jetzt finde ich Songs auch ohne ChatGPT, und schneller. Du kannst deine Nachricht mit den Schlüsseln jetzt löschen."
                 if _sa.save_keys(m.group(2), m.group(3)) else "Die Spotify-Schlüssel funktionieren nicht, Boss. Prüf Client-ID und Secret in deiner Spotify-App.")
     from jarvis.integrations import transit as _tr
     _c = _tr.parse(t)
@@ -318,7 +341,7 @@ def route(text: str, device: str = 'pc'):
         from jarvis.integrations import schedule
         d = schedule.parse_date(text)
         if d: return ("sched", "timetable", {"date": d.isoformat()}, "")
-    if re.search(r"\b(plane?n?|überblick|zusammenfass\w*|analysier\w*|organisier\w*|vorschlag\w*)\b", t) and re.search(r"(kalender|termin|woche|stundenplan|schule|tag)", t): return None     # komplex -> Claude mit Kalender-Werkzeugen
+    if re.search(r"\b(plane?n?|überblick|zusammenfass\w*|analysier\w*|organisier\w*|vorschlag\w*)\b", t) and re.search(r"(kalender|termin|woche|stundenplan|schule|tag)", t): return None     # komplex -> ChatGPT mit Kalender-Werkzeugen
     if re.search(r"\b(termin|kalender|geburtstag|eintrag\w*)\b", t) and re.search(r"\b(stell\w*|trag\w*|leg\w*|erstell\w*|mach\w*|setz\w*|schreib\w*|speicher\w*|neuen?|eintragen)\b", t) and not re.search(r"(wann|welche|habe ich|gibt es|was für|lösch|streich|entfern|verschieb|steht|stehen|woche|plane|überblick)", t) and schedule_ev(text):
         from jarvis.integrations import schedule, google
         ev = schedule.parse_new_event(text)
@@ -364,7 +387,7 @@ def route(text: str, device: str = 'pc'):
                 if not ev: return "Den Termin finde ich nicht, Boss. Sag mir am besten Titel oder Uhrzeit."
                 return confirm.request(f"Ich würde den Termin „{ev['title']}“ am {_ev_when(ev)} löschen.", lambda: google.delete_event(ev["id"]))
             from jarvis.integrations import schedule as _sch; day = _sch.parse_date(text)
-            if not day or not explicit_day(t) or len(t.split()) > 9: return None          # unklar oder komplex -> Claude mit Kalender-Werkzeugen
+            if not day or not explicit_day(t) or len(t.split()) > 9: return None          # unklar oder komplex -> ChatGPT mit Kalender-Werkzeugen
             return f"{['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'][day.weekday()]}: " + google.speak_events(google.day_events(day)) + "."
         except Exception as e: return "Den Kalender erreiche ich gerade nicht, Boss."
     if re.search(r"\b(code|codes|bestätigungscode|verifizierungscode|einmalcode|anmeldecode|sicherheitscode|tan|otp)\b", t) and re.search(r"\b(sag|sagen|nenn|gib|schick|lies|les|wie lautet|was ist|was war|welche[rns]?|brauch|hast du|kam|gekommen|neueste|letzte|aktuelle|von|vom|kannst du)\b", t) \
@@ -510,7 +533,7 @@ def route(text: str, device: str = 'pc'):
 
 
 APPS = {"firefox": "firefox", "browser": "firefox", "dolphin": "dolphin", "dateimanager": "dolphin", "terminal": "konsole", "konsole": "konsole", "spotify": "spotify", "discord": "discord",
-        "claude": "claude", "einstellungen": "einstellungen", "kate": "kate", "editor": "kate"}
+        "chatgpt": "chatgpt", "einstellungen": "einstellungen", "kate": "kate", "editor": "kate"}
 NUMS = {"eins": 1, "zwei": 2, "drei": 3, "vier": 4, "fünf": 5, "sechs": 6, "sieben": 7, "acht": 8}
 def _workspace_plan(t: str):
     if "desktop" not in t: return None
@@ -522,7 +545,7 @@ def _pc_intent(t: str):
     mv = re.match(r"(?:öffne|starte)\s+(\w+)\s+und\s+(?:bau|mach|schreib|erstell|änder|fix|bring|füg|ergänz|bau mir|programmier|implementier)\w*\s*(.*)", t)
     if mv and mv.group(1) not in APPS and len(t.split()) >= 5:
         task = (mv.group(0).split(" und ", 1)[1]).strip()
-        return ("pc", "voice_code", {"project": mv.group(1), "task": task}, f"Verstanden, Boss. Ich starte Claude Code in {mv.group(1)}.")
+        return ("pc", "voice_code", {"project": mv.group(1), "task": task}, f"Verstanden, Boss. Ich starte Codex in {mv.group(1)}.")
     wp = _workspace_plan(t)
     if wp: return ("pc", "workspaces", {"plan": wp}, "Deine Desktops sind eingerichtet, Boss.")
     """('pc', action, args, antwort) -> app.py fuehrt es auf dem PC aus."""

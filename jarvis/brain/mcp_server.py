@@ -1,4 +1,4 @@
-"""Jarvis-Werkzeuge fuer Claude (lokaler MCP-Server, stdio): Kalender, Schule, Gmail lesen/Entwurf.
+"""Jarvis-Werkzeuge fuer ChatGPT (lokaler MCP-Server, stdio): Kalender, Schule, Gmail lesen/Entwurf.
 Bewusst KEIN Senden und KEIN Loeschen - das laeuft nur ueber Jarvis mit Bestaetigung des Boss."""
 import datetime as dt, re, zoneinfo
 from mcp.server.fastmcp import FastMCP
@@ -169,4 +169,7 @@ def musik_jetzt() -> str:
     if not res.get("ok") or not x.get("running"): return "Spotify laeuft am PC gerade nicht (oder der PC ist aus)."
     return f"{x.get('title', '')} von {x.get('artist', '')} ({'spielt' if x.get('status') == 'Playing' else 'pausiert'})"
 
-if __name__ == "__main__": mcp.run()
+if __name__ == "__main__":
+    from jarvis.core import config  # Lädt die Dienstumgebung für die lokalen Werkzeuge.
+
+    mcp.run()

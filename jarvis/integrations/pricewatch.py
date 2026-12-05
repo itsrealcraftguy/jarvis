@@ -1,4 +1,4 @@
-"""Preis-Alarm: "sag Bescheid, wenn GTA 6 unter 50 Euro kostet". Zweimal am Tag sucht Claude (Websuche) den
+"""Preis-Alarm: "sag Bescheid, wenn GTA 6 unter 50 Euro kostet". Zweimal am Tag sucht ChatGPT (Websuche) den
 guenstigsten aktuellen Preis in Deutschland; liegt er unter dem Limit, kommt eine Nachricht mit Shop + Link."""
 import json, re, time
 from jarvis.core import state
@@ -33,7 +33,7 @@ def delete(ref: str) -> str:
 
 async def check():
     """Fuer jeden Alarm den guenstigsten Preis suchen; drunter -> melden und Alarm entfernen."""
-    from jarvis.brain import claude_bridge
+    from jarvis.brain import codex_bridge
     from jarvis.core import notify, actions
     if actions.halted(): return
     L = _all(); keep = []
@@ -42,7 +42,7 @@ async def check():
                   "(seriöse Shops oder Preisvergleich, Versand nach DE). Nimm den niedrigsten Preis, den du konkret findest. "
                   'Antworte am Ende NUR mit JSON: {"preis": <Zahl in Euro>, "shop": "<Shop>", "url": "<Link>"}; nur wenn es das Produkt wirklich nirgends zu kaufen gibt: {"preis": null}.')
         try:
-            out, _ = await claude_bridge.ask(prompt, context="", effort="medium")
+            out, _ = await codex_bridge.ask(prompt, context="", effort="medium")
             j = json.loads(re.search(r"\{.*\}", out or "", re.S).group(0)); p = j.get("preis")
         except Exception: keep.append(x); continue
         if p is None: keep.append(x); continue

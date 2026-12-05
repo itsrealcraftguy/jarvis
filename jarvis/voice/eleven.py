@@ -30,12 +30,20 @@ def quota() -> dict:
     except Exception: pass
     return {"left": 10000 - used(), "limit": 10000, "source": "geschätzt"}
 
-def active(text: str = "") -> bool:
+def active(text: str = "", *, minimum: int = 0) -> bool:
     if not _key() or not voice(): return False
     if time.time() < float(state.get("el_off_until", 0) or 0): return False
     left = (state.get("el_left") or [0, None])[1]
     if left is None: left = 10000 - used()
-    return left - len(text) > RESERVE
+    return left - max(len(text), minimum) > RESERVE
+
+def desktop_available() -> bool:
+    # Decide by the same budget for short and long replies, instead of alternating
+    # voices depending on how much text happens to be in each answer.
+    return active(minimum=600)
+
+def pause_after_connection_failure():
+    _off(120, "Verbindungsfehler")
 
 def _off(sec: float, why: str):
     state.put("el_off_until", time.time() + sec); log.warning("ElevenLabs aus (%s) fuer %.0f Min", why, sec / 60)

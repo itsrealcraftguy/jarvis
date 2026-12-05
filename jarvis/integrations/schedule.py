@@ -80,10 +80,10 @@ def timetable_text(day: dt.date) -> str:
 def _edu_events(days_ahead=150):
     """Termine/Proben aus der EduPage-Timeline: [(date, name, typ)]"""
     out = []
-    try: notes = edupage.client().get_notifications()
+    try: notes = edupage.notifications()
     except Exception: return out
     for x in notes:
-        if not str(x.event_type).endswith(".EVENT"): continue
+        if not str(x.event_type).endswith(".EVENT") or getattr(x, "is_removed", False): continue
         m = re.search(r"Udalosť:\s*(.*?)\s*-\s*(\d{2})\.(\d{2})\.(\d{4})", x.text or "")
         if not m: continue
         ad = x.additional_data if isinstance(x.additional_data, dict) else {}
@@ -151,14 +151,8 @@ def appointments_text(a: dt.date, b: dt.date) -> str:
     return (label[0].upper() + label[1:] if a != b else label) + ": " + "; ".join(f"{spoken_date(d) if a != b else ''}{' ' if a != b else ''}{(spoken_time(t) + ' ') if t else ''}{n}".strip() for d, n, t in items[:8]) + "."
 
 def homework_text() -> str:
-    items = []
-    for ev in edupage.client().get_notifications():
-        if str(ev.event_type).endswith(".HOMEWORK") and isinstance(ev.additional_data, dict):
-            due = ev.additional_data.get("date")
-            try: d = dt.date.fromisoformat(due)
-            except Exception: continue
-            if d >= dt.date.today(): items.append((d, ev.text))
-    items.sort()
+    from jarvis.integrations.schoolhelp import homework_items
+    items = homework_items()
     if not items: return "Es sind keine offenen Hausaufgaben eingetragen, Boss."
     return "Offene Hausaufgaben: " + "; ".join(f"bis {spoken_date(d)}: {t}" for d, t in items[:6]) + "."
 

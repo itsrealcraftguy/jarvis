@@ -17,10 +17,12 @@ def _safe(fn, default=None):
 async def collect(clients: list) -> dict:
     from jarvis.core import actions, tasks
     from jarvis.integrations import lists, watch, presence, location, energy, schedule, briefing
-    from jarvis.brain import claude_bridge
+    from jarvis.brain import codex_bridge
     ph, wa1, wa2 = await asyncio.gather(_get("http://127.0.0.1:8081/status"), _get("http://127.0.0.1:8082/status", headers=_tok()), _get("http://127.0.0.1:8083/status", headers=_tok()))
     wd = _safe(lambda: json.loads((DATA / "wd.json").read_text()), {}) or {}
     bad = {k: v.get("err") for k, v in (wd.get("bad") or {}).items() if v.get("n", 0) >= 2}
+    chatgpt_configured = codex_bridge.configured()
+    chatgpt_limited = time.time() < codex_bridge.limited_until()
     systems = [
         {"name": "Kern", "ok": True, "info": "läuft"},
         {"name": "Telefon", "ok": bool(ph and ph.get("reg") == "OK"), "info": (ph or {}).get("reg", "?")},
@@ -28,7 +30,8 @@ async def collect(clients: list) -> dict:
         {"name": "WhatsApp (Jarvis)", "ok": bool(wa2 and wa2.get("connected")), "info": "verbunden" if wa2 and wa2.get("connected") else "getrennt"},
         {"name": "PC", "ok": "pc" in clients, "info": "verbunden" if "pc" in clients else "aus"},
         {"name": "Echo Show", "ok": "echo" in clients, "info": "verbunden" if "echo" in clients else "aus"},
-        {"name": "Claude", "ok": time.time() >= claude_bridge.limited_until(), "info": "bereit" if time.time() >= claude_bridge.limited_until() else "Limit → Notbetrieb"},
+        {"name": "ChatGPT", "ok": chatgpt_configured and not chatgpt_limited,
+         "info": "Anmeldung fehlt" if not chatgpt_configured else "Limit → Notbetrieb" if chatgpt_limited else "bereit"},
     ]
     for k, v in bad.items(): systems.append({"name": k, "ok": False, "info": v})
     try:

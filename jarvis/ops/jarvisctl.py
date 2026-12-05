@@ -8,7 +8,7 @@ def sh(*a): return subprocess.run(a, capture_output=True, text=True).stdout.stri
 def status():
     env(); rows = []
     for s in ("jarvis-core", "jarvis-telegram", "jarvis-phone", "nftables", "qemu-guest-agent"): rows.append((s, sh("systemctl", "is-active", s)))
-    try: h = httpx.get("http://127.0.0.1:8080/health", timeout=4).json(); rows += [("Clients", ", ".join(h["clients"]) or "keine"), ("stumm", str(h["muted"])), ("Claude-Limit", str(h["claude_limited"])), ("Gemini frei", str(h["gemini"]))]
+    try: h = httpx.get("http://127.0.0.1:8080/health", timeout=4).json(); rows += [("Clients", ", ".join(h["clients"]) or "keine"), ("stumm", str(h["muted"])), ("ChatGPT", "Limit" if h["chatgpt_limited"] else "bereit" if h["chatgpt_configured"] else "Anmeldung fehlt"), ("Gemini frei", str(h["gemini"]))]
     except Exception as e: rows.append(("Core-Health", "FEHLER " + str(e)[:60]))
     try: rows.append(("Telefon", httpx.get("http://127.0.0.1:8081/status", timeout=3).json()["reg"]))
     except Exception: rows.append(("Telefon", "FEHLER"))

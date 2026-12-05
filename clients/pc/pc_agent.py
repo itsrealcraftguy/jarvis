@@ -1,7 +1,7 @@
 """PC-Steuerung unter KDE Plasma/Wayland: KWin-DBus, ydotool, wl-clipboard, spectacle, wpctl, playerctl."""
 import json, os, re, shlex, shutil, subprocess, tempfile, time
 SAFE_APPS = {"firefox": "firefox", "dolphin": "org.kde.dolphin", "konsole": "org.kde.konsole", "spotify": "spotify", "discord": "discord",
-             "claude": "claude-desktop", "einstellungen": "systemsettings", "spectacle": "org.kde.spectacle", "kate": "org.kde.kate"}
+             "chatgpt": "chatgpt", "einstellungen": "systemsettings", "spectacle": "org.kde.spectacle", "kate": "org.kde.kate"}
 GUI_KEYS = ("WAYLAND_DISPLAY", "DISPLAY", "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION", "XAUTHORITY", "QT_QPA_PLATFORMTHEME", "KDE_FULL_SESSION")
 def gui_env():
     """Der Dienst startet oft vor dem Desktop und kennt dann WAYLAND_DISPLAY nicht -> Fenster gehen nicht auf. Fehlende Werte aus der Sitzung nachladen."""
@@ -35,13 +35,13 @@ def open_app(name: str):
     key = name.lower().strip()
     if key not in SAFE_APPS: return f"'{name}' steht nicht auf der Liste erlaubter Programme"
     gui_env()
-    proc = {"spotify": "spotify", "discord": "discord", "firefox": "firefox", "dolphin": "dolphin", "konsole": "konsole", "claude": "claude", "einstellungen": "systemsettings", "kate": "kate", "spectacle": "spectacle"}.get(key, key)
+    proc = {"spotify": "spotify", "discord": "discord", "firefox": "firefox", "dolphin": "dolphin", "konsole": "konsole", "chatgpt": "ChatGPT", "einstellungen": "systemsettings", "kate": "kate", "spectacle": "spectacle"}.get(key, key)
     before = sh("pgrep", "-x", proc).returncode == 0
     p = subprocess.Popen(["gtk-launch", SAFE_APPS[key]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     try: rc = p.wait(timeout=5)
     except subprocess.TimeoutExpired: rc = 0
     if rc != 0:
-        exe = shutil.which(proc)
+        exe = shutil.which("chatgpt" if key == "chatgpt" else proc)
         if not exe: return f"FEHLER: {name} ist auf dem PC nicht installiert"
         subprocess.Popen([exe], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     if before: return f"{name} war schon offen und ist jetzt vorne"
@@ -89,8 +89,10 @@ def _find_project(name: str):
 def voice_code(project: str, task: str):
     d = _find_project(project)
     if not d: return f"Ich finde keinen Ordner für {project}, Boss. Leg ihn bitte unter Projekte an oder sag mir den Pfad."
-    if not os.path.exists(os.path.expanduser("~/.local/bin/claude")): return "Claude Code ist auf dem PC nicht installiert, Boss."
-    subprocess.Popen(["konsole", "-e", os.path.expanduser("~/jarvis-pc/gv/bin/python"), os.path.expanduser("~/jarvis-pc/app/vc_runner.py"), d, task], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    codex = shutil.which("codex") or shutil.which("/usr/lib/chatgpt/resources/codex")
+    if not codex: return "Die ChatGPT-CLI Codex ist auf dem PC nicht installiert, Boss."
+    gui_env()
+    subprocess.Popen(["konsole", "-e", os.path.expanduser("~/jarvis-pc/gv/bin/python"), os.path.expanduser("~/jarvis-pc/app/vc_runner.py"), codex, d, task], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return "ok"
 def google_reauth():
     subprocess.Popen([os.path.expanduser("~/jarvis-pc/venv/bin/python"), os.path.expanduser("~/jarvis-pc/app/google_auth.py")], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

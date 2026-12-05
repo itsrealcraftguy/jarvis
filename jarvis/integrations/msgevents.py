@@ -11,7 +11,7 @@ def candidate(text: str) -> bool:
 
 def extract(sender: str, group: str | None, text: str) -> dict | None:
     import asyncio
-    from jarvis.brain import claude_bridge
+    from jarvis.brain import codex_bridge
     now = dt.datetime.now(TZ)
     prompt = (f"Heute ist {['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'][now.weekday()]}, {now:%d.%m.%Y}, {now:%H:%M} Uhr. "
               f"Eine WhatsApp-Nachricht an den Boss von {sender}" + (f" in der Gruppe „{group}“" if group else "") + f": „{text}“\n"
@@ -19,7 +19,7 @@ def extract(sender: str, group: str | None, text: str) -> dict | None:
               "Antworte NUR mit JSON: {\"termin\": true/false, \"titel\": \"kurz, z. B. Zocken mit Max\", \"datum\": \"YYYY-MM-DD\", \"uhrzeit\": \"HH:MM oder null\", \"sicher\": 0-100}. "
               "Allgemeines Gerede, Vergangenes oder vage Ideen ohne Tag: termin false.")
     try:
-        out, _ = asyncio.run(claude_bridge.ask(prompt, context="", effort="low"))
+        out, _ = asyncio.run(codex_bridge.ask(prompt, context="", effort="low"))
         j = json.loads(re.search(r"\{.*\}", out, re.S).group(0))
     except Exception as e: log.warning("extract: %s", str(e)[:80]); return None
     if not j.get("termin") or int(j.get("sicher", 0)) < 55: return None

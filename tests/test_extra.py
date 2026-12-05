@@ -42,8 +42,8 @@ class CodeTests(unittest.TestCase):
 class Fallback(unittest.TestCase):
     def test_notbetrieb_springt_ein(self):
         from jarvis.core import app as A
-        from jarvis.brain import claude_bridge as B, local_llm as L, gemini_chat as G
-        async def boom(*a, **k): raise RuntimeError("claude_limit")
+        from jarvis.brain import codex_bridge as B, local_llm as L, gemini_chat as G
+        async def boom(*a, **k): raise RuntimeError("chatgpt_limit")
         async def local(prompt, max_tokens=320): return "Lokal geantwortet."
         tmp = tempfile.TemporaryDirectory(); old = state.F; state.F = Path(tmp.name) / "s.json"
         try:
@@ -56,8 +56,8 @@ class Fallback(unittest.TestCase):
 
     def test_gemini_zuerst(self):
         from jarvis.core import app as A
-        from jarvis.brain import claude_bridge as B, local_llm as L, gemini_chat as G
-        async def boom(*a, **k): raise RuntimeError("claude_limit")
+        from jarvis.brain import codex_bridge as B, local_llm as L, gemini_chat as G
+        async def boom(*a, **k): raise RuntimeError("chatgpt_limit")
         seen = {}
         async def gem(prompt, images=None): seen["p"] = prompt; return "Gemini sagt hi."
         async def local(*a, **k): raise AssertionError("lokal darf nicht laufen")

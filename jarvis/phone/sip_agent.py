@@ -165,7 +165,7 @@ class Call(pj.Call):
         except Exception: h = ""
         return ("Jarvis hier, Boss. " + h) if h else "Ja, Boss?"
     def answer_streamed(self, text):
-        """Antwort satzweise sprechen, sobald der erste Satz fertig ist (Claude streamt); lokale Antworten kommen als ein Stueck."""
+        """Antwort satzweise sprechen, sobald der erste Satz fertig ist (ChatGPT streamt); lokale Antworten kommen als ein Stueck."""
         sq = queue.Queue()
         def reader():
             try:
@@ -237,7 +237,7 @@ class Call(pj.Call):
         try: notify.text(msg)
         except Exception: pass
     def guard_speak(self):
-        """JARVIS Call Guard: fremde/unbekannte Nummer. Kein Zuhoeren, keine Aufnahme, kein STT, kein Claude."""
+        """JARVIS Call Guard: fremde/unbekannte Nummer. Kein Zuhoeren, keine Aufnahme, kein STT, kein ChatGPT."""
         try:
             time.sleep(0.8)
             self.port.speak(filler_pcm(GUARD_TEXT))

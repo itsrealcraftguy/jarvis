@@ -3,7 +3,7 @@
 - familie (per Stimme erkannt, vom Boss benannt): allgemeine Fragen, Wetter, Uhrzeit, Licht, Musik, Timer, Bus & Bahn, Ferien
 - gast (unbekannte Stimme / Gastmodus): allgemeine Fragen, Wetter, Uhrzeit, Bus & Bahn, Ferien
 Nie fuer andere: Termine, Mails, Nachrichten/WhatsApp, Standort, Codes, Noten, Geld, Gesundheit, Listen, Erinnerungen,
-Auftraege, PC-Steuerung, Gedaechtnis, Status. Claude laeuft fuer sie OHNE Werkzeuge und ohne Wissensspeicher."""
+Auftraege, PC-Steuerung, Gedaechtnis, Status. ChatGPT laeuft fuer sie OHNE Werkzeuge und ohne Wissensspeicher."""
 import os, re
 from jarvis.core import state
 def _owner() -> str: return os.environ.get("OWNER_NAME", "meinem Besitzer")
@@ -11,7 +11,7 @@ def _owner() -> str: return os.environ.get("OWNER_NAME", "meinem Besitzer")
 PRIVATE = re.compile(r"termin|kalender|mail|nachricht|whatsapp|schreib\w*\s+(an|dem|der|den|ihm|ihr|mama|papa|oma|opa)\b|\bsend\w*\s+(an|dem|der|den)|antwort\w* (an|auf)|ruf\w* .{0,20}an|anruf|kontakt|standort|wo bin|wo ist (der |die )?boss|"
                      r"bestätigungscode|verifizierungs|code (aus|von|in)|passwort|pin\b|note[n]?\b|schnitt|geld|ausgab|ausgegeben|taschengeld|gesund|geschlafen|schlaf|sport|hausaufgabe|probe|schulaufgabe|stundenplan|"
                      r"erinner|liste|einkauf|auftrag|nachtschicht|pc\b|computer|rechner|bildschirm|profilbild|status|gedächtnis|weißt du über|merk dir|vergiss|notiz|"
-                     r"geburtstag|follow|wartest|beobacht|überwach|not-?aus|protokoll|was hast du heute|lernmodus|lernzeit|stimme\b|gastmodus|modus|durchlass|lass .{0,25}durch|spotify[- ]?(schlüssel|key)|open\.spotify\.com|sprachnachricht|preis-?alarm|vergiss (die |meine )?playlist", re.I)
+                     r"fokus|sprachtext|sprachbefehle?|projekt(?:eingang|ablage)|gesammelt habe|leg(?:e)? das(?: fürs projekt)? ab|(?:leg|speicher|merk)\w* .{0,30}(?:für|ins?)|schul(?:überblick|übersicht)|neu(?:es)? (?:in der schule|bei edupage|auf edupage)|seit gestern geändert|geburtstag|follow|wartest|beobacht|überwach|not-?aus|protokoll|was hast du heute|lernmodus|lernzeit|stimme\b|gastmodus|modus|durchlass|lass .{0,25}durch|spotify[- ]?(schlüssel|key)|open\.spotify\.com|sprachnachricht|preis-?alarm|vergiss (die |meine )?playlist", re.I)
 LOCAL_FAMILY = re.compile(r"\b(licht|lampe|lampen|heller|dunkler|dimm|spiel|musik|song|lied|pause|weiter|lauter|leiser|nächste[rns]? (song|lied)|timer|wecker|"
                           r"wetter|regen|temperatur|wie spät|uhrzeit|welcher tag|datum|s-?bahn|bus\b|zug|abfahrt|verbindung|wie komm|ferien|schultage)\b", re.I)
 LOCAL_GUEST = re.compile(r"\b(wetter|regen|wie spät|uhrzeit|welcher tag|datum|s-?bahn|bus\b|zug|abfahrt|verbindung|wie komm|ferien|schultage)\b", re.I)
@@ -27,7 +27,7 @@ def role_for(ident: dict | None) -> tuple[str, str | None]:
     return ("gast", None)
 
 def decide(text: str, role: str) -> str:
-    """-> 'all' | 'local' (eingebaute Befehle erlaubt) | 'guest_ai' (Claude ohne Werkzeuge) | 'deny'"""
+    """-> 'all' | 'local' (eingebaute Befehle erlaubt) | 'guest_ai' (ChatGPT ohne Werkzeuge) | 'deny'"""
     if role == "boss": return "all"
     t = text.lower()
     if PRIVATE.search(t): return "deny"

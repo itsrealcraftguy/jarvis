@@ -1,4 +1,4 @@
-"""Notfall-Sprachmodell: Qwen2.5-3B (llama.cpp) lokal auf der VM, nur wenn Claude ausfaellt (Kontingent/Fehler).
+"""Notfall-Sprachmodell: Qwen2.5-3B (llama.cpp) lokal auf der VM, nur wenn ChatGPT ausfaellt (Kontingent/Fehler).
 Startet bei Bedarf (~5-10 s), beendet sich nach 10 Min ohne Nutzung -> belegt sonst keinen Speicher."""
 import asyncio, logging, os, subprocess, time, httpx
 from jarvis.core.config import DATA

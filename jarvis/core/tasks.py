@@ -1,5 +1,5 @@
 """Auftrags-Warteschlange: Nachtauftraege (Bericht am Morgen) und Sofort-Auftraege im Hintergrund.
-Status/Abbrechen per Befehl; nach Neustart werden unterbrochene Auftraege fortgesetzt; bei Claude-Limit bleiben sie in der Schlange."""
+Status/Abbrechen per Befehl; nach Neustart werden unterbrochene Auftraege fortgesetzt; bei ChatGPT-Limit bleiben sie in der Schlange."""
 import asyncio, datetime as dt, logging, re, time
 from jarvis.core import state
 log = logging.getLogger("jarvis.tasks")
@@ -54,12 +54,12 @@ async def _run_one(tid: int):
         if not x or x["status"] not in ("wartet", "läuft"): return
         _upd(tid, status="läuft", started=time.time())
         _running[tid] = asyncio.current_task()
-        from jarvis.brain import claude_bridge
+        from jarvis.brain import codex_bridge
         prompt = ("[Hintergrund-Auftrag des Boss. Recherchiere gründlich im Web, vergleiche mehrere Quellen und prüfe die Fakten, bevor du antwortest. "
                   "Schreib einen gut lesbaren Bericht auf Deutsch: zuerst 2-3 Sätze Fazit, dann die Details (gern mit kurzen Zwischenüberschriften und Spiegelstrichen), am Ende „Quellen:“ mit den wichtigsten Links. Höchstens ca. 500 Wörter.] "
                   + x["t"])
         try:
-            out, _ = await claude_bridge.ask(prompt, context="", effort="medium")
+            out, _ = await codex_bridge.ask(prompt, context="", effort="medium")
             _upd(tid, status="fertig", finished=time.time(), result=out)
             if x["mode"] == "now": await asyncio.to_thread(deliver, [tid])
         except asyncio.CancelledError: _upd(tid, status="abgebrochen"); raise

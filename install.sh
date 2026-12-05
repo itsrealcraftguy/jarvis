@@ -104,8 +104,7 @@ yesno "ElevenLabs-Stimme (schönere Sprachausgabe)" n && F_EL=1
 # ---------- 4. Pakete ----------
 say "Installiere Systempakete …"
 $SUDO apt-get update -qq
-PKGS="git curl ca-certificates sudo python3 python3-venv python3-dev build-essential ffmpeg openssl"
-[ $F_WA = 1 ] && PKGS="$PKGS nodejs npm"
+PKGS="git curl ca-certificates sudo python3 python3-venv python3-dev build-essential ffmpeg openssl nodejs npm"
 [ $F_PHONE = 1 ] && PKGS="$PKGS swig libasound2-dev libssl-dev libopus-dev pkg-config"
 # shellcheck disable=SC2086
 $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $PKGS >/dev/null
@@ -160,17 +159,20 @@ if [ ! -f "$ETC/.env" ]; then
   ok "Einstellungen gespeichert"
 else ok "Vorhandene Einstellungen in $ETC/.env bleiben unverändert"; fi
 [ -f "$ETC/lights.json" ] || $SUDO install -m 640 -o jarvis -g jarvis "$DIR/deploy/lights.example.json" "$ETC/lights.json"
-[ -f "$ETC/mcp.json" ] || printf '{"mcpServers": {"jarvis": {"command": "%s/.venv/bin/python", "args": ["-m", "jarvis.brain.mcp_server"], "env": {"PYTHONPATH": "%s"}}}}\n' "$DIR" "$DIR" | $SUDO tee "$ETC/mcp.json" >/dev/null
 # Jarvis darf nur seine eigenen Dienste neu starten (Watchdog), sonst nichts als root
 if [ ! -f /etc/sudoers.d/jarvis-svc ]; then
   T=$(mktemp); sed "s|/opt/jarvis|$DIR|g" "$DIR/deploy/sudoers-jarvis-svc.example" > "$T"
   if $SUDO visudo -cf "$T" >/dev/null 2>&1; then $SUDO install -m 440 "$T" /etc/sudoers.d/jarvis-svc; fi; rm -f "$T"
 fi
 
-# ---------- 7. Claude (Gehirn) ----------
-if ! asj bash -lc 'command -v claude || test -x ~/.local/bin/claude' >/dev/null 2>&1; then
-  say "Installiere die Claude-CLI (das Gehirn) …"
-  asj bash -lc 'curl -fsSL https://claude.ai/install.sh | bash' >/dev/null 2>&1 && ok "Claude-CLI installiert" || warn "Claude-CLI konnte nicht installiert werden (siehe README)."
+# ---------- 7. ChatGPT (Gehirn) ----------
+if ! asj bash -lc 'test -x ~/.local/bin/codex' >/dev/null 2>&1; then
+  say "Installiere Codex für ChatGPT …"
+  if asj bash -lc 'install -d -m 700 ~/.config/jarvis/codex && install -d ~/.local/bin && npm install --prefix ~/.local --no-audit --no-fund @openai/codex@0.174.0 && ln -s ../node_modules/.bin/codex ~/.local/bin/codex'; then
+    ok "Codex installiert"
+  else
+    warn "Codex konnte nicht installiert werden (Node.js und npm erforderlich)."
+  fi
 fi
 
 # ---------- 8. Dienste ----------
@@ -193,7 +195,7 @@ if curl -fsS -m 5 "http://127.0.0.1:8080/health" >/dev/null 2>&1; then ok "Jarvi
 cat <<EOF
 
 ${c_b}Fertig! Nächste Schritte:${c_0}
-  1. Claude anmelden (einmalig, mit deinem Claude-Abo):   ${c_c}sudo -u jarvis -i claude${c_0}   → /login, danach /exit
+  1. ChatGPT anmelden:   ${c_c}sudo -u jarvis -i env CODEX_HOME=/home/jarvis/.config/jarvis/codex /home/jarvis/.local/bin/codex login --device-auth -c cli_auth_credentials_store=\"file\"${c_0}
      Danach: ${c_c}sudo systemctl restart jarvis-core${c_0}
   2. Kontrollzentrum:   ${c_c}http://${IP}:8080/control?k=${KEY}${c_0}
   3. Handy-App:         ${c_c}https://${IP}:8443/app?k=${KEY}${c_0}   (Zertifikatswarnung einmal bestätigen)

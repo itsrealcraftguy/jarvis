@@ -7,7 +7,7 @@ from qwen_tts import Qwen3TTSModel
 INSTR = "ruhig, höflich, trocken, wie ein britischer Butler-Assistent; natürlicher Sprechfluss, keine Pause vor der Anrede"
 M = None; LOCK = threading.Lock()
 LEX = [(r"\bJarvis\b", "Dscharwis"), (r"\bEduPage\b", "Edjupädsch"), (r"\bMinecraft\b", "Meinkräft"), (r"\bGmail\b", "Dschimehl"), (r"\bWireGuard\b", "Weierguard"),
-       (r"\bDiscord\b", "Diskord"), (r"\bFirefox\b", "Feierfox"), (r"\bGoogle\b", "Guhgel"), (r"\bClaude\b", "Klaud"), (r"\bWLAN\b", "Wehlahn"), (r"\bHUD\b", "Hatt Juh Di"), (r"\bPC\b", "Peh Zeh")]
+       (r"\bDiscord\b", "Diskord"), (r"\bFirefox\b", "Feierfox"), (r"\bGoogle\b", "Guhgel"), (r"\bCodex\b", "Kohdex"), (r"\bWLAN\b", "Wehlahn"), (r"\bHUD\b", "Hatt Juh Di"), (r"\bPC\b", "Peh Zeh")]
 def normalize(t: str) -> str:
     for pat, rep in LEX: t = re.sub(pat, rep, t)
     t = re.sub(r",\s+(Boss)\b", r" \1", t)

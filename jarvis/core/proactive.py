@@ -5,8 +5,17 @@ log = logging.getLogger("jarvis.proactive"); TZ = zoneinfo.ZoneInfo("Europe/Berl
 NOREPLY = re.compile(r"no-?reply|noreply|newsletter|do-?not-?reply|mailer-daemon|notification", re.I)
 
 # ---------- Zaehler fuer den Wochenrueckblick ----------
+def stats() -> dict:
+    counters = state.get("stats", {})
+    previous = counters.pop("claude", 0)  # Statistiken von Installationen vor dem Backend-Wechsel.
+    if previous:
+        counters["ai"] = counters.get("ai", 0) + previous
+    return counters
+
 def count(kind: str):
-    s = state.get("stats", {}); s[kind] = s.get(kind, 0) + 1; state.put("stats", s)
+    counters = stats()
+    counters[kind] = counters.get(kind, 0) + 1
+    state.put("stats", counters)
 
 # ---------- Rueckfragen ----------
 def _unanswered_mails():
@@ -96,13 +105,13 @@ def list_night() -> str:
 def clear_night() -> str: state.put("night_q", []); return "Nachtschicht geleert, Boss."
 
 async def night_run():
-    from jarvis.brain import claude_bridge
+    from jarvis.brain import codex_bridge
     q = state.get("night_q", [])
     if not q: return
     res, rest = [], []
     for it in q[:6]:
         try:
-            out, _ = await claude_bridge.ask("[Nachtaufgabe. Recherchiere bei Bedarf im Web. Antworte mit dem Ergebnis auf Deutsch in höchstens 8 Sätzen, ohne Markdown.] " + it["t"], context="")
+            out, _ = await codex_bridge.ask("[Nachtaufgabe. Recherchiere bei Bedarf im Web. Antworte mit dem Ergebnis auf Deutsch in höchstens 8 Sätzen, ohne Markdown.] " + it["t"], context="")
             res.append({"t": it["t"], "r": out})
         except RuntimeError: rest.append(it)             # Limit -> bleibt in der Warteschlange
         except Exception as e: log.error("night %s", e); rest.append(it)
@@ -121,8 +130,8 @@ async def weekly_text() -> str:
     from jarvis.integrations import schedule, google
     today = dt.date.today(); a = today + dt.timedelta(days=1) if today.weekday() == 6 else today + dt.timedelta(days=7 - today.weekday()); b = a + dt.timedelta(days=6)
     p = ["Wochenrückblick, Boss."]
-    s = state.get("stats", {}); n = s.get("cmd", 0)
-    if n: p.append(f"Diese Woche habe ich {n} Befehle erledigt, davon {n - s.get('claude', 0)} direkt und {s.get('claude', 0)} mit Nachdenken.")
+    s = stats(); n = s.get("cmd", 0)
+    if n: p.append(f"Diese Woche habe ich {n} Befehle erledigt, davon {n - s.get('ai', 0)} direkt und {s.get('ai', 0)} mit Nachdenken.")
     for label, f in (("Termine", lambda: schedule.appointments_text(a, b)), ("Proben", lambda: ""), ("Hausaufgaben", schedule.homework_text)):
         try:
             t = await asyncio.to_thread(f)

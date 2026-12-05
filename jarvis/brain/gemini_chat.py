@@ -1,4 +1,4 @@
-"""Notbetrieb Stufe 1: Gemini Flash (kostenloses API-Kontingent), wenn Claude nicht verfuegbar ist.
+"""Notbetrieb Stufe 1: Gemini Flash (kostenloses API-Kontingent), wenn ChatGPT nicht verfuegbar ist.
 Klueger als das lokale Modell, aber ohne Werkzeuge (kein Kalender, keine Mails, keine Websuche)."""
 import logging, os
 from pathlib import Path

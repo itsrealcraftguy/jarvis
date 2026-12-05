@@ -1,4 +1,4 @@
-"""Bildersuche: Wikimedia Commons (frei lizenziert, ohne Konto). Claude schaut sich die Kandidaten an und waehlt passende aus,
+"""Bildersuche: Wikimedia Commons (frei lizenziert, ohne Konto). ChatGPT schaut sich die Kandidaten an und waehlt passende aus,
 bevor etwas verschickt wird. Ergebnis: [(jpeg_bytes, bildunterschrift)]"""
 import asyncio, base64, json, re, subprocess, tempfile, logging, urllib.parse, urllib.request
 log = logging.getLogger("jarvis.imagesearch")
@@ -36,11 +36,11 @@ def _download(c: dict) -> bytes | None:
     except Exception: return None
 
 async def find(query: str, n: int = 1) -> list[tuple[bytes, str]]:
-    """Bis zu n passende Bilder. Sucht deutsch, dann (falls duenn) mit englischer Uebersetzung; Claude prueft die Kandidaten."""
-    from jarvis.brain import claude_bridge
+    """Bis zu n passende Bilder. Sucht deutsch, dann (falls duenn) mit englischer Uebersetzung; ChatGPT prueft die Kandidaten."""
+    from jarvis.brain import codex_bridge
     n = max(1, min(4, n)); query = re.sub(r"^(einem|einer|einen|eine|ein|dem|der|den|die|das)\s+", "", query.strip(), flags=re.I)
     try:                                                  # Commons ist meist englisch beschriftet: beide Sprachen parallel
-        en, _ = await claude_bridge.ask(f"Übersetze diesen Bild-Suchbegriff ins Englische, nur die Wörter, nichts sonst: {query}", context="", effort="low")
+        en, _ = await codex_bridge.ask(f"Übersetze diesen Bild-Suchbegriff ins Englische, nur die Wörter, nichts sonst: {query}", context="", effort="low")
         en = en.strip().strip('".')
     except Exception: en = ""
     qs = [query] + ([en] if en and en.lower() != query.lower() else [])
@@ -55,13 +55,13 @@ async def find(query: str, n: int = 1) -> list[tuple[bytes, str]]:
     imgs = await asyncio.gather(*[asyncio.to_thread(_download, c) for c in cands])
     pool = [(c, im) for c, im in zip(cands, imgs) if im]
     if not pool: return []
-    # Claude schaut sich alle an und waehlt aus (passend, gute Qualitaet, nichts Unpassendes)
+    # ChatGPT schaut sich alle an und waehlt aus (passend, gute Qualitaet, nichts Unpassendes)
     prompt = (f"Der Boss möchte {n} Bild(er) zu: „{query}“. Hier sind {len(pool)} Kandidaten (Bild 1 bis {len(pool)} in dieser Reihenfolge, Titel: "
               + "; ".join(f"{i+1}: {c['title'][:60]}" for i, (c, _) in enumerate(pool))
               + f"). Wähle die {n} besten: wirklich zum Wunsch passend, gut erkennbar, schön, nichts Anstößiges. Bevorzuge ECHTE Fotos des Motivs selbst (z. B. ein lebendes Tier, das echte Gebäude) statt Statuen, Zeichnungen, Wappen, Karten, Diagramme oder Briefmarken, außer der Boss will genau das. "
               "Antworte NUR mit JSON: {\"wahl\": [Nummern, beste zuerst]}. Wenn keins passt: {\"wahl\": []}.")
     try:
-        out, _ = await claude_bridge.ask(prompt, context="", effort="low", images=[("image/jpeg", base64.b64encode(im).decode()) for _, im in pool])
+        out, _ = await codex_bridge.ask(prompt, context="", effort="low", images=[("image/jpeg", base64.b64encode(im).decode()) for _, im in pool])
         pick = json.loads(re.search(r"\{.*\}", out, re.S).group(0)).get("wahl", [])
     except Exception as e:
         log.warning("auswahl: %s", str(e)[:100]); pick = list(range(1, n + 1))

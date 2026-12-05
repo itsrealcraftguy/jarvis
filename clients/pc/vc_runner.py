@@ -1,31 +1,64 @@
-"""Voice-Coding-Runner: startet Claude Code im Projektordner, meldet Ergebnis/Rueckfrage an Jarvis (Sprache + Telegram)."""
-import glob, json, os, subprocess, sys, time, httpx
-proj, task = sys.argv[1], sys.argv[2]
-env = dict(l.split("=", 1) for l in open(os.path.expanduser("~/.config/jarvis/pc.env")).read().split("\n") if "=" in l)
-CLAUDE = os.path.expanduser("~/.local/bin/claude")
-def notify(text):
-    try: httpx.post("http://jarvis.local:8080/api/announce", json={"text": text}, headers={"Authorization": "Bearer " + env["JARVIS_TOKEN"]}, timeout=15)
-    except Exception as e: print("notify fehlgeschlagen", e)
-DENY = ["Bash(rm -rf:*)", "Bash(rm -r:*)", "Bash(git push:*)", "Bash(git reset --hard:*)", "Bash(git clean:*)", "Bash(sudo:*)", "Bash(gh repo delete:*)"]
-ALLOW = ["Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(ls:*)", "Bash(npm test:*)", "Bash(npm run:*)", "Bash(pytest:*)", "Bash(python3:*)", "Bash(cargo:*)", "Bash(make:*)"]
-cmd = [CLAUDE, "-p", task, "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--allowedTools", *ALLOW, "--disallowedTools", *DENY]
-print(f"== Jarvis Voice-Coding in {proj}\n== Auftrag: {task}\n", flush=True)
-p = subprocess.Popen(cmd, cwd=proj, stdout=subprocess.PIPE, text=True); result = ""; denied = []; edits = set()
-for line in p.stdout:
-    try: d = json.loads(line)
-    except Exception: continue
-    if d.get("type") == "assistant":
-        for c in d["message"].get("content", []):
-            if c.get("type") == "text": print(c["text"], flush=True)
-            if c.get("type") == "tool_use":
-                print("->", c["name"], str(c.get("input", {}))[:100], flush=True)
-                if c["name"] in ("Edit", "Write", "MultiEdit"): edits.add(c["input"].get("file_path", "?"))
-    if d.get("type") == "result": result = d.get("result", ""); denied = d.get("permission_denials", []) or []
-p.wait()
-if denied: notify(f"Boss, Claude Code in {os.path.basename(proj)} braucht eine Freigabe für {len(denied)} Aktion, zum Beispiel {denied[0].get('tool_name', '?')}. Das habe ich blockiert. Sag mir, wie es weitergehen soll.")
-else:
-    short = (result or "Fertig.").strip().split("\n")[0][:300]
-    notify(f"Boss, Claude Code ist in {os.path.basename(proj)} fertig. {len(edits)} Dateien geändert. {short}")
-print("\n== fertig. Enter zum Schliessen", flush=True)
-try: input()
-except Exception: pass
+"""Startet Codex im Projekt und meldet das Ergebnis an Jarvis."""
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
+
+import httpx
+
+DEFAULT_WS = "ws://jarvis.local:8080/ws/voice"
+
+
+def notify(text: str):
+    try:
+        ws = urlsplit(os.environ.get("JARVIS_WS", DEFAULT_WS))
+        url = urlunsplit(("https" if ws.scheme == "wss" else "http", ws.netloc, "/api/announce", "", ""))
+        response = httpx.post(url, json={"text": text}, timeout=15,
+                              headers={"Authorization": "Bearer " + os.environ["JARVIS_TOKEN"]})
+        response.raise_for_status()
+    except (httpx.HTTPError, KeyError) as error:
+        print("Jarvis konnte die Rückmeldung nicht senden:", error, flush=True)
+
+
+def run(codex: str, project: str, task: str):
+    name = Path(project).name
+    print(f"== Jarvis Voice-Coding in {project}\n== Auftrag: {task}", flush=True)
+    env = os.environ.copy()
+    for key in ("JARVIS_TOKEN", "OPENAI_API_KEY", "CODEX_ACCESS_TOKEN"):
+        env.pop(key, None)
+    with tempfile.TemporaryDirectory(prefix="jarvis-codex-") as tmp:
+        result = Path(tmp) / "result.txt"
+        command = [
+            codex, "-a", "never", "exec", "--model", "gpt-6.1-sol",
+            "--sandbox", "workspace-write",
+            "--skip-git-repo-check", "--ignore-user-config", "--ephemeral",
+            "-c", 'forced_login_method="chatgpt"',
+            "-c", "sandbox_workspace_write.network_access=false",
+            "-c", "features.apps=false", "-c", "features.plugins=false",
+            "-c", "features.hooks=false",
+            "--output-last-message", str(result), "--", task,
+        ]
+        try:
+            completed = subprocess.run(command, cwd=project, env=env, stdin=subprocess.DEVNULL)
+        except OSError as error:
+            print(f"Codex konnte nicht starten: {error}", flush=True)
+            notify(f"Boss, Codex konnte in {name} nicht starten.")
+            return 1
+        if completed.returncode:
+            notify(f"Boss, Codex konnte den Auftrag in {name} nicht abschließen. Details stehen im Terminal.")
+            return completed.returncode
+        summary = result.read_text().strip() if result.is_file() else ""
+        short = summary.splitlines()[0][:300] if summary else ""
+        notify(f"Boss, Codex ist in {name} fertig. {short}".strip())
+        return 0
+
+
+if __name__ == "__main__":
+    status = run(*sys.argv[1:])
+    try:
+        input("\n== Enter zum Schließen ")
+    except (EOFError, KeyboardInterrupt):
+        pass
+    raise SystemExit(status)

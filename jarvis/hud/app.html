@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="de"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0f14"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <title>Jarvis</title>
 <style>
@@ -39,7 +39,7 @@ body.mini #mini{display:block;position:fixed;inset:0;z-index:5}
 #mini .card{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));border-radius:34px;padding:16px 20px 18px;overflow:hidden;
   background:linear-gradient(160deg,rgba(255,255,255,.30),rgba(255,255,255,.10) 45%,rgba(255,255,255,.16));
   -webkit-backdrop-filter:blur(28px) saturate(180%);backdrop-filter:blur(28px) saturate(180%);
-  border:1px solid rgba(255,255,255,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),inset 0 -1px 0 rgba(255,255,255,.15),0 18px 50px rgba(0,0,0,.35);animation:up .32s cubic-bezier(.2,.9,.3,1.15)}
+  border:1px solid rgba(255,255,255,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),inset 0 -1px 0 rgba(255,255,255,.15),0 18px 50px rgba(0,0,0,.35)}
 #mini .card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(120% 60% at 20% 0%,rgba(255,255,255,.45),rgba(255,255,255,0) 60%)}
 #mini .card>*{position:relative}
 @keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
@@ -49,13 +49,62 @@ body.mini #mini{display:block;position:fixed;inset:0;z-index:5}
 #mHeard{color:rgba(255,255,255,.85);text-shadow:0 1px 2px rgba(0,0,0,.35);font-size:14px;text-align:center;min-height:20px;transition:opacity .25s}
 #mReply{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.35);margin-top:10px;font-size:16px;line-height:1.45;max-height:38vh;overflow-y:auto;white-space:pre-wrap;transition:opacity .3s}
 #mReply:empty{display:none}
+
+/* A stable orb shared by the chat and the quick assistant. */
+:root{--surface:#101b28;--accent:#78d5ff;--dim:#a4b8ce}
+body{background:radial-gradient(ellipse at 50% 105%,#152b43 0%,var(--bg) 62%)}
+header{background:#0b0f14e8}
+.ib{min-height:42px}
+#log{bottom:calc(213px + env(safe-area-inset-bottom));top:calc(64px + env(safe-area-inset-top))}
+#txt{min-width:0;font-size:16px}
+footer{padding-top:6px;gap:7px;background:linear-gradient(transparent,#0b0f14 36%)}
+.orb,#talk{position:relative;display:grid;place-items:center;isolation:isolate;width:88px;height:88px;margin:0;
+  padding:0;border:1px solid #6ccdf099;border-radius:50%;color:#eafaff;cursor:pointer;touch-action:none;
+  background:radial-gradient(ellipse at 33% 24%,#d7faff 0%,#6ac9ed 13%,#277aa6 35%,#14324d 65%,#102334 83%);
+  box-shadow:inset 0 0 17px #68cfff70,0 0 24px #3da4f652;transition:box-shadow .24s,border-color .24s}
+.orb::before,#talk::before{content:"";position:absolute;inset:5px;border:1px solid #d4f7ff6b;border-radius:inherit;pointer-events:none}
+.orb::after,#talk::after{content:"";position:absolute;inset:-7px;border-radius:inherit;border:1px solid #94deff42;z-index:-1;pointer-events:none}
+.orb-icon{position:relative;display:block;width:12px;height:21px;border:2px solid currentColor;border-radius:8px;filter:drop-shadow(0 1px 3px #142438)}
+.orb-icon::before{content:"";position:absolute;width:18px;height:12px;left:-5px;bottom:-6px;border:2px solid currentColor;border-top:0;border-radius:0 0 10px 10px}
+.orb-icon::after{content:"";position:absolute;bottom:-10px;left:3px;width:2px;height:5px;background:currentColor}
+#talk[data-phase=listen],#orb[data-phase=listen]{border-color:#a6f6ff;box-shadow:inset 0 0 24px #79e1ff99,0 0 calc(20px + var(--level,0)*35px) #6bceff99}
+#talk[data-phase=think],#orb[data-phase=think]{border-color:#b9afff;box-shadow:inset 0 0 26px #a391ff88,0 0 24px #a391ff65}
+#talk[data-phase=speak],#orb[data-phase=speak]{border-color:#d6c5ff;box-shadow:inset 0 0 28px #ba97ff99,0 0 24px #b28aff80}
+#talk.rec,#talk.busy{transform:none;opacity:1}
+[data-phase=listen]::after,[data-phase=think]::after,[data-phase=speak]::after{animation:orb-pulse 1.65s ease-in-out infinite}
+@keyframes orb-pulse{50%{transform:scale(1.09);opacity:.45}}
+@media(prefers-reduced-motion:reduce){*,*::after{animation-duration:0s!important;transition-duration:0s!important}}
+#mini .card{max-width:560px;margin:0 auto;background:linear-gradient(155deg,#172c43f5,#0d1724fa);padding:19px 22px 23px;
+  border-color:#9cdaff50;box-shadow:0 18px 48px #0007}
+#mini .orb{margin:0 auto 13px;width:106px;height:106px}
+#mHeard,#st{min-height:18px;color:#b9cbdf;line-height:1.35}
+#mReply{text-align:center}
+.quick{width:100%;display:flex;justify-content:center;gap:6px}
+.quick .ib{background:#111f2c;flex:1}
+dialog{max-width:min(420px,calc(100% - 24px));width:100%;max-height:80dvh;overflow:auto;color:var(--fg);
+  background:#102030;border:1px solid #55728a;border-radius:18px;padding:18px;font:inherit}
+dialog::backdrop{background:#0009}
+dialog h2{font-size:17px;margin:0 0 12px}
+dialog textarea{width:100%;min-height:92px;background:#0b141f;color:var(--fg);border:1px solid #55728a;border-radius:9px;padding:9px;font:16px system-ui}
+dialog .line{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.entry{border-top:1px solid #364b60;padding:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.entry img{display:block;width:auto;max-width:100%;max-height:200px;border-radius:9px}
 </style></head><body>
-<div id="mini"><div class="bd" id="mBd"></div><div class="card"><div id="orb" class="orb idle"><canvas id="ferro" width="360" height="360"></canvas></div><div id="mHeard">Ich höre …</div><div id="mReply"></div></div></div>
+<div id="mini"><div class="bd" id="mBd"></div><div class="card"><button id="orb" class="orb" type="button" aria-label="Mit Jarvis sprechen"><span class="orb-icon" aria-hidden="true"></span></button><div id="mHeard" role="status">Bereit</div><div id="mReply"></div></div></div>
 <video id="cam" playsinline muted autoplay></video>
 <header><h1>JARVIS</h1><button class="ib" id="camb">Kamera</button><button class="ib" id="flip" style="display:none">↺</button><button class="ib" id="mute">Ton an</button></header>
 <div id="log"><div class="hint" id="hint">Tipp den Knopf und sprich (oder halten).<br>Mit „Kamera“ sieht Jarvis, was du ihm zeigst.</div></div>
-<footer><div id="st"></div><button id="talk">SPRECHEN</button>
+<footer><div id="st" role="status">Bereit</div><button id="talk" aria-label="Mit Jarvis sprechen"><span class="orb-icon" aria-hidden="true"></span></button>
+<div class="quick"><button class="ib" id="school">Schule</button><button class="ib" id="focus">Fokus</button><button class="ib" id="projects">Ablage</button><button class="ib" id="reviewToggle" aria-pressed="false">Prüfen</button></div>
 <div id="row"><input id="txt" placeholder="oder schreiben …" enterkeyhint="send"><button class="ib" id="send">➤</button></div></footer>
+<dialog id="review"><h2>Das habe ich verstanden</h2><textarea id="heardText" maxlength="4000" aria-label="Erkannten Satz korrigieren"></textarea>
+<div class="line"><button class="ib" id="reviewSend">Senden</button><button class="ib" id="reviewCancel">Verwerfen</button></div></dialog>
+<dialog id="focusPanel"><h2>Fokus</h2><label for="focusMinutes">Dauer in Minuten</label>
+<input id="focusMinutes" type="number" min="1" max="480" value="60" style="width:76px;font:inherit">
+<div class="line"><button class="ib" id="startFocus">Starten</button><button class="ib" id="stopFocus">Beenden</button><button class="ib" id="focusStatus">Status</button><button class="ib" id="closeFocus">Schließen</button></div></dialog>
+<dialog id="projectPanel"><h2>Projekteingang</h2><div id="entries"></div>
+<div class="line"><button class="ib" id="pickImage">Bild ablegen</button><button class="ib" id="closeProjects">Schließen</button></div>
+<input id="imageFile" type="file" accept="image/jpeg,image/png,image/webp" hidden></dialog>
 <div id="login"><div><p>Schlüssel fürs Kontrollzentrum (kommt von Jarvis per WhatsApp):</p><input id="key" type="password" style="width:100%;padding:10px;background:#111;color:#fff;border:1px solid #333;border-radius:8px"><p><button class="ib" onclick="saveKey()">Öffnen</button></p></div></div>
 <script>
 const Q=new URLSearchParams(location.search);
@@ -67,14 +116,17 @@ function saveKey(){KEY=$("#key").value.trim();store("dk",KEY);$("#login").style.
 let speak=store("speak")!=="0";const setMute=()=>{$("#mute").textContent=speak?"Ton an":"Ton aus";$("#mute").classList.toggle("on",speak)};setMute();
 $("#mute").onclick=()=>{speak=!speak;store("speak",speak?"1":"0");setMute()};
 function add(cls,text,img){$("#hint")&&$("#hint").remove();const d=document.createElement("div");d.className="m "+cls;if(img){const i=new Image();i.src=img;d.appendChild(i)}d.appendChild(document.createTextNode(text));$("#log").appendChild(d);$("#log").scrollTop=1e9;return d}
-const st=t=>{$("#st").textContent=t||"";if(MINI&&t)$("#mHeard").textContent=t};
+const st=t=>{$("#st").textContent=t||"Bereit";if(MINI&&t)$("#mHeard").textContent=t};
 const MINI=Q.get("mini")==="1";
 let miniT=null;
-function miniState(c,t){STATE=c||"idle";if(!MINI)return;if(t!==undefined)$("#mHeard").textContent=t}
+function miniState(c,t){
+  const phase=c||"idle"; $("#talk").dataset.phase=phase; $("#orb").dataset.phase=phase;
+  if(t!==undefined){$("#mHeard").textContent=t||"Bereit";if(!MINI)st(t)}
+}
 function miniClose(){try{if(window.JarvisNative)JarvisNative.close()}catch(e){}}
 function miniDone(ms){if(!MINI)return;clearTimeout(miniT);miniT=setTimeout(miniClose,ms||6000)}
 if(MINI){document.documentElement.classList.add("mini");document.body.classList.add("mini");
-  $("#mBd").onclick=miniClose;$("#orb").onclick=()=>{clearTimeout(miniT);if(audio)audio.pause();$("#mReply").textContent="";jarvisListen()};
+  $("#mBd").onclick=miniClose;$("#orb").onclick=()=>{clearTimeout(miniT);if(audio)audio.pause();$("#mReply").textContent="";recording?recStop():jarvisListen()};
   $("#mReply").onclick=()=>clearTimeout(miniT)}
 
 // ---- Kamera ----
@@ -85,7 +137,7 @@ $("#camb").onclick=()=>stream?camOff():camOn();
 $("#flip").onclick=()=>{facing=facing==="environment"?"user":"environment";camOff();camOn()};
 function snap(){if(!stream)return null;const v=$("#cam"),c=document.createElement("canvas"),s=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight));c.width=v.videoWidth*s;c.height=v.videoHeight*s;c.getContext("2d").drawImage(v,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.8)}
 // ---- Mikrofon: 16 kHz PCM ----
-let ac=null,micS=null,proc=null,chunks=[],recording=false,auto=null;
+let ac=null,micS=null,src=null,proc=null,chunks=[],recording=false,starting=false,auto=null;
 // Freihaendig (Handy-Assistent): hoert bis ca. 1,2 s Stille nach dem Sprechen, max. 15 s
 // Gespraech: nach der Antwort automatisch weiter zuhoeren (wie am Telefon), bis Stille oder "danke/nix/passt"
 let CONVO={on:false,rounds:0,follow:false};
@@ -95,10 +147,10 @@ function followUp(){if(!CONVO.on||CONVO.rounds>=8||recording||busy){miniDone(400
   CONVO.rounds++;CONVO.follow=true;setTimeout(()=>{if(!recording&&!busy)recStart(true)},250)}
 window.jarvisListen=jarvisListen;
 async function recStart(isAuto){
-  if(busy)return;try{
+  if(busy||recording||starting)return;starting=true;try{
   if(!micS)micS=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
   ac=ac||new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
-  const src=ac.createMediaStreamSource(micS);proc=ac.createScriptProcessor(4096,1,1);chunks=[];
+  src=ac.createMediaStreamSource(micS);proc=ac.createScriptProcessor(4096,1,1);chunks=[];
   auto=isAuto?{t0:Date.now(),voiced:0,lastVoice:0,floor:1,peak:0}:null;
   if(isAuto&&navigator.vibrate)navigator.vibrate(CONVO.follow?12:30);                       // kurzes Vibrieren: jetzt reden
   proc.onaudioprocess=e=>{if(!recording)return;const d=new Float32Array(e.inputBuffer.getChannelData(0));chunks.push(d);
@@ -109,81 +161,105 @@ async function recStart(isAuto){
       const fl=Math.min(auto.floor>0.5?0.004:auto.floor,0.01),thr=Math.max(0.007,fl*3);
       if(r>thr){auto.voiced++;auto.lastVoice=now}
       if((auto.voiced>2&&now-auto.lastVoice>1300)||now-auto.t0>15000||(auto.voiced<=2&&now-auto.t0>7000))recStop()}};
-  src.connect(proc);proc.connect(ac.destination);recording=true;$("#talk").classList.add("rec");$("#talk").textContent="HÖRE";st(isAuto?"Ich höre …":"");miniState("listen","Ich höre …");clearTimeout(miniT);
-  if(navigator.vibrate)navigator.vibrate(20)}catch(e){st("Mikrofon geht nicht: "+e.message)}}
+  src.connect(proc);proc.connect(ac.destination);recording=true;$("#talk").classList.add("rec");st(isAuto?"Ich höre …":"");miniState("listen","Ich höre …");clearTimeout(miniT);
+  if(navigator.vibrate)navigator.vibrate(20)}catch(e){st("Mikrofon geht nicht: "+e.message)}finally{starting=false}}
 function toPcm16(){const n=chunks.reduce((a,c)=>a+c.length,0),all=new Float32Array(n);let o=0;for(const c of chunks){all.set(c,o);o+=c.length}
   const r=ac.sampleRate/16000,m=Math.floor(n/r),out=new Int16Array(m);for(let i=0;i<m;i++){const v=all[Math.floor(i*r)];out[i]=Math.max(-1,Math.min(1,v))*32767}
   let b="";const u=new Uint8Array(out.buffer);for(let i=0;i<u.length;i+=32768)b+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return [btoa(b),m/16000]}
-async function recStop(){if(!recording)return;recording=false;$("#talk").classList.remove("rec");$("#talk").textContent="SPRECHEN";if(proc){proc.disconnect();proc=null}
+async function recStop(){if(!recording)return;recording=false;$("#talk").classList.remove("rec");if(proc){proc.disconnect();proc=null}if(src){src.disconnect();src=null}
   const wasAuto=!!auto;const heard=auto?auto.voiced:9;const peak=auto?auto.peak:1;auto=null;
   const [pcm,sec]=toPcm16();if(wasAuto&&heard<=2&&peak<0.006&&CONVO.follow){CONVO.on=false;st("");miniState("");miniDone(600);return}
   if(wasAuto&&heard<=2&&peak<0.006){st(MINI?"Nichts gehört. Tipp auf den Kreis.":"Nichts gehört. Tipp auf den Knopf oder halt ihn.");miniState("");miniDone(5000);return}
-  if(sec<0.5){st("Zu kurz, halt den Knopf beim Sprechen.");return}send({pcm_b64:pcm})}
-const T=$("#talk");let downAt=0;
-T.addEventListener("pointerdown",e=>{e.preventDefault();if(recording&&auto){recStop();return}downAt=Date.now();recStart(false)});
-["pointerup","pointercancel","pointerleave"].forEach(ev=>T.addEventListener(ev,()=>{if(!downAt)return;const held=Date.now()-downAt;downAt=0;
-  if(held<350&&recording&&!auto){recording=false;chunks=[];if(proc){proc.disconnect();proc=null}$("#talk").classList.remove("rec");recStart(true)}else recStop()}));
+  if(sec<0.5){miniState("idle","Zu kurz. Versuch es noch einmal.");return}
+  if(reviewOn){CONVO.on=false;previewSpeech(pcm)}else send({pcm_b64:pcm})}
+const T=$("#talk");let downAt=0,pointer=null;
+T.addEventListener("pointerdown",e=>{
+  if(e.button!==0||busy)return;
+  if(recording&&auto){recStop();return}
+  pointer=e.pointerId;T.setPointerCapture(pointer);downAt=Date.now();recStart(false);
+});
+T.addEventListener("pointerup",async e=>{
+  if(pointer!==e.pointerId)return;pointer=null;
+  const held=Date.now()-downAt;downAt=0;
+  if(starting){while(starting)await new Promise(r=>setTimeout(r,40));if(!recording)return}
+  if(held<350&&recording&&!auto){auto={t0:Date.now(),voiced:0,lastVoice:0,floor:1,peak:0}}
+  else recStop();
+});
+T.addEventListener("pointercancel",()=>{pointer=null;downAt=0;if(recording)recStop()});
+T.addEventListener("click",e=>{if(e.detail===0)recording?recStop():recStart(true)});
 if(Q.get("auto")==="1")setTimeout(jarvisListen,300);
-// ---- Senden ----
-let busy=false,audio=null;
-// ---- Stimme sichtbar: Mikro- bzw. Antwortpegel bewegen Kreis und Knopf (weich geglaettet) ----
-let LVL=0,CUR=0,ENV=null,ENVA=null,STATE="idle";
-function setLevel(r){LVL=Math.min(1,Math.max(LVL*0.6,r*14))}
-async function envelopeFor(a,b64){ENV=null;ENVA=a;try{const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
-  const C=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,1,22050);const buf=await C.decodeAudioData(bin.buffer);
-  const d=buf.getChannelData(0),step=Math.floor(buf.sampleRate*0.03),E=[];for(let i=0;i<d.length;i+=step){let q=0;for(let j=i;j<Math.min(d.length,i+step);j+=3)q+=d[j]*d[j];E.push(Math.sqrt(q/(step/3)))}
-  const mx=Math.max(...E,0.01);ENV=E.map(v=>v/mx*0.09)}catch(e){ENV=null}}
-// ---- Liquid Glass: durchsichtiger Glas-Tropfen, weiche Wellen "tanzen" zu Stimme und Musik ----
-const FC=$("#ferro"),FX=FC?FC.getContext("2d"):null;
-const PAL={idle:[150,190,230],think:[120,170,255],listen:[70,160,255],speak:[170,110,255]};   // Toenung: blau = du, lila = Jarvis
-let COL=[...PAL.idle],tt=0,BEAT=0,PREV=0;
-const WAVES=[{k:2,s:.7,a:.9},{k:3,s:-1.1,a:1},{k:4,s:1.6,a:.8},{k:5,s:-2.1,a:.65},{k:7,s:2.7,a:.45}].map(w=>({...w,p:Math.random()*6.28,amp:0}));
-const rgba=(c,a)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`;
-function drawFerro(L){if(!FX||!MINI)return;const W=FC.width,H=FC.height,cx=W/2,cy=H/2;FX.clearRect(0,0,W,H);
-  const LL=Math.min(1,L);tt+=0.016;
-  const d=Math.max(0,LL-PREV);PREV=LL;BEAT=Math.max(BEAT*0.88,Math.min(1,d*6));        // Lautstaerke-Spruenge = "Beat"
-  const tgt=PAL[STATE]||PAL.idle;for(let j=0;j<3;j++)COL[j]+=(tgt[j]-COL[j])*0.08;
-  const speed=0.6+LL*3.2+BEAT*4;
-  WAVES.forEach((w,n)=>{w.p+=0.016*w.s*speed;const want=0.012+LL*0.085*w.a+BEAT*(n%2?0.07:0.04);w.amp+=(want-w.amp)*(want>w.amp?0.35:0.08)});
-  const R=W*0.25*(1+LL*0.16+BEAT*0.07)+Math.sin(tt*1.3)*W*0.006, N=180, pts=[];
-  for(let i=0;i<N;i++){const th=i/N*6.2832;let f=1;for(const w of WAVES)f+=w.amp*Math.sin(w.k*th+w.p);pts.push([cx+Math.cos(th)*R*f,cy+Math.sin(th)*R*f])}
-  const path=()=>{FX.beginPath();for(let i=0;i<=N;i++){const a=pts[i%N],b=pts[(i+1)%N],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;i?FX.quadraticCurveTo(a[0],a[1],mx,my):FX.moveTo(mx,my)}FX.closePath()};
-  // Leuchten hinter dem Glas
-  FX.save();path();FX.shadowColor=rgba(COL,.55+LL*.3);FX.shadowBlur=W*(0.06+LL*0.1+BEAT*0.08);FX.fillStyle=rgba(COL,.18);FX.fill();FX.restore();
-  // Glaskoerper: durchsichtig getoent, zum Rand hin dichter
-  path();const g=FX.createRadialGradient(cx-R*.25,cy-R*.3,R*.1,cx,cy,R*1.15);
-  g.addColorStop(0,"rgba(255,255,255,.22)");g.addColorStop(.55,rgba(COL,.18));g.addColorStop(.9,rgba(COL,.45));g.addColorStop(1,rgba(COL,.7));FX.fillStyle=g;FX.fill();
-  // Lichtkante (Rim) + feiner innerer Rand
-  FX.lineWidth=W*0.012;const rim=FX.createLinearGradient(cx-R,cy-R,cx+R,cy+R);rim.addColorStop(0,"rgba(255,255,255,.95)");rim.addColorStop(.45,"rgba(255,255,255,.25)");rim.addColorStop(1,rgba(COL,.9));
-  FX.strokeStyle=rim;FX.stroke();
-  // Glanzlichter (oben links gross, unten rechts klein) - wandern leicht mit
-  FX.save();path();FX.clip();
-  const hx=cx-R*.38+Math.sin(tt*.9)*R*.04,hy=cy-R*.42;const h=FX.createRadialGradient(hx,hy,0,hx,hy,R*.55);h.addColorStop(0,"rgba(255,255,255,.85)");h.addColorStop(.35,"rgba(255,255,255,.25)");h.addColorStop(1,"rgba(255,255,255,0)");
-  FX.fillStyle=h;FX.beginPath();FX.ellipse(hx,hy,R*.5,R*.3,-0.6,0,6.2832);FX.fill();
-  const lx=cx+R*.42,ly=cy+R*.45;const l=FX.createRadialGradient(lx,ly,0,lx,ly,R*.35);l.addColorStop(0,"rgba(255,255,255,.55)");l.addColorStop(1,"rgba(255,255,255,0)");
-  FX.fillStyle=l;FX.beginPath();FX.ellipse(lx,ly,R*.28,R*.14,-0.6,0,6.2832);FX.fill();
-  // Lichtbrechung: farbiger Saum innen unten
-  const c2=FX.createLinearGradient(cx,cy+R*.3,cx,cy+R*1.1);c2.addColorStop(0,"rgba(255,255,255,0)");c2.addColorStop(1,rgba(COL,.55));FX.fillStyle=c2;FX.fillRect(cx-R*1.3,cy,R*2.6,R*1.3);
-  FX.restore()}
-(function loop(){
-  if(ENV&&audio&&ENVA===audio&&!audio.paused){const i=Math.floor(audio.currentTime/0.03);setLevel(ENV[Math.min(ENV.length-1,i)]||0)}
-  else if(audio&&!audio.paused&&STATE==="speak"){setLevel(0.02+Math.random()*0.05)}
-  else if(!recording)LVL*=0.85;
-  if(STATE==="think")LVL=Math.max(LVL,0.12+Math.sin(Date.now()/250)*0.06);
-  CUR+=(LVL-CUR)*(LVL>CUR?0.45:0.15);
-  drawFerro(CUR);
-  const t=$("#talk");if(t&&recording){t.style.transform=`scale(${1.08+CUR*0.35})`;t.style.boxShadow=`0 0 ${10+CUR*40}px rgba(255,107,122,.6)`}else if(t){t.style.transform="";t.style.boxShadow=""}
-  requestAnimationFrame(loop)})();
+let busy=false,audio=null,pendingPcm=null,reviewOn=store("reviewSpeech")==="1";
+function setLevel(r){const level=Math.min(1,r*11);T.style.setProperty("--level",level);$("#orb").style.setProperty("--level",level)}
+function showReviewSetting(){$("#reviewToggle").setAttribute("aria-pressed",String(reviewOn));$("#reviewToggle").classList.toggle("on",reviewOn)}
+showReviewSetting();
+$("#reviewToggle").onclick=()=>{reviewOn=!reviewOn;store("reviewSpeech",reviewOn?"1":"0");showReviewSetting();st(reviewOn?"Sprachtext vor dem Senden prüfen":"Sprachtext direkt senden")};
+async function previewSpeech(pcm){
+  busy=true;miniState("think","Sprachtext wird erkannt …");
+  try{
+    const r=await fetch("/api/app/talk",{method:"POST",headers:{"content-type":"application/json","x-dash-key":KEY},body:JSON.stringify({pcm_b64:pcm,preview:true})});
+    if(!r.ok)throw Error("Sprachtext konnte nicht geladen werden");
+    const data=await r.json();pendingPcm=pcm;$("#heardText").value=data.heard||"";$("#review").showModal();$("#heardText").focus();miniState("idle","Text vor dem Senden prüfen");
+  }catch(e){miniState("idle",e.message)}finally{busy=false}
+}
+$("#review").addEventListener("close",()=>{pendingPcm=null});
+$("#reviewCancel").onclick=()=>$("#review").close();
+$("#reviewSend").onclick=()=>{
+  const text=$("#heardText").value.trim(),pcm=pendingPcm;
+  if(!pcm||!text)return;$("#review").close();send({pcm_b64:pcm,reviewed_text:text})
+};
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden&&micS){micS.getTracks().forEach(t=>t.stop());micS=null;if(recording){recording=false;if(proc){proc.disconnect();proc=null}if(src){src.disconnect();src=null}miniState("idle","Bereit")}}
+});
+const photoUrls=[];
+async function showProjects(){
+  if(!$("#projectPanel").open)$("#projectPanel").showModal();
+  while(photoUrls.length)URL.revokeObjectURL(photoUrls.pop());
+  const area=$("#entries");area.textContent="Lade Ablage …";
+  try{
+    const response=await fetch("/api/app/projects",{headers:{"x-dash-key":KEY}});
+    if(!response.ok)throw Error("Ablage gerade nicht erreichbar");
+    const data=await response.json();area.textContent="";
+    if(!data.entries.length)area.textContent="Hier ist noch nichts abgelegt.";
+    for(const entry of data.entries){
+      const row=document.createElement("div");row.className="entry";
+      const title=document.createElement("strong");title.textContent=entry.project;row.append(title);
+      if(entry.text)row.append(document.createTextNode("\n"+entry.text));
+      if(entry.image){
+        const button=document.createElement("button");button.className="ib";button.textContent="Bild ansehen";row.append(document.createElement("br"),button);
+        button.onclick=async()=>{const image=await fetch("/api/app/projects/image/"+entry.image,{headers:{"x-dash-key":KEY}});if(!image.ok)return;const url=URL.createObjectURL(await image.blob());photoUrls.push(url);const img=new Image();img.src=url;img.alt="Abgelegtes Bild";button.replaceWith(img)};
+      }
+      area.append(row);
+    }
+  }catch(e){area.textContent=e.message}
+}
+$("#school").onclick=()=>send({text:"Schulübersicht",withoutCamera:true});
+$("#focus").onclick=()=>$("#focusPanel").showModal();
+$("#closeFocus").onclick=()=>$("#focusPanel").close();
+function focusAction(text){$("#focusPanel").close();send({text,withoutCamera:true})}
+$("#startFocus").onclick=()=>focusAction("Fokus für "+Math.min(480,Math.max(1,Math.round(Number($("#focusMinutes").value)||60)))+" Minuten");
+$("#stopFocus").onclick=()=>focusAction("Fokus aus");
+$("#focusStatus").onclick=()=>focusAction("Fokusmodus Status");
+$("#projects").onclick=showProjects;
+$("#closeProjects").onclick=()=>$("#projectPanel").close();
+$("#projectPanel").addEventListener("close",()=>{while(photoUrls.length)URL.revokeObjectURL(photoUrls.pop())});
+$("#pickImage").onclick=()=>$("#imageFile").click();
+$("#imageFile").onchange=()=>{
+  const file=$("#imageFile").files[0];$("#imageFile").value="";
+  if(!file)return;if(file.size>8*1024*1024){$("#entries").prepend("Das Bild darf höchstens 8 MB haben. ");return}
+  const project=window.prompt("Für welches Projekt?", "Beispielprojekt")?.trim();
+  if(!project||!/^[-\wäöüß]{1,48}$/i.test(project))return;
+  const reader=new FileReader();reader.onload=()=>{const encoded=String(reader.result).split(",")[1];$("#projectPanel").close();send({text:"Leg für "+project+" ab",attachment:{mime:file.type,encoded}})};reader.readAsDataURL(file);
+};
 
 async function send(body){
-  if(busy)return;busy=true;T.classList.add("busy");const img=snap();if(img)body.img_b64=img.split(",")[1];body.speak=speak;
-  const me=body.text?add("me",body.text,img):(img?add("me","🎙 …",img):add("me","🎙 …"));st("Jarvis denkt …");miniState("think","Moment …");
+  if(busy)return;busy=true;T.classList.add("busy");const img=body.withoutCamera?null:snap();delete body.withoutCamera;if(img&&!body.attachment)body.img_b64=img.split(",")[1];body.speak=speak;
+  const shown=body.text||body.reviewed_text;const me=shown?add("me",shown,img):(img?add("me","🎙 …",img):add("me","🎙 …"));st("Jarvis denkt …");miniState("think","Moment …");
   try{const r=await fetch("/api/app/talk",{method:"POST",headers:{"content-type":"application/json","x-dash-key":KEY},body:JSON.stringify(body)});
     if(r.status===401){$("#login").style.display="flex";throw new Error("Schlüssel falsch")}
-    const d=await r.json();if(!body.text)me.lastChild.textContent=d.heard||"(nichts verstanden)";
+    const d=await r.json();if(!shown)me.lastChild.textContent=d.heard||"(nichts verstanden)";
     add("j",d.reply||"…");st("");miniState("speak",d.heard||body.text||"");if(MINI){const R=$("#mReply");R.style.opacity=0;R.textContent=d.reply||"…";requestAnimationFrame(()=>R.style.opacity=1)}
     const rd=Math.min(20000,3000+(d.reply||"").length*45);
-    if(d.audio_b64){if(audio)audio.pause();audio=new Audio("data:"+d.mime+";base64,"+d.audio_b64);envelopeFor(audio,d.audio_b64);audio.onended=()=>{miniState("");if(CONVO.on&&!BYE.test((d.heard||body.text||"").trim()))followUp();else miniDone(4000)};audio.play().catch(()=>{miniState("");miniDone(rd)})}
+    if(d.audio_b64){if(audio)audio.pause();audio=new Audio("data:"+d.mime+";base64,"+d.audio_b64);audio.onended=()=>{miniState("");if(CONVO.on&&!BYE.test((d.heard||body.text||"").trim()))followUp();else miniDone(4000)};audio.play().catch(()=>{miniState("");miniDone(rd)})}
     else{miniState("");if(CONVO.on&&!BYE.test((d.heard||body.text||"").trim()))setTimeout(followUp,Math.min(rd,6000));else miniDone(rd)}}
   catch(e){st("Fehler: "+e.message);miniState("");miniDone(5000)}finally{busy=false;T.classList.remove("busy")}}
 $("#send").onclick=()=>{const t=$("#txt").value.trim();if(t){$("#txt").value="";send({text:t})}};

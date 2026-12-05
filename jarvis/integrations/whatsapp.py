@@ -137,9 +137,9 @@ def third_person(text: str) -> str:
     t = text.strip()
     if not re.match(r"(?i)^(dass|das)\s+", t) and not re.search(r"(?i)\b(ich|mir|mich|mein\w*)\b", t): return t
     import asyncio
-    from jarvis.brain import claude_bridge
+    from jarvis.brain import codex_bridge
     try:
-        out, _ = asyncio.run(claude_bridge.ask(f"Formuliere diese Nachricht als einen kurzen gesprochenen Satz, den Jarvis im Auftrag von {OWNER_NAME} ausrichtet. Sprich über {OWNER_NAME} in der dritten Person ({OWNER_NAME} …), locker und freundlich. Füge NICHTS hinzu, was nicht in der Nachricht steht. Ohne Anrede, ohne Anführungszeichen, nur der Satz: " + t, context="", effort="low"))
+        out, _ = asyncio.run(codex_bridge.ask(f"Formuliere diese Nachricht als einen kurzen gesprochenen Satz, den Jarvis im Auftrag von {OWNER_NAME} ausrichtet. Sprich über {OWNER_NAME} in der dritten Person ({OWNER_NAME} …), locker und freundlich. Füge NICHTS hinzu, was nicht in der Nachricht steht. Ohne Anrede, ohne Anführungszeichen, nur der Satz: " + t, context="", effort="low"))
         return out.strip().strip('"„“') or t
     except Exception: return t
 def make_voice(text: str, intro: bool = True):
@@ -240,11 +240,11 @@ def inbox_summary(spoken: bool = False) -> str:
         lines.append(f"{who}: " + " | ".join((f"{x['name']}: " if x.get("group") else "") + (x["text"] or f"[{x['kind']}]") + (f" [{x['kind']}]" if x["text"] and x["kind"] else "") for x in xs[-6:]))
     from jarvis.core.brain_graph import mask_codes
     raw = mask_codes("\n".join(lines))
-    from jarvis.brain import claude_bridge
+    from jarvis.brain import codex_bridge
     prompt = (f"Fasse die ungelesenen WhatsApp-Nachrichten an den Boss zusammen ({len(L)} Nachrichten in {len(by)} Chats). Pro Chat ein kurzer Satz: wer, worum geht's, ob jemand auf eine Antwort wartet. "
               "Wichtiges zuerst. Locker, kein Markdown. " + ("Gesprochen, höchstens 5 Sätze." if spoken else "Als kurze Zeilen, eine pro Chat.") + "\n\n" + raw)
     try:
-        out, _ = asyncio.run(claude_bridge.ask(prompt, context="", effort="low")); return out.strip()
+        out, _ = asyncio.run(codex_bridge.ask(prompt, context="", effort="low")); return out.strip()
     except Exception:
         return f"{len(L)} neue Nachrichten von: " + ", ".join(by.keys()) + "."
 def bot_status_post(text: str) -> bool:
@@ -260,8 +260,19 @@ def bot_image(jpg: bytes, caption: str = "", to: str | None = None) -> bool:
     try: return httpx.post(BOT + "/send", json={"to": to or owner(), "image_b64": base64.b64encode(jpg).decode(), "caption": caption}, headers=_h(), timeout=60).status_code == 200
     except Exception: return False
 def bot_text(text: str, to: str | None = None) -> bool:
-    try: return httpx.post(BOT + "/send", json={"to": to or owner(), "text": text}, headers=_h(), timeout=30).status_code == 200
-    except Exception: return False
+    try:
+        response = httpx.post(BOT + "/send", json={"to": to or owner(), "text": text}, headers=_h(), timeout=30)
+    except httpx.HTTPError:
+        return False
+    if response.status_code != 200:
+        return False
+    if to is None:
+        # Owner notifications use the default recipient. Ordinary chat replies pass a JID.
+        from jarvis.core import notice_context
+        try: message_id = response.json().get("message_id")
+        except ValueError: message_id = None
+        notice_context.record("whatsapp", text, message_id)
+    return True
 def bot_voice_ogg(ogg: bytes, sec: float, wave: list, to: str | None = None) -> bool:
     import base64
     try: return httpx.post(BOT + "/send", json={"to": to or owner(), "audio_b64": base64.b64encode(ogg).decode(), "seconds": sec, "waveform": wave}, headers=_h(), timeout=60).status_code == 200

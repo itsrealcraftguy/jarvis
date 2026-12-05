@@ -51,7 +51,8 @@ def _calendar(nodes):
     from jarvis.core import scheduler
     if scheduler.sched: _node(nodes, "c:timer", "Wecker & Erinnerungen", "kalender", _safe(scheduler.list_jobs), 1.0, "geplante Aufgaben")
     q = state.get("night_q", []); _node(nodes, "c:nacht", "Nachtschicht", "kalender", ("\n".join("• " + x["t"] for x in q)) if q else "Keine Aufgaben für die Nacht.", 0.9, "„Heute Nacht recherchiere …“")
-    stats = state.get("stats", {}); _node(nodes, "c:woche", "Diese Woche", "kalender", f"Befehle erledigt: {stats.get('cmd', 0)}, davon mit Nachdenken: {stats.get('claude', 0)}.", 0.8, "Wochenrückblick")
+    from jarvis.core import proactive
+    stats = proactive.stats(); _node(nodes, "c:woche", "Diese Woche", "kalender", f"Befehle erledigt: {stats.get('cmd', 0)}, davon mit Nachdenken: {stats.get('ai', 0)}.", 0.8, "Wochenrückblick")
 
 def _school(nodes):
     from jarvis.integrations import schedule
@@ -113,13 +114,13 @@ def _wa_state():
     except Exception: return "Dienst nicht erreichbar"
 
 def _system(nodes, ctx):
-    cl = ctx.get("clients", []); lim = ctx.get("claude_limited", False); gem = ctx.get("gemini", False)
+    cl = ctx.get("clients", []); lim = ctx.get("chatgpt_limited", False); gem = ctx.get("gemini", False)
     ph = ctx.get("phone", {})
     from jarvis.integrations import google
     age = _safe(lambda: round((time.time() - google.TOKEN.stat().st_mtime) / 86400, 1), None)
     items = [("Telefon", f"SIP-Konto bei der FRITZ!Box: {ph.get('reg', 'unbekannt')}. Anruf bei mir und ich rufe bei Wichtigem an."),
              ("PC", "verbunden" if "pc" in cl else "nicht verbunden"), ("Echo Show", "verbunden" if "echo" in cl else "nicht verbunden (ausgesteckt)"),
-             ("Claude", "Denkkontingent aufgebraucht" if lim else "bereit (Sonnet 5.5)"), ("Stimme", "Charon verfügbar" if gem else "Charon für heute verbraucht – Google-Stimme springt ein"),
+             ("ChatGPT", "Denkkontingent aufgebraucht" if lim else "bereit" if ctx.get("chatgpt_configured") else "Anmeldung fehlt"), ("Stimme", "Charon verfügbar" if gem else "Charon für heute verbraucht – Google-Stimme springt ein"),
              ("Google", f"angemeldet seit {age} Tagen (Produktion, kein Ablauf)" if age is not None else "nicht angemeldet"), ("Telegram", "nur dein Chat darf mit mir schreiben"), ("WhatsApp", _wa_state()),
              ("EduPage", "Stundenplan, Vertretung, Proben, Hausaufgaben alle 15 Minuten"), ("Homematic", "Lampen über die CCU, unabhängig von Amazon")]
     for lab, txt in items: _node(nodes, f"y:{lab}", lab, "system", txt, 0.9, "Zustand jetzt")

@@ -28,13 +28,21 @@ def mark_false() -> str:
 
 # ---------------- Whisper (GPU) ----------------
 _wb = _wc = None
+def load_whisper(name):
+    from huggingface_hub.errors import LocalEntryNotFoundError
+    config = {"device": CFG["dev"], "compute_type": "float16" if CFG["dev"] == "cuda" else "int8"}
+    try:
+        return WhisperModel(name, local_files_only=True, **config)
+    except LocalEntryNotFoundError:
+        return WhisperModel(name, **config)
+
 def whisper_b():
     global _wb
-    if _wb is None: _wb = WhisperModel("small", device=CFG["dev"], compute_type="float16" if CFG["dev"] == "cuda" else "int8")
+    if _wb is None: _wb = load_whisper("small")
     return _wb
 def whisper_c():
     global _wc
-    if _wc is None: _wc = WhisperModel("large-v3-turbo", device=CFG["dev"], compute_type="float16" if CFG["dev"] == "cuda" else "int8")
+    if _wc is None: _wc = load_whisper("large-v3-turbo")
     return _wc
 def f32(pcm: bytes): return np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
 def norm(s):
@@ -75,8 +83,13 @@ def beep_file():
         with wave.open(p, "wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(sig.tobytes())
     return p
 VOL = os.environ.get("JARVIS_VOL", "78000")       # 65536 = 100 %
-def beep(): subprocess.Popen(["paplay", "--volume=60000", beep_file()], stderr=subprocess.DEVNULL)
-def soft_beep(): subprocess.Popen(["paplay", "--volume=60000", beep_file()], stderr=subprocess.DEVNULL)      # leiser: "ich hoere noch zu"
+BEEP_VOL = os.environ.get("JARVIS_BEEP_VOL", "60000")
+
+def beep():
+    # Keep PipeWire's saved volume for the short signal separate from spoken replies.
+    subprocess.Popen(["paplay", "--client-name=Jarvis-Signal", "--stream-name=Jarvis-Signal",
+                      "--property=application.id=org.jarvis.signal", f"--volume={BEEP_VOL}", beep_file()],
+                     stderr=subprocess.DEVNULL)
 FOLLOWUP_MAX = int(os.environ.get("JARVIS_FOLLOWUP", "3"))    # Nachfragen ohne Wakeword (0 = aus)
 FOLLOWUP_WIN = float(os.environ.get("JARVIS_FOLLOWUP_WIN", "6"))
 def call_app_active() -> bool:
@@ -174,6 +187,31 @@ async def dictate(mic, floor):
 
 PTT_KEY = int(os.environ.get("JARVIS_PTT_KEY", "54"))       # 54 = rechte Shift-Taste
 PTT_HOLD = 0.35                                              # erst nach so langem Halten (allein) hoert Jarvis zu
+async def review_command(text):
+    if not text or not sload().get("review_speech", False):
+        return text
+    import sys
+    from pc_agent import gui_env
+    gui_env()
+    script = os.path.join(os.path.dirname(__file__), "speech_review.py")
+    process = None
+    try:
+        process = await asyncio.create_subprocess_exec(
+            sys.executable, script, text, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL)
+        result, _ = await asyncio.wait_for(process.communicate(), timeout=45)
+        if process.returncode:
+            log("Sprachtext-Prüfung konnte nicht geöffnet werden")
+        return result.decode().strip()[:4000] if not process.returncode else ""
+    except (OSError, TimeoutError):
+        log("Sprachtext-Prüfung abgebrochen")
+        return ""
+    finally:
+        if process is not None and process.returncode is None:
+            process.kill()
+            await process.wait()
+
+
 async def ptt_loop(ws, evt, st):
     """Sprechtaste: Taste ALLEIN halten -> Mikro an (nur waehrend des Haltens), loslassen -> Jarvis antwortet. Andere Taste dazwischen = Abbruch (z. B. Grossschreiben)."""
     import evdev
@@ -205,12 +243,29 @@ async def ptt_loop(ws, evt, st):
             while rec["on"] and time.time() - t0 < 30:
                 try: buf.append(await asyncio.wait_for(mic.next(), 0.2))
                 except asyncio.TimeoutError: pass
-        finally: mt.cancel(); mic.stop()
-        if rec["cancel"] or not buf: log("Sprechtaste: abgebrochen"); return
-        pcm = np.concatenate(buf).tobytes()
+        finally:
+            mt.cancel()
+            mic.stop()
+            await asyncio.gather(mt, return_exceptions=True)
+        if rec["cancel"]:
+            log("Sprechtaste: abgebrochen")
+            return
+        samples = np.concatenate(buf) if buf else np.empty(0, dtype=np.int16)
+        if not np.any(samples):
+            log("Sprechtaste: Mikrofon liefert kein Signal")
+            if not st["muted"]:
+                await ws.send(json.dumps({"type": "tts_fallback", "text":
+                    "Vom Mikrofon kommt kein Ton. Prüfe bitte die Stummschaltung am Headset."}))
+            return
+        pcm = samples.tobytes()
         if len(pcm) < 16000: log("Sprechtaste: zu kurz"); return
-        soft_beep(); t1 = time.time(); text = (await asyncio.to_thread(stt_cmd, pcm)).strip()
+        beep(); t1 = time.time(); text = (await asyncio.to_thread(stt_cmd, pcm)).strip()
         log(f"Sprechtaste: {text!r} (Aufnahme {len(pcm)/32000:.1f}s, STT {time.time()-t1:.2f}s)")
+        if not text:
+            if not st["muted"]:
+                await ws.send(json.dumps({"type": "tts_fallback", "text": "Ich habe nichts verstanden. Versuch es noch einmal."}))
+            return
+        text = await review_command(text)
         if not text: return
         evt["done"].clear(); await ws.send(json.dumps({"type": "text", "text": text}))
         try: await asyncio.wait_for(evt["done"].wait(), 90)
@@ -295,6 +350,11 @@ async def main():
                 elif t == "reply": log("antwort", d.get("text"))
                 elif t == "pc" and d.get("action") == "dictation":
                     st["dict"] = bool(d["args"].get("on")); await ws.send(json.dumps({"type": "pc_result", "id": d["id"], "result": {"ok": True, "result": "ok"}}))
+                elif t == "pc" and d.get("action") == "speech_review":
+                    current = sload()
+                    current["review_speech"] = bool(d["args"].get("on"))
+                    ssave(current)
+                    await ws.send(json.dumps({"type": "pc_result", "id": d["id"], "result": {"ok": True, "result": "ok"}}))
                 elif t == "pc" and d.get("action") == "falsch":
                     await ws.send(json.dumps({"type": "pc_result", "id": d["id"], "result": {"ok": True, "result": mark_false()}}))
                 elif t == "pc":
@@ -348,18 +408,20 @@ async def main():
                     save_snip(cmd, "cmd"); log(f"cmd-Audio {len(cmd)/32000:.2f}s, wake_end={wend:.2f}s, tail={len(tail)} Frames")
                     t1 = time.time(); text = await asyncio.to_thread(stt_cmd, cmd); log(f"befehl {text!r} (STT {time.time()-t1:.2f}s)")
                     rounds = 0
+                    text = await review_command(text)
                     while text.strip():                                     # Gespraech: nach der Antwort ohne Wakeword nachfragen
                         evt["done"].clear(); await ws.send(json.dumps({"type": "text", "text": text}))
                         try: await asyncio.wait_for(evt["done"].wait(), 60)
                         except asyncio.TimeoutError: pass
                         rounds += 1
                         if rounds > FOLLOWUP_MAX or strict or st["muted"] or st.get("dict"): break
-                        await asyncio.sleep(0.25); mic.flush(); soft_beep()
+                        await asyncio.sleep(0.25); mic.flush(); beep()
                         nxt = await record_command(mic, (), floor, start_window=FOLLOWUP_WIN)
                         if not nxt: log("nachfrage: nichts gesagt"); break
                         sp = await speaker_score(nxt)
                         if sp is not None and sp < SPK_THR["normal"] - 0.05: log(f"nachfrage: andere Stimme ({sp:.2f})"); break
                         text = await asyncio.to_thread(stt_cmd, nxt); log(f"nachfrage {text!r}")
+                        text = await review_command(text)
                         if re.fullmatch(r"(danke|danke schön|dankeschön|danke dir|nein|nö|ne|nee|passt|das wars|das war's|das war es|nichts|okay|ok|alles klar|gut)[ .!]*", text.lower().strip()): break
                 mic.flush(); oww.reset(); ring.clear()
         finally: lt.cancel(); mtask.cancel(); mic.stop()

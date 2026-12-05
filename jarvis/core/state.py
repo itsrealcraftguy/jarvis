@@ -32,16 +32,20 @@ def get(k, d=None):
     try: return _read().get(k, d)
     except Exception: return d
 
-def put(k, v):
+def update(k, change, *, default=None):
+    """Read and update one value while holding the state-file lock."""
     F.parent.mkdir(parents=True, exist_ok=True)
     with open(_lockfile(), "a") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
         try:
             s = _read()                         # wirft lieber, als alles mit {} zu ueberschreiben
             if F.exists() and len(s) >= 3: _backup()
-            s[k] = v
+            s[k] = change(s.get(k, default))
             tmp = F.with_name(f".{F.name}.{os.getpid()}.tmp"); tmp.write_text(json.dumps(s)); os.replace(tmp, F)
         finally: fcntl.flock(lk, fcntl.LOCK_UN)
+
+def put(k, v):
+    update(k, lambda _: v)
 
 def muted() -> bool:
     u = get("mute_until", 0); return u == -1 or time.time() < u

@@ -61,5 +61,5 @@ async def check(pc_call):
     state.put("pc_alerts", seen)
     if new:
         txt = "🖥️ " + ". ".join(new) + "."
-        try: notify.text(txt); actions.log("PC-Warnung", txt)
+        try: notify.text(txt, urgent=True); actions.log("PC-Warnung", txt)
         except Exception as e: log.warning("pc warnung: %s", e)

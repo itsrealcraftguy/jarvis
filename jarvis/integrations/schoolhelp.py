@@ -10,12 +10,15 @@ def _away() -> bool:
 
 def homework_items() -> list[tuple[dt.date, str]]:
     from jarvis.integrations import edupage
+    today = dt.date.today()
     out = []
-    for ev in edupage.client().get_notifications():
-        if str(ev.event_type).endswith(".HOMEWORK") and isinstance(ev.additional_data, dict):
-            try: d = dt.date.fromisoformat(ev.additional_data.get("date"))
-            except Exception: continue
-            if d >= dt.date.today(): out.append((d, (ev.text or "").strip()))
+    for ev in edupage.notifications():
+        if (not str(ev.event_type).endswith(".HOMEWORK") or getattr(ev, "is_done", False)
+                or getattr(ev, "is_removed", False)):
+            continue
+        due = edupage.homework_due(ev)
+        if due is not None and due >= today:
+            out.append((due, (ev.text or "").strip()))
     return sorted(set(out))
 
 def exam_items(days: int = 3) -> list[tuple[dt.date, str]]:

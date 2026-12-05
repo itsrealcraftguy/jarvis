@@ -3,18 +3,18 @@ from telegram import Update
 from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
 from jarvis.core import router, state, notify
 from jarvis.core.config import DATA
-from jarvis.brain import claude_bridge
+from jarvis.brain import codex_bridge
 from jarvis.voice import stt, tts
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
 for n in ("httpx","httpcore","telegram","apscheduler"): logging.getLogger(n).setLevel(logging.WARNING)
 log = logging.getLogger("jarvis.telegram")
 OWNER = int(os.environ["TELEGRAM_CHAT_ID"])
 
-async def answer(text: str) -> str:
+async def answer(text: str, reply_to: int | None = None) -> str:
     import httpx
     try:
         async with httpx.AsyncClient(timeout=150) as c:
-            r = await c.post("http://127.0.0.1:8080/api/ask", json={"text": text, "device": "telegram"}, headers={"Authorization": "Bearer " + os.environ["INTERNAL_TOKEN"]})
+            r = await c.post("http://127.0.0.1:8080/api/ask", json={"text": text, "device": "telegram", "reply_to": reply_to}, headers={"Authorization": "Bearer " + os.environ["INTERNAL_TOKEN"]})
             r.raise_for_status(); return r.json()["reply"]
     except Exception as e:
         log.error("core: %s", e); return "Mein Kern antwortet gerade nicht, Boss."
@@ -44,7 +44,8 @@ def owner_only(fn):
 async def on_text(update, ctx):
     t = update.message.text
     if t.lower().strip(" .!") == "falsch ausgelöst": return await update.message.reply_text(await answer("falsch ausgelöst"))
-    await reply(update, await answer(t), state.get("voice_reply", False))
+    quoted = update.message.reply_to_message
+    await reply(update, await answer(t, quoted.message_id if quoted else None), state.get("voice_reply", False))
 
 @owner_only
 async def on_voice(update, ctx):
@@ -60,14 +61,15 @@ async def on_voice(update, ctx):
     os.remove(p)
     if not text: return await update.message.reply_text("Da war nichts zu verstehen, Boss.")
     await update.message.reply_text(f"🎤 {text}")
-    await reply(update, await answer(text), True)
+    quoted = update.message.reply_to_message
+    await reply(update, await answer(text, quoted.message_id if quoted else None), True)
 
 @owner_only
 async def cmd_status(update, ctx):
     from jarvis.voice.tts import gemini_available, _state
-    lim = claude_bridge.limited_until()
+    lim = codex_bridge.limited_until()
     await update.message.reply_text(
-        f"Jarvis läuft.\nStumm: {'ja' if state.muted() else 'nein'}\nClaude: {'Limit' if time.time()<lim else 'ok'}\n"
+        f"Jarvis läuft.\nStumm: {'ja' if state.muted() else 'nein'}\nChatGPT: {'Limit' if time.time()<lim else 'ok' if codex_bridge.configured() else 'Anmeldung fehlt'}\n"
         f"Stimme: {'Gemini Charon' if gemini_available() else 'Ersatzstimme (Gemini-Limit)'} (Latenz {_state().get('lat','?')} s)\n"
         f"Sprachantworten in Text-Chat: {'an' if state.get('voice_reply', False) else 'aus'}\nFremde Nachrichten ignoriert: {state.get('denied',0)}")
 
