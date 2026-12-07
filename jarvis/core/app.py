@@ -4,6 +4,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request
 from clients.desktop import protocol as desktop_protocol
 from jarvis.core import router, state, notify, scheduler, notice_context, focus
 from jarvis.core.config import CFG, DATA as DATA_DIR
+from jarvis.integrations import business_calls, phone_messages
 from jarvis.brain import codex_bridge
 from jarvis.voice import wakecheck, stt, tts, snippets, phrasebank
 for n in ("httpx", "httpcore"): logging.getLogger(n).setLevel(logging.WARNING)
@@ -517,6 +518,8 @@ NAT = contextvars.ContextVar("nat", default=False)
 LOCAL = contextvars.ContextVar("local", default=False)
 IMAGES = contextvars.ContextVar("images", default=None)   # [(media_type, base64)] aus WhatsApp
 async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None, *, reply_to=None) -> str | None:
+    if phone_messages.parse(text) or business_calls.command(text):
+        return "Diesen Anruf kannst du direkt über deinen Jarvis-Chat starten."
     from jarvis.core import proactive; proactive.count('cmd')
     from jarvis.integrations import project_inbox, school_changes
     image = (IMAGES.get() or [None])[0]
@@ -948,6 +951,16 @@ def flow_region(t: str) -> str:
     return "r:gespraeche"
 async def answer(text: str, device: str = "pc", on_sentence=None, on_tool=None, *, reply_to=None) -> str | None:
     """Wie _answer, meldet aber den Weg live an die Gehirn-Seite: Quelle -> Region -> zurueck."""
+    if command := phone_messages.parse(text):
+        if LOCAL.get() or device not in {"pc", "app", "telegram", "whatsapp"} or IMAGES.get():
+            return "Diesen Anruf kannst du direkt über deinen Jarvis-Chat starten."
+        return await asyncio.to_thread(phone_messages.call, *command)
+    if command := business_calls.command(text):
+        if LOCAL.get() or device not in {"pc", "app", "telegram", "whatsapp"} or IMAGES.get():
+            return "Diesen Anruf kannst du direkt über deinen Jarvis-Chat starten."
+        if command[0] == "reply":
+            return await business_calls.reply(*command[1:])
+        return await business_calls.prepare(command[1])
     from jarvis.core import flows
     from jarvis.core import proactive
     src = FLOW_SRC.get(device, "y:PC"); reg = flow_region(text); c0 = proactive.stats().get("ai", 0)
@@ -1278,7 +1291,8 @@ async def api_app_talk(request: Request):
         if not all(isinstance(attachment.get(key), str) for key in ("mime", "encoded")):
             return await _app_reply("Das Bild war beschädigt.", text, body)
         IMAGES.set([(attachment["mime"], attachment["encoded"])])
-    if body.get("_lang") and not body.get("reviewed_text"): text = f"[Der Boss spricht gerade {body['_lang']}. Antworte in derselben Sprache.] " + text
+    if body.get("_lang") and not body.get("reviewed_text") and not (phone_messages.parse(text) or business_calls.command(text)):
+        text = f"[Der Boss spricht gerade {body['_lang']}. Antworte in derselben Sprache.] " + text
     try: out = await answer(text, "app")
     finally: IMAGES.set(None)
     return await _app_reply(out, re.sub(r"^\[Der Boss spricht gerade \w+\. Antworte in derselben Sprache\.\] ", "", text), body)

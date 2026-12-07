@@ -96,7 +96,7 @@ class _AppServer:
             return message["result"]
 
 
-async def _start(owner_tools):
+async def _start(owner_tools, web_search=True):
     if not configured():
         raise RuntimeError("ChatGPT-Anmeldung für Jarvis fehlt.")
     if time.time() < limited_until():
@@ -104,11 +104,12 @@ async def _start(owner_tools):
     WORK.mkdir(exist_ok=True)
     env = {key: os.environ[key] for key in ("HOME", "PATH", "LANG", "USER", "LOGNAME") if key in os.environ}
     env["CODEX_HOME"] = str(CODEX_HOME)
+    search_mode = "live" if web_search else "disabled"
     args = [
         str(CODEX), "app-server",
         "-c", 'cli_auth_credentials_store="file"',
         "-c", 'forced_login_method="chatgpt"',
-        "-c", 'web_search="live"',
+        "-c", f'web_search="{search_mode}"',
         "-c", "features.shell_tool=false",
         "-c", "features.view_image=false",
         "-c", "features.apps=false",
@@ -146,9 +147,9 @@ async def _stop(process):
         await process.communicate()
 
 
-async def _answer(prompt, *, system, owner_tools, effort, images, on_sentence, on_tool, timeout):
+async def _answer(prompt, *, system, owner_tools, effort, images, on_sentence, on_tool, timeout, web_search=True):
     try:
-        server = await _start(owner_tools)
+        server = await _start(owner_tools, web_search)
     except OSError as error:
         raise RuntimeError("Codex App Server konnte nicht gestartet werden.") from error
     try:
@@ -233,6 +234,6 @@ async def ask_stream(prompt, context=None, effort="low", on_sentence=None, on_to
                          effort=effort, images=images, on_sentence=on_sentence, on_tool=on_tool, timeout=120)
 
 
-async def ask_guest(prompt, system, timeout=90):
+async def ask_guest(prompt, system, timeout=90, *, web_search=True):
     return await _answer(prompt, system=system, owner_tools=False, effort="low", images=None,
-                         on_sentence=None, on_tool=None, timeout=timeout)
+                         on_sentence=None, on_tool=None, timeout=timeout, web_search=web_search)

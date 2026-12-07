@@ -87,17 +87,17 @@ def _chunks(text: str, limit=170):
         if out and len(out[-1]) + len(p) + 1 <= limit and not out[-1].endswith((".", "!", "?")): out[-1] += " " + p
         elif p: out.append(p)
     return out
-async def google_stream(text: str):
+async def google_stream(text: str, *, language: str = "de"):
     """Google-Translate-Stimme (wie beim alten Jarvis): keine Anmeldung, schnell (~0.3 s je Satz), deutsche Aussprache. PCM s16le 24 kHz."""
     import av, urllib.parse
     text = prep(text)
-    for pat, rep in LEXIKON_G: text = re.sub(pat, rep, text)
+    if language == "de":
+        for pat, rep in LEXIKON_G: text = re.sub(pat, rep, text)
     async def fetch(c):
         async with httpx.AsyncClient(timeout=httpx.Timeout(4.0, connect=2.0)) as cl:
-            r = await cl.get("https://translate.google.com/translate_tts", params={"ie": "UTF-8", "client": "tw-ob", "tl": "de", "q": c}, headers={"User-Agent": "Mozilla/5.0"}); r.raise_for_status(); return r.content
-    chunks = _chunks(text); tasks = [asyncio.create_task(fetch(c)) for c in chunks]
-    for t in tasks:
-        mp3 = await t; codec = av.CodecContext.create("mp3", "r"); rs = av.AudioResampler(format="s16", layout="mono", rate=24000); buf = b""
+            r = await cl.get("https://translate.google.com/translate_tts", params={"ie": "UTF-8", "client": "tw-ob", "tl": language, "q": c}, headers={"User-Agent": "Mozilla/5.0"}); r.raise_for_status(); return r.content
+    for mp3 in await asyncio.gather(*(fetch(chunk) for chunk in _chunks(text))):
+        codec = av.CodecContext.create("mp3", "r"); rs = av.AudioResampler(format="s16", layout="mono", rate=24000); buf = b""
         for pkt in codec.parse(mp3):
             for fr in codec.decode(pkt):
                 for o in rs.resample(fr): buf += bytes(o.planes[0])[: o.samples * 2]

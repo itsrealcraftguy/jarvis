@@ -1,8 +1,10 @@
 """Jarvis-Telefon: SIP-Konto an der FRITZ!Box (IP-Telefon 'Jarvis'). Eingehende Anrufe -> Gespraech; ausgehende per HTTP (127.0.0.1:8081)."""
-import io, json, logging, os, queue, re, tempfile, threading, time, wave, http.server
+import asyncio, hmac, io, json, logging, os, queue, re, tempfile, threading, time, wave, http.server
 import numpy as np, httpx, pjsua2 as pj
 from jarvis.core.config import CFG
 from jarvis.core import notify
+from jarvis.integrations import business_calls, phone_messages
+from jarvis.phone.business_dialog import Dialog
 log = logging.getLogger("jarvis.phone"); logging.basicConfig(level=logging.INFO)
 for _n in ("httpx","httpcore"): logging.getLogger(_n).setLevel(logging.WARNING)
 CORE = "http://127.0.0.1:8080"; TOK = lambda: {"Authorization": "Bearer " + os.environ["INTERNAL_TOKEN"]}
@@ -108,9 +110,12 @@ def _send_call_recording(pcm: bytes, who: str):
 class Port(pj.AudioMediaPort):
     def __init__(self):
         super().__init__(); self.rx = queue.Queue(); self.tx = bytearray(); self.lock = threading.Lock()
+        self.listen = True
         f = pj.MediaFormatAudio(); f.type = pj.PJMEDIA_TYPE_AUDIO; f.init(pj.PJMEDIA_FORMAT_PCM, SR, 1, 20000, 16, 0, 0)
         self.createPort("jarvis", f)
     def onFrameReceived(self, frame):
+        if not self.listen:
+            return
         try:
             b = bytes(bytearray(x & 0xFF for x in frame.buf)); self.rx.put_nowait(b)
             if getattr(self, "rec", None) is not None: self.rec["rx"].append(b)
@@ -141,25 +146,90 @@ class Port(pj.AudioMediaPort):
         with self.lock: self.tx.clear()
 
 class Call(pj.Call):
-    def __init__(self, acc, cid=pj.PJSUA_INVALID_ID, greeting=None, hangup_after=False):
+    def __init__(self, acc, cid=pj.PJSUA_INVALID_ID, greeting=None, hangup_after=False, message_pcm=None, business=None):
         super().__init__(acc, cid); self.port = None; self.greeting = greeting; self.active = False; self.who = ""; self.hangup_after = hangup_after
+        self.message_pcm = message_pcm
+        self.business = business
+        self.ringing_done = threading.Event() if message_pcm is not None or business else None
     def onCallState(self, prm):
-        ci = self.getInfo(); log.info("Anruf-Status: %s %s", ci.stateText, ci.remoteUri)
+        ci = self.getInfo()
+        log.info("Anruf-Status: %s %s", ci.stateText, "Ausgehender Auftrag" if self.ringing_done else ci.remoteUri)
         if ci.state == pj.PJSIP_INV_STATE_DISCONNECTED and self.port is not None and getattr(self.port, "dt", None):
             d = np.array(self.port.dt) * 1000; log.info("Audio-Takt: n=%d mittel %.1f ms, max %.0f ms, >40ms: %d", len(d), d.mean(), d.max(), int((d > 40).sum()))
+        if self.ringing_done and ci.state in (pj.PJSIP_INV_STATE_CONFIRMED, pj.PJSIP_INV_STATE_DISCONNECTED):
+            self.ringing_done.set()
         if ci.state == pj.PJSIP_INV_STATE_CONFIRMED and not self.active: self.active = True; threading.Thread(target=self.talk, daemon=True).start()
-        if ci.state == pj.PJSIP_INV_STATE_DISCONNECTED: self.active = False
+        if ci.state == pj.PJSIP_INV_STATE_DISCONNECTED:
+            connected = self.active
+            self.active = False
+            if self.ringing_done and self in CALLS:
+                CALLS.remove(self)
+            if self.business and not connected:
+                threading.Thread(target=self.business._report,
+                                 args=("Der Betrieb hat den Anruf nicht angenommen.",), daemon=True).start()
     def onCallMediaState(self, prm):
         ci = self.getInfo()
         for i, mi in enumerate(ci.media):
             if mi.type == pj.PJMEDIA_TYPE_AUDIO and mi.status == pj.PJSUA_CALL_MEDIA_ACTIVE:
                 if self.port is None: self.port = Port()
                 am = pj.AudioMedia.typecastFromMedia(self.getMedia(i))
-                if getattr(self, "guard", False): self.port.startTransmit(am)          # Call Guard: nur sprechen, Anrufer-Audio wird NICHT angeschlossen
+                if self.message_pcm is not None or getattr(self, "guard", False): self.port.startTransmit(am)
                 else: am.startTransmit(self.port); self.port.startTransmit(am)
     def hang(self):
         try: p = pj.CallOpParam(); self.hangup(p)
         except Exception: pass
+    def limit_ringing(self):
+        if not self.ringing_done.wait(25):
+            ep.libRegisterThread("ring-timeout")
+            if self.isActive() and not self.ringing_done.is_set():
+                self.hang()
+    def play_phone_message(self):
+        try:
+            if self.port is None or not self.active:
+                return
+            time.sleep(0.8)
+            self.port.speak(self.message_pcm)
+            deadline = time.monotonic() + len(self.message_pcm) / (SR * 2) + 2
+            while self.active and self.port.speaking() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            time.sleep(0.35)
+        finally:
+            if self.active:
+                self.hang()
+    def business_talk(self):
+        language = self.business.plan["country"]
+
+        def speak(text):
+            if not self.active:
+                return
+            self.port.speak(_speech_pcm(text, language=language))
+            end = time.monotonic() + 40
+            while self.active and self.port.speaking() and time.monotonic() < end:
+                time.sleep(0.05)
+
+        def hear(seconds):
+            self.port.listen = True
+            try:
+                return self._hear(max_s=seconds, end_silence=38, language=language)
+            finally:
+                self.port.listen = False
+                with self.port.rx.mutex:
+                    self.port.rx.queue.clear()
+
+        try:
+            if self.port and self.active:
+                self.port.listen = False
+                with self.port.rx.mutex:
+                    self.port.rx.queue.clear()
+                self.business.run(speak, hear, lambda: self.active)
+            else:
+                self.business._report("Das Telefonat konnte ohne Audioverbindung nicht geführt werden.")
+        except Exception as error:
+            log.warning("Betriebsanruf abgebrochen: %s", type(error).__name__)
+            self.business._report("Das Telefonat ist abgebrochen. Falls du schon zugesagt hast, prüfe die Bestätigung beim Betrieb.")
+        finally:
+            if self.active:
+                self.hang()
     def inbound_greeting(self):
         try: h = httpx.get(f"{CORE}/api/open", headers=TOK(), timeout=4).json().get("hint", "")
         except Exception: h = ""
@@ -263,7 +333,7 @@ class Call(pj.Call):
             elif e["n"] == 3: txt = f"🛡️ Call Guard: {who} ruft immer wieder an (schon 3× seit {time.strftime('%H:%M', time.localtime(e['t']))}). Ich lege jedes Mal auf und melde mich erst wieder, wenn es länger ruhig war. Schreib „sperr die Nummer“, dann nehme ich gar nicht mehr ab."
             else: txt = ""
             if txt: threading.Thread(target=lambda: notify.text(txt), daemon=True).start()
-    def _hear(self, max_s: float = 20, end_silence: int = 30) -> str:
+    def _hear(self, max_s: float = 20, end_silence: int = 30, language: str = "de") -> str:
         """Eine Aeusserung des Anrufers hoeren (Energie-VAD) und lokal transkribieren."""
         floor = 150.0; buf = []; voiced = 0; silent = 0; started = False; t0 = time.time()
         while self.active and time.time() - t0 < max_s + 5:
@@ -282,6 +352,11 @@ class Call(pj.Call):
             if not started and time.time() - t0 > max_s: break
         if not buf: return ""
         from jarvis.voice import stt as STT
+        if language != "de":
+            audio = np.frombuffer(b"".join(buf), dtype=np.int16).astype(np.float32) / 32768.0
+            segments, _ = STT.model("small").transcribe(audio, language=language, beam_size=1, vad_filter=True,
+                                                        condition_on_previous_text=False)
+            return " ".join(segment.text.strip() for segment in segments)
         return STT.transcribe_phone(b"".join(buf)).strip()
     def guest_talk(self):
         """Vom Boss freigegebene Nummer: Zustimmung zur Aufnahme erfragen (nur bei ausdruecklichem Ja wird aufgezeichnet,
@@ -330,7 +405,9 @@ class Call(pj.Call):
             threading.Thread(target=_send, daemon=True).start()
     def talk(self):
         ep.libRegisterThread("talk"); t0 = time.time()
-        while self.port is None and time.time() - t0 < 5: time.sleep(0.05)
+        while self.port is None and self.active and time.time() - t0 < 5: time.sleep(0.05)
+        if self.business: return self.business_talk()
+        if self.ringing_done: return self.play_phone_message()
         if self.port is None: return
         if getattr(self, "verify", False): return self.verify_listen()
         if getattr(self, "guard", False): return self.guard_speak()
@@ -408,6 +485,7 @@ class Acc(pj.Account):
         op = pj.CallOpParam(); op.statusCode = 200; c.answer(op)
 
 ep = pj.Endpoint(); acc = None; CALLS: list = []
+MESSAGE_LOCK = threading.Lock()
 def start():
     global acc
     ep.libCreate(); c = pj.EpConfig(); c.logConfig.level = 3; c.uaConfig.userAgent = "Jarvis"; c.uaConfig.threadCnt = 1; ep.libInit(c)
@@ -423,12 +501,91 @@ def _owner_call():
     """Laufendes Gespraech mit dem Boss (nicht Call Guard, nicht Bestaetigungsanruf)."""
     for c in CALLS:
         try:
-            if c.active and getattr(c, "port", None) and not getattr(c, "guard", False) and not getattr(c, "verify", False): return c
+            if c.active and c.port and not c.ringing_done and not getattr(c, "guard", False) and not getattr(c, "verify", False): return c
         except Exception: pass
     return None
 
+def _message_audio(message: str) -> bytes:
+    owner = os.environ.get("OWNER_NAME")
+    sender = f"von {owner}" if owner else "von meinem Besitzer"
+    return _speech_pcm(f"Hallo, hier ist Jarvis, ein digitaler Assistent. Eine Nachricht {sender}: „{message}“")
+
+def _speech_pcm(text: str, *, language: str | None = None) -> bytes:
+    from jarvis.voice import tts
+
+    async def render():
+        pcm = bytearray()
+        stream = tts.google_stream(text, language=language) if language else tts.edge_stream(text)
+        async for chunk in stream:
+            pcm.extend(chunk)
+            if len(pcm) > 24000 * 2 * 45:
+                raise ValueError("Ansage zu lang")
+        return pcm
+
+    pcm = asyncio.run(asyncio.wait_for(render(), 10))
+    audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32)
+    if not audio.size or not audio.any():
+        raise ValueError("Leere Ansage")
+    gain = min(max(TARGET_RMS / float(np.sqrt(np.mean(audio ** 2))), 0.4), 4.0)
+    wideband, _ = _to16(audio * gain)
+    return _softclip(wideband).astype(np.int16).tobytes()
+
+def _start_phone_message(contact: str, message: str) -> str:
+    number, problem = phone_messages.target(contact, message)
+    if problem:
+        return problem
+    if not MESSAGE_LOCK.acquire(blocking=False):
+        return "busy"
+    try:
+        if acc is None or not acc.getInfo().regIsActive:
+            return "unavailable"
+        if any(c.isActive() for c in list(CALLS)):
+            return "busy"
+        try:
+            audio = _message_audio(message)
+        except Exception as error:
+            log.warning("Telefonansage fehlgeschlagen: %s", type(error).__name__)
+            return "audio"
+        if any(c.isActive() for c in list(CALLS)):
+            return "busy"
+        return _dial(number, Call(acc, message_pcm=audio))
+    finally:
+        MESSAGE_LOCK.release()
+
+def _dial(number, call):
+    CALLS.append(call)
+    try:
+        call.makeCall(f"sip:{number}@{REG}", pj.CallOpParam(True))
+    except pj.Error:
+        if call in CALLS:
+            CALLS.remove(call)
+        return "dial"
+    threading.Thread(target=call.limit_ringing, daemon=True).start()
+    return ""
+
+def _start_business(plan):
+    plan = business_calls.fields(plan)
+    if not business_calls.verified_tariff(plan["country"]):
+        return "tariff"
+    if not MESSAGE_LOCK.acquire(blocking=False):
+        return "busy"
+    try:
+        if acc is None or not acc.getInfo().regIsActive:
+            return "unavailable"
+        if any(c.isActive() for c in list(CALLS)):
+            return "busy"
+        return _dial(plan["phone"], Call(acc, business=Dialog(plan)))
+    finally:
+        MESSAGE_LOCK.release()
+
 class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
+        if self.path == "/call_message":
+            self.post_phone_message()
+            return
+        if self.path in {"/business_call", "/business_reply"}:
+            self.post_business()
+            return
         d = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}"); ep.libRegisterThread("http")
         if self.path == "/call":
             num = re.sub(r"[^0-9+]", "", d["number"]); c = Call(acc, greeting=d.get("message"), hangup_after=d.get("hangup_after", False)); CALLS.append(c)
@@ -444,8 +601,65 @@ class H(http.server.BaseHTTPRequestHandler):
                 except Exception as e: out = {"ok": False, "error": str(e)[:100]}
             else: out = {"ok": False, "error": "kein Gespraech"}
         else: out = {"ok": False}
-        b = json.dumps(out).encode(); self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
-    do_GET = do_POST
+        self.send_json(200, out)
+    def post_phone_message(self):
+        data = self.read_authorized_json()
+        if data is None:
+            return
+        contact, message = data.get("contact"), data.get("message")
+        if not isinstance(contact, str) or not isinstance(message, str):
+            self.send_json(400, {"ok": False})
+            return
+        ep.libRegisterThread("http-message")
+        problem = _start_phone_message(contact, message)
+        self.send_json(200, {"ok": not problem, "error": problem})
+    def post_business(self):
+        data = self.read_authorized_json()
+        if data is None:
+            return
+        if self.path == "/business_call":
+            ep.libRegisterThread("http-business")
+            try:
+                error = _start_business(data)
+            except ValueError:
+                self.send_json(400, {"ok": False})
+                return
+            self.send_json(200, {"ok": not error, "error": error})
+            return
+        action, pin, text = (data.get(key) for key in ("action", "pin", "text"))
+        if not all(isinstance(value, str) for value in (action, pin, text)):
+            self.send_json(400, {"ok": False})
+            return
+        ok = any(c.business and c.active and c.business.answer(action, pin, text[:350]) for c in list(CALLS))
+        self.send_json(200, {"ok": ok})
+    def read_authorized_json(self):
+        token = os.environ.get("INTERNAL_TOKEN", "")
+        supplied = self.headers.get("Authorization", "").encode()
+        if not token or not hmac.compare_digest(supplied, f"Bearer {token}".encode()):
+            self.send_json(401, {"ok": False})
+            return None
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+            if not 0 < length <= 4096:
+                raise ValueError
+            data = json.loads(self.rfile.read(length))
+            if not isinstance(data, dict):
+                raise ValueError
+            return data
+        except ValueError:
+            self.send_json(400, {"ok": False})
+            return None
+    def send_json(self, status, out):
+        b = json.dumps(out).encode()
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+    def do_GET(self):
+        if self.path in {"/call_message", "/business_call", "/business_reply"}:
+            self.send_json(405, {"ok": False})
+            return
+        self.do_POST()
     def log_message(self, *a): pass
 if __name__ == "__main__":
     def _warm():

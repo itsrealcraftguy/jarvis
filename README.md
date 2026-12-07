@@ -18,6 +18,7 @@ Für KI-Antworten nutzt Jarvis Codex mit einer ChatGPT-Anmeldung. Der Standard i
   - Man kann Jarvis anrufen, und er ruft bei wichtigen Ereignissen selbst an. Er läuft dafür als IP-Telefon (pjsua2) an der FRITZ!Box.
   - Während er nachschaut, sagt er an, was er tut, zum Beispiel „ich schaue kurz in deinen Kalender“.
   - Ein Bestätigungsmodus nimmt Code-Anrufe an, drückt die angesagte Taste und meldet den Code.
+  - Jarvis kann freigegebenen Kontakten eine kurze Nachricht am Telefon vorlesen. Für Betriebe zeigt er zuerst einen Anrufvorschlag. Während des Gesprächs kann er per WhatsApp oder Telegram nachfragen und spricht nach deiner Antwort weiter.
 - **WhatsApp** (Baileys, verknüpftes Gerät):
   - Jarvis schreibt in deinem Namen, aber nur nach deinem „Ja“.
   - Er verschickt Sprachnachrichten mit kurzer Ansage und gratuliert zum Geburtstag.
@@ -104,6 +105,9 @@ Jarvis braucht Linux. Unter Windows richtet das Skript **WSL2 mit Debian** ein, 
 - **Handy-App / Assistent:** `https://<IP>:8443/app?k=<DASH_KEY>`. Die Android-App liegt in `clients/android`.
 - **WhatsApp koppeln:** Schreib Jarvis „WhatsApp koppeln“ oder nutze das Kontrollzentrum.
 - **Telefon:** Lege in der FRITZ!Box ein IP-Telefon an und trag Benutzer und Passwort beim Installer ein. Der Installer baut dafür pjsua2 (10–15 Minuten).
+  - Für Ansagen an Kontakte trägst du nach Bestätigung der deutschen Handy-Flatrate `JARVIS_MOBILE_FLAT_CONFIRMED=1` und die freigegebenen Kontakte in `JARVIS_CALL_CONTACTS` ein.
+  - Für Betriebsanrufe hinterlegst du in `JARVIS_BUSINESS_LANDLINE_COUNTRIES` die Länder, deren normale Festnetznummern im Tarif der ausgehenden FRITZ!Box-Leitung enthalten sind. Derzeit werden `de` und `it` unterstützt. Jarvis fragt vor dem Anruf und vor einer verbindlichen Reservierung jeweils nach deiner Freigabe.
+  - Diese Einstellungen gehören in `/etc/jarvis/.env`. Starte nach Änderungen `jarvis-core` und `jarvis-phone` neu.
 - **Lampen:** Trag sie in `/etc/jarvis/lights.json` ein. Als Vorlage dient `deploy/lights.example.json`.
 - **3D-Gehirn (optional):** `tools/gifti2bin.py` erzeugt `jarvis/hud/lib/brain.bin` aus dem fsaverage5-Datensatz (nilearn). Beachte dabei die FreeSurfer-Lizenz.
 - **PC-Client (Linux/KDE):** Sprechtaste, PC-Steuerung und Überwachung in `clients/pc`, als `systemd --user`-Dienste.
