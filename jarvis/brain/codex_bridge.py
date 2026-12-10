@@ -41,6 +41,91 @@ def limited_until() -> float:
         return 0
 
 
+def limit_info() -> dict:
+    """{'until', 'window', 'verified', 'cleared'} aus codex_limit.json ({} wenn nie limitiert)."""
+    try:
+        d = json.loads(LIMIT_FILE.read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_limit(**kw):
+    d = limit_info(); d.update(kw)
+    try:
+        LIMIT_FILE.write_text(json.dumps(d))
+    except OSError:
+        pass
+
+
+def _limit_from_rates(result: dict) -> dict | None:
+    """Echte Ruecksetzzeit aus account/rateLimits/read: spaetestes Fenster, das voll ist (>=100 %)."""
+    rl = (result or {}).get("rateLimits") or {}
+    names = {"primary": "5-Stunden-Limit", "secondary": "Wochenlimit"}
+    full = [(w.get("resetsAt") or 0, names.get(k, k)) for k, w in rl.items()
+            if k in names and isinstance(w, dict) and (w.get("usedPercent") or 0) >= 100]
+    if result.get("ordinaryUsageAllowed") and not full:
+        return None
+    if not full:
+        return {"until": time.time() + 300, "window": "Limit", "verified": False}
+    until, window = max(full)
+    return {"until": float(until), "window": window, "verified": True}
+
+
+async def _store_real_limit(server):
+    """Beim Limit: echte Ruecksetzzeit abfragen statt einfach 5 Minuten anzunehmen."""
+    try:
+        res = await asyncio.wait_for(server.request("account/rateLimits/read", {}), 15)
+        info = _limit_from_rates(res)
+    except Exception:
+        info = None
+    if info:
+        _save_limit(cleared=False, **info)
+
+
+async def read_limits() -> dict:
+    """Aktueller Limit-Status direkt von ChatGPT (eigener kurzer App-Server-Prozess, ohne Werkzeuge)."""
+    process = None
+    try:
+        env = {key: os.environ[key] for key in ("HOME", "PATH", "LANG", "USER", "LOGNAME") if key in os.environ}
+        env["CODEX_HOME"] = str(CODEX_HOME)
+        WORK.mkdir(exist_ok=True)
+        process = await asyncio.create_subprocess_exec(
+            str(CODEX), "app-server", "-c", 'cli_auth_credentials_store="file"', "-c", 'forced_login_method="chatgpt"',
+            cwd=WORK, env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL, start_new_session=True, limit=1 << 24)
+        server = _AppServer(process)
+        await asyncio.wait_for(server.initialize(), 15)
+        return await asyncio.wait_for(server.request("account/rateLimits/read", {}), 15)
+    finally:
+        if process:
+            await _stop(process)
+
+
+async def verify_available() -> bool:
+    """Nach Ablauf der Sperrzeit: wirklich wieder frei? Nur dann gilt das Limit als aufgehoben."""
+    res = await read_limits()
+    info = _limit_from_rates(res)
+    if info is None:
+        _save_limit(cleared=True, until=0)
+        return True
+    _save_limit(cleared=False, **info)
+    return False
+
+
+def limit_text() -> str:
+    """z. B. 'Wochenlimit, laut ChatGPT wieder frei ab Freitag 15:11'"""
+    d = limit_info()
+    if not d or d.get("cleared"):
+        return ""
+    until = float(d.get("until") or 0)
+    if not d.get("verified"):
+        return "Limit erreicht, Rücksetzzeit unbekannt"
+    lt = time.localtime(until); days = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+    day = "heute" if time.strftime("%F", lt) == time.strftime("%F") else days[lt.tm_wday]
+    return f"{d.get('window', 'Limit')}, laut ChatGPT wieder frei ab {day} {time.strftime('%H:%M', lt)}"
+
+
 def _check_turn(turn):
     if turn["status"] == "completed":
         return
@@ -50,7 +135,7 @@ def _check_turn(turn):
         code = next(iter(code))
     if isinstance(code, str) and code in LIMIT_ERRORS:
         try:
-            LIMIT_FILE.write_text(json.dumps({"until": time.time() + 300}))
+            _save_limit(until=time.time() + 300, window="Limit", verified=False, cleared=False)
         except OSError:
             pass
         raise RuntimeError("chatgpt_limit")
@@ -172,7 +257,16 @@ async def _answer(prompt, *, system, owner_tools, effort, images, on_sentence, o
             inputs = [{"type": "text", "text": prompt, "text_elements": []}]
             inputs.extend({"type": "image", "url": f"data:{mime};base64,{data}"} for mime, data in images or ())
             await server.request("turn/start", {"threadId": thread, "input": inputs, "effort": effort})
-            return await _read_turn(server, on_sentence, on_tool)
+            try:
+                out = await _read_turn(server, on_sentence, on_tool)
+            except RuntimeError as error:
+                if str(error) == "chatgpt_limit":
+                    await _store_real_limit(server)
+                raise
+            d = limit_info()
+            if d and not d.get("cleared"):
+                _save_limit(cleared=True, until=0)          # echte Antwort bekommen -> Limit nachweislich vorbei
+            return out
     except (OSError, TimeoutError) as error:
         if timeout >= 20:
             _retry_after = time.monotonic() + 30

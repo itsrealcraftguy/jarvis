@@ -55,7 +55,16 @@ def checks(st) -> dict:
     out["Die Festplatte"] = None if pct < 90 else f"ist {pct:.0f} % voll"
     try:
         from jarvis.brain import codex_bridge
-        out["ChatGPT"] = "Kontingent ist leer, ich laufe im Notbetrieb" if time.time() < codex_bridge.limited_until() else None if codex_bridge.configured() else "Anmeldung fehlt"
+        if not codex_bridge.configured(): out["ChatGPT"] = "Anmeldung fehlt"
+        else:
+            d = codex_bridge.limit_info()
+            if d and not d.get("cleared") and time.time() >= float(d.get("until") or 0):
+                try:                                    # Sperrzeit vorbei -> bei ChatGPT nachfragen, nicht raten
+                    import asyncio; asyncio.run(asyncio.wait_for(codex_bridge.verify_available(), 45))
+                except Exception: pass
+                d = codex_bridge.limit_info()
+            limited = bool(d) and not d.get("cleared")
+            out["ChatGPT"] = f"Kontingent ist leer ({codex_bridge.limit_text()}). Bis dahin antworte ich im Notbetrieb" if limited else None
     except Exception: pass
     try:
         from jarvis.voice import eleven

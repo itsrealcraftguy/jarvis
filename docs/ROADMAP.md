@@ -134,7 +134,8 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 |---|---|---|
 | Codex starten, Ergebnis melden | 🟢 | `clients/pc/vc_runner.py` |
 | Rückfragen erfassen, weiterleiten, Antwort zurück | ⚪ | |
-| Limit-Status echt prüfen, einmal melden, danach fortsetzen | 🟡 | `codex_limit.json` + `usageLimitExceeded`; Fortsetzen fehlt |
+| Limit-Status echt prüfen, einmal melden | ✅ | Jarvis selbst (ChatGPT): beim Limit `account/rateLimits/read` → echte Rücksetzzeit + Fenster (5 h / Woche) in `codex_limit.json`; Wächter meldet einmal mit Uhrzeit; Entwarnung erst nach bestätigter Verfügbarkeit (echte Antwort oder `ordinaryUsageAllowed`). Tests `test_limits.py` |
+| Coding-Sitzungen nach Limit fortsetzen („Bitte weiterarbeiten“) | ⚪ | baut auf der Limit-Prüfung auf |
 
 ### 15. Computer Use
 | Funktion | Status | Notiz |
@@ -198,4 +199,5 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: Stufe 1 erledigt: Codex-Tests aus der PC-Kopie übernommen (kein Gemini im Notbetrieb, Telefon-Dialog mit Zustimmungsschritt); `tests/test_wakecheck.py` → `tools/wakecheck_probe.py`. Fehler der letzten 4 Tage: fast nur Internet-/DNS-Ausfälle (8.12.).
 - Regel für alle: Codex arbeitet teils direkt auf der VM und teils in `~/Projekte/Jarvis/server` auf dem PC. Vor dem Überschreiben immer beide vergleichen.
 - 10.12.: Gedächtnis 2.0 (korrigieren, einzeln vergessen, Widersprüche, Zeitleiste) + Persönlichkeit Chef/Sie (Prompt, Konfig, feste Sätze Boss→Chef). Live geprüft: „Hallo“ → „Chef. Was steht an?“.
+- 10.12. 13:45: **ChatGPT-Wochenlimit (Plus) zu 100 % verbraucht, frei ab Fr 11.12. 15:11** – Jarvis läuft bis dahin im Notbetrieb (Qwen3-8B auf PC-GPU). Jarvis und Codex-Coding teilen sich dasselbe Konto. Früher meldete der Wächter nach 5 Min fälschlich „läuft wieder“ – behoben (echte Rücksetzzeit).
 - Als Nächstes: feste Sätze von du auf Sie (router.py, app.py zuerst); Memory-API für den Memory Explorer (/api/memory list/edit/delete); dann Stufe 3 (OmniRoute, sobald freigegeben).
