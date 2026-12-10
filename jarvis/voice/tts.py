@@ -138,6 +138,14 @@ async def synth_stream(text: str, charon: bool = True):
         from jarvis.voice import piper
         async for c in piper.stream(prep(text)): yield c
         return
+    from jarvis.voice import gctts
+    if gctts.active(text):                               # Hauptstimme: Google Chirp 3 HD (gratis bis 1 Mio. Zeichen/Monat)
+        try:
+            got = False
+            async for c in gctts.stream(prep(text)): got = True; yield c
+            if got: return
+        except Exception as e:
+            import logging; logging.getLogger("jarvis.tts").warning("Google-Stimme: %s", str(e)[:120])
     pcm = await _charon_sparsam(text) if charon else None
     if pcm:
         for i in range(0, len(pcm), 4800): yield pcm[i:i + 4800]
@@ -156,6 +164,11 @@ async def synth(text: str, live: bool = True) -> bytes:
     if local_mode():
         from jarvis.voice import piper
         return polish(await piper.synth(text))
+    from jarvis.voice import gctts
+    if gctts.active(text):
+        try: return polish(await gctts.synth(text))
+        except Exception as e:
+            import logging; logging.getLogger("jarvis.tts").warning("Google-Stimme: %s", str(e)[:120])
     # live nur, wenn Gemini zuletzt schnell genug war; sonst direkt Edge (keine Wartezeit verschenken)
     fast = _state().get("lat", 0) < 5.0
     if not fast and gemini_available() and live and time.time() - _state().get("probe", 0) > 300:

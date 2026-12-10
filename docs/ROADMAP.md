@@ -95,7 +95,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 |---|---|---|
 | Anrede „Chef“ + Sie-Form | ✅ | Systemprompt + Notfall-Modelle (Qwen PC/VM) siezen; „Boss“→„Chef“ (418 Stellen); ~150 feste Sätze von du auf Sie (Antworten, Meldungen, Telefon-Kurzantworten). Bewusst beim Du: KI-Anweisungen, Eingabe-Muster, Gäste am Telefon, Nachrichten an Freunde |
 | Unterbrechen, Weiterreden ohne Wakeword | 🟡 | Gesprächsmodus in der App; PC: Sprechtaste |
-| TTS-Ausfall → Ersatzstimme | 🟢 | ElevenLabs → Gemini → Edge |
+| TTS-Ausfall → Ersatzstimme | 🟢 | ElevenLabs (nur wenn Kontingent fürs ganze Gespräch reicht, ≥1.500 Zeichen) → Google Chirp 3 HD (`voice/gctts.py`, Charon, gratis bis 1 Mio./Monat, Jarvis-Bremse bei 900.000, Cache, Schlüssel per WhatsApp „Google-Stimme-Schlüssel: …“) → Gemini → Google-Translate/Edge. Lokal-Modus: Piper. **Offen:** Schlüssel vom Chef (Google Cloud: Abrechnung + Text-to-Speech-API + eingeschränkter API-Key) |
 | Doppelte Meldungen verhindern | 🟡 | Call Guard gebündelt, `notice_context.py` |
 
 ### 8. Autonomous Core

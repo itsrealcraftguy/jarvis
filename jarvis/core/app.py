@@ -380,13 +380,22 @@ async def pc_tts_stream(text: str):
 async def speak_stream(text: str):
     """PCM-24k-Stuecke fuer das Telefon: ElevenLabs (wenn eingerichtet + Kontingent) -> vorgerendert -> Dylan (PC) -> Google/Edge."""
     from jarvis.voice import eleven
-    if eleven.active(text):
+    if eleven.active(text, minimum=1500):          # nur wenn es fuers ganze Gespraech reicht: kein Stimmwechsel mitten im Telefonat
         t0 = time.time(); got = False
         try:
             async for c in eleven.stream(text):
                 if not got: log.info("ElevenLabs erster Ton nach %.2fs", time.time() - t0)
                 got = True; yield c
         except Exception as e: log.warning("ElevenLabs: %s", str(e)[:100])
+        if got: return
+    from jarvis.voice import gctts
+    if gctts.active(text):                               # einheitlich Google-Stimme, keine vorgerenderten Saetze in alter Stimme
+        t0 = time.time(); got = False
+        try:
+            async for c in gctts.stream(tts.prep(text)):
+                if not got: log.info("Google-Stimme erster Ton nach %.2fs", time.time() - t0)
+                got = True; yield c
+        except Exception as e: log.warning("Google-Stimme: %s", str(e)[:100])
         if got: return
     banked = phrasebank.compose(text, "edge")
     if banked: yield banked; return
@@ -915,6 +924,11 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None,
                 await _answer("spiel lofi beats zum lernen", "pc"); music = " Lofi läuft am PC."
             except Exception: pass
         return f"Lernmodus an{': ' + subj if subj else ''}, {mins} Minuten. Handy weg, ich sag Bescheid, wenn Pause ist.{music}"
+    if isinstance(r, tuple) and r[0] == "gctts_key":
+        from jarvis.voice import gctts
+        ok = await gctts.save_key(r[1])
+        return ("✅ Die Google-Stimme ist eingerichtet, Chef. Ab jetzt spreche ich mit ihr, gratis bis 900.000 Zeichen im Monat, danach schalte ich selbst ab. Die Nachricht mit dem Schlüssel können Sie jetzt löschen."
+                if ok else "Mit dem Schlüssel spricht Google noch nicht, Chef. Ist die Text-to-Speech-API im Projekt aktiviert und der Schlüssel dafür freigegeben?")
     if isinstance(r, tuple) and r[0] == "pcpower":
         return await pc_power(r[1], *(r[2:3]))
     if isinstance(r, tuple) and r[0] == "codexanswer":

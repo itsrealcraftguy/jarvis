@@ -175,6 +175,8 @@ def route(text: str, device: str = 'pc'):
         from jarvis.integrations import coding as _cd
         if _cd.open_questions():
             return ("codexanswer", int(mcx.group(1)) if mcx.group(1) else None, mcx.group(2).strip())
+    mg = re.search(r"google[- ]?(?:stimme|tts|sprache|voice)[- ]?(?:schlüssel|key|api[- ]?key)\s*:?\s*(AIza[\w-]{20,})", raw, re.I)
+    if mg: return ("gctts_key", mg.group(1))
     mo = re.search(r"omniroute[- ]?(?:schlüssel|key|api[- ]?key)\s*:?\s*(\S{16,})", raw, re.I)
     if mo:
         from jarvis.brain import omniroute as _om
