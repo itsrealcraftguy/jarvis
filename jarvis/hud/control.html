@@ -79,4 +79,4 @@ function filterMem(){const q=$("#mq").value.toLowerCase();document.querySelector
 async function load(){try{D=await api("/api/control");$("#login").style.display="none";$("#hdr").style.display="flex";$("#m").style.display="grid";const q=$("#mq")?$("#mq").value:"";render();if(q){$("#mq").value=q;filterMem()}if(!load.s){load.s=1;scramble($("#t"),"JARVIS · KONTROLLZENTRUM")}}catch(e){if(String(e.message)!=="auth")toast("Verbindung zu Jarvis fehlt …")}}
 setInterval(()=>{$("#clock").textContent=new Date().toLocaleTimeString("de-DE")},1000);
 if(!K)$("#login").style.display="block";else load();setInterval(()=>{if(K&&document.visibilityState==="visible"&&!(document.activeElement&&document.activeElement.tagName==="INPUT"))load()},20000);
-</script></body></html>
+</script><script src="/hud/lib/modeswitch.js"></script></body></html>

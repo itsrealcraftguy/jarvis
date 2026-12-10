@@ -402,4 +402,4 @@ function frame(){requestAnimationFrame(frame);const raw=clock.getDelta(),dt=Math
 composer.addPass(FX);
 if(MOBILE){bloom.strength*=.85;bloom.radius=.4;FX.enabled=false}
 (async()=>{try{await loadBrain();prepSurface();makeShards();for(let i=0;i<22;i++){const f=randSurf();BGSTAT.push(mkTree(f,outward(f,140,260),.16,1e9,0x5fb8ff))}await load(true);await loadEvents()}catch(e){console.error(e);$("#load").textContent="Fehler: "+e.message}connectWS();frame()})();
-</script></body></html>
+</script><script src="/hud/lib/modeswitch.js"></script></body></html>

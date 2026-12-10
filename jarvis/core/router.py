@@ -168,11 +168,9 @@ def route(text: str, device: str = 'pc'):
         return ("✅ OmniRoute ist verbunden, Chef. Fällt ChatGPT aus, weiche ich ab jetzt über Ihre OmniRoute-Anbieter aus. Die Nachricht mit dem Schlüssel können Sie jetzt löschen."
                 if _om.save_key(mo.group(1)) else "Den Schlüssel nimmt OmniRoute nicht an, Chef. Bitte im Dashboard unter API Keys einen neuen anlegen.")
     if re.search(r"\b(wechsel\w*|schalt\w*|geh\w*|umschalt\w*)\b.{0,12}\b(auf|in den|zu)\b.{0,6}\b(lokal\w*|local|offline)\b", t) or re.fullmatch(r"(lokaler modus|local mode|lokal modus)( an| ein)?", t):
-        __import__("jarvis.core.state", fromlist=["x"]).put("brain_mode", "local")
-        return "Endlich darf ich auch mal selbst rechnen, Chef. Die Cloud hat jetzt Feierabend. Ab sofort denke ich nur noch auf Ihrer Grafikkarte und dem Server."
+        return ("coreswitch", "local")
     if re.search(r"\b(wechsel\w*|schalt\w*|geh\w*|umschalt\w*)\b.{0,12}\b(auf|in den|zu|zurück)\b.{0,6}\b(cloud|online|chatgpt)\b", t) or re.fullmatch(r"(cloud modus|cloud mode)( an| ein)?", t):
-        __import__("jarvis.core.state", fromlist=["x"]).put("brain_mode", "cloud")
-        return "Zurück in der Cloud, Chef. Die Rechenzentren hatten mich schon vermisst."
+        return ("coreswitch", "cloud")
     if re.fullmatch(r"(welcher|in welchem) (modus|kern)( bist du| läuft)?( gerade)?|bist du (lokal|in der cloud)", t):
         from jarvis.brain import omniroute as _om, codex_bridge as _cb
         if _om.brain_mode() == "local": return "Lokaler Modus, Chef. Keine Cloud-KI, nur Grafikkarte und Server."

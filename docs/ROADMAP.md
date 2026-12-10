@@ -64,8 +64,8 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | OmniRoute-Gateway | ✅ | v3.8.54 (älteste ≥2 Wochen), Dienst `jarvis-omniroute` (Vorlage `deploy/jarvis-omniroute.service`), Node 24.23 nur dafür in `~/.local/node24`, nur 127.0.0.1:20128, API-Schlüssel Pflicht, MemoryMax 1,5 GB, Wächter überwacht ihn. Geheimnisse in `~/.config/jarvis/omniroute.env` (600). Jarvis-Schlüssel: Chef schickt „OmniRoute-Schlüssel: …“ → `secrets/omniroute_key` (wird vorher gegen /v1/models geprüft) |
 | Fallbacks | ✅ | Cloud-Modus: ChatGPT → OmniRoute `auto` (zentral in `codex_bridge.ask_stream/ask_guest`, ohne Werkzeuge) → Qwen3-8B (PC) → Qwen2.5-3B (VM). Tests `test_dualcore.py` |
 | Lokaler Modus, strikt ohne Cloud | 🟡 | ✅ „wechsel auf lokal/cloud“, „welcher Modus“ (`state.brain_mode`); im Lokal-Modus wirft die ChatGPT-Anbindung sofort `local_mode`, OmniRoute ist gesperrt. Offen: andere Cloud-Dienste (Google, ElevenLabs, Websuche) im Lokal-Modus ebenfalls abschalten; Modellwahl durch den Chef |
-| Umschaltanimation, grünes Terminal | ⚪ | |
-| Anzeige Modell/VRAM/Tokens pro s | ⚪ | |
+| Umschaltanimation, grünes Terminal | ✅ | `jarvis/hud/lib/modeswitch.js` in App, HUD, Gehirn, Kontrollzentrum: Glas verschwimmt, grünes Terminal mit ECHTEN Schritten vom Server (`app.core_switch` → /ws/brain `core_switch`), Zeichenregen, WebAudio-Ton, Gehirn/Orb per Farbdrehung blau→grün, Spruch. Im Browser geprüft (10.12.) |
+| Anzeige Modell/VRAM/Tokens pro s | 🟡 | Modell + VRAM + Temperatur beim Umschalten (echt via pc_agent sysinfo); Tokens/s + Latenz dauerhaft fehlt |
 
 ### 4. Neuronales 3D-Gehirn
 | Funktion | Status | Notiz |

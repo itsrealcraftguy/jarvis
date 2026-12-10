@@ -44,4 +44,4 @@ function apply(d){S=Object.assign(S,d);$('state').textContent=S.muted?'stumm':na
  if(d.phone)$('phone').textContent=d.phone;if(d.lights)$('lights').textContent=d.lights;if(d.gemini!==undefined)$('gem').textContent=d.gemini?'Charon':'Ersatzstimme';if(d.say!==undefined)$('say').textContent=d.say;if(d.vc)$('vc').textContent=d.vc}
 function conn(){const w=new WebSocket((location.protocol==='https:'?'wss':'ws')+'://'+location.host+'/ws/hud');
  w.onmessage=m=>{const d=JSON.parse(m.data);if(d.type==='speak'){env=d.env;t0=Date.now();S.mode='speaking';$('say').textContent=d.text||''}else apply(d)};w.onclose=()=>setTimeout(conn,2000)}conn();
-</script></body></html>
+</script><script src="/hud/lib/modeswitch.js"></script></body></html>

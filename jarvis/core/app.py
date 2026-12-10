@@ -334,7 +334,7 @@ def wav_of(pcm: bytes, rate=16000) -> str:
 
 @app.get("/health")
 def health():
-    return {"ok": True, "muted": state.muted(), "clients": list(CLIENTS), "chatgpt_limited": time.time() < codex_bridge.limited_until(), "chatgpt_configured": codex_bridge.configured(), "gemini": tts.gemini_available()}
+    return {"ok": True, "muted": state.muted(), "clients": list(CLIENTS), "chatgpt_limited": time.time() < codex_bridge.limited_until(), "chatgpt_configured": codex_bridge.configured(), "gemini": tts.gemini_available(), "brain_mode": state.get("brain_mode", "cloud")}
 
 ECHO_Q: dict = {"items": [], "idx": 0}
 async def play_next(ws):
@@ -491,6 +491,44 @@ async def _pc_monitor_job():
     if not CLIENTS.get("pc"): return
     from jarvis.integrations import pcmon
     await pcmon.check(pc_call)
+
+SWITCH_SAY = {"local": "Endlich darf ich auch mal selbst rechnen, Chef. Die Cloud hat jetzt Feierabend.",
+              "cloud": "Zurück in der Cloud, Chef. Die Rechenzentren hatten mich schon vermisst."}
+
+async def core_switch(to: str) -> str:
+    """Dual-Core umschalten. Jeder Schritt ist eine echte Pruefung und geht live an alle Oberflaechen (/ws/brain)."""
+    from jarvis.core import flows
+    from jarvis.brain import omniroute, codex_bridge, local_llm
+    steps = []
+    async def step(text, ok=True):
+        steps.append((ok, text)); await flows.send({"type": "core_switch", "phase": "step", "to": to, "text": text, "ok": ok})
+        await asyncio.sleep(0.25)
+    await flows.send({"type": "core_switch", "phase": "start", "to": to})
+    state.put("brain_mode", to)
+    if to == "local":
+        await step("Cloud-KI gesperrt: ChatGPT und OmniRoute nehmen keine Anfragen mehr an" if not omniroute.usable() else "Cloud-Sperre gesetzt", True)
+        if CLIENTS.get("pc"):
+            res = await pc_call("sysinfo", {}, timeout=8)
+            g = (res.get("result") or {}).get("gpu") if res.get("ok") and isinstance(res.get("result"), dict) else None
+            if g: await step(f"{g['name']} erreichbar · VRAM {g['vram_used_mb']/1024:.1f}/{g['vram_total_mb']/1024:.0f} GB · {g['temp']} °C · Modell Qwen3-8B (llama.cpp)")
+            else: await step("PC verbunden, Grafikkarte antwortet nicht", False)
+        else:
+            await step("PC nicht verbunden: lokales Denken nur mit dem kleinen Server-Modell", False)
+        await step("Server-Modell Qwen2.5-3B bereit" if local_llm.available() else "Server-Modell fehlt", local_llm.available())
+        await step("Lokaler Kern aktiv. Werkzeuge, Erinnerungen und PC-Steuerung bleiben verfügbar")
+    else:
+        await step("Cloud-Kern freigegeben")
+        lt = codex_bridge.limit_text()
+        await step("ChatGPT angemeldet und bereit" if codex_bridge.configured() and not lt else (f"ChatGPT gesperrt: {lt}" if lt else "ChatGPT-Anmeldung fehlt"), codex_bridge.configured() and not lt)
+        st = await asyncio.to_thread(omniroute.status)
+        await step("OmniRoute läuft, Ausweichweg aktiv" if st["running"] and st["key"] else ("OmniRoute läuft, aber noch ohne Schlüssel" if st["running"] else "OmniRoute nicht erreichbar"), st["running"] and st["key"])
+    say = SWITCH_SAY[to]
+    if any(not ok for ok, _ in steps):
+        say += " " + "; ".join(t for ok, t in steps if not ok) + "."
+    await flows.send({"type": "core_switch", "phase": "done", "to": to, "say": SWITCH_SAY[to]})
+    try: await hud_push({"type": "mode", "mode": "idle", "brain_mode": to})
+    except Exception: pass
+    return say
 
 PC_WAIT: dict[str, tuple[WebSocket, asyncio.Future]] = {}
 async def pc_call(action: str, args: dict, timeout=20):
@@ -748,6 +786,8 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None,
                 await _answer("spiel lofi beats zum lernen", "pc"); music = " Lofi läuft am PC."
             except Exception: pass
         return f"Lernmodus an{': ' + subj if subj else ''}, {mins} Minuten. Handy weg, ich sag Bescheid, wenn Pause ist.{music}"
+    if isinstance(r, tuple) and r[0] == "coreswitch":
+        return await core_switch(r[1])
     if isinstance(r, tuple) and r[0] == "transit":
         from jarvis.integrations import transit
         import datetime as _d
@@ -1706,9 +1746,9 @@ def brain_page():
 def hud_lib(name: str):
     from pathlib import Path
     from fastapi.responses import FileResponse
-    ok = ("three.min.js", "OrbitControls.js", "EffectComposer.js", "RenderPass.js", "ShaderPass.js", "UnrealBloomPass.js", "CopyShader.js", "LuminosityHighPassShader.js", "brain.bin")
+    ok = ("three.min.js", "OrbitControls.js", "EffectComposer.js", "RenderPass.js", "ShaderPass.js", "UnrealBloomPass.js", "CopyShader.js", "LuminosityHighPassShader.js", "brain.bin", "modeswitch.js")
     if name not in ok: raise HTTPException(404)
-    return FileResponse(Path(__file__).parent.parent / "hud" / "lib" / name, media_type="application/octet-stream" if name.endswith(".bin") else "application/javascript", headers={"Cache-Control": "public, max-age=86400"})
+    return FileResponse(Path(__file__).parent.parent / "hud" / "lib" / name, media_type="application/octet-stream" if name.endswith(".bin") else "application/javascript", headers={"Cache-Control": "no-cache" if name == "modeswitch.js" else "public, max-age=86400"})
 
 @app.get("/api/brain")
 async def api_brain(request: Request, fresh: int = 0):
