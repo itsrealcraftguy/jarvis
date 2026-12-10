@@ -175,3 +175,25 @@ def timeline_text(days: int = 30, spoken: bool = True) -> str:
     if spoken:
         return "Zuletzt im Gedächtnis: " + "; ".join(f"am {x['when'][8:10]}.{x['when'][5:7]}. {x['what']} {x['kind']}" for x in t[:5]) + "."
     return "Gedächtnis-Zeitleiste:\n" + "\n".join(f"{x['when']}  {x['kind']}: {x['what']}" for x in t)
+
+
+# ---- Memory Explorer (Web): Bearbeiten per ID, nur wenn der alte Text noch stimmt (keine veraltete Ansicht trifft den falschen Eintrag)
+def _entry(entry_id: str) -> dict | None:
+    return next((e for e in entries() if e["id"] == entry_id), None)
+
+def edit_entry(entry_id: str, old_text: str, new_text: str) -> tuple[bool, str]:
+    new_text = " ".join((new_text or "").split())
+    if not new_text: return False, "Leerer Text."
+    if BLOCK.search(new_text): return False, "Das wirkt sensibel und wird nicht gespeichert."
+    e = _entry(entry_id)
+    if not e or e["text"] != old_text: return False, "Der Eintrag hat sich inzwischen geändert. Bitte neu laden."
+    _rewrite(entry_id, f"- {new_text} ({time.strftime('%Y-%m-%d')})")
+    _git("add", "-A"); _git("commit", "-qm", f"korrigiert: {e['topic']}"); reindex()
+    return True, "Gespeichert."
+
+def delete_entry(entry_id: str, old_text: str) -> tuple[bool, str]:
+    e = _entry(entry_id)
+    if not e or e["text"] != old_text: return False, "Der Eintrag hat sich inzwischen geändert. Bitte neu laden."
+    _rewrite(entry_id, None)
+    _git("add", "-A"); _git("commit", "-qm", f"vergessen: {e['topic']} – {e['text'][:60]}"); reindex()
+    return True, "Gelöscht. Die alte Fassung bleibt in der Versionsgeschichte."

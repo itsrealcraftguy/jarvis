@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jarvis · Gedächtnis</title>
+<style>
+:root{--bg:#06090e;--fg:#e8f1f8;--dim:#8494a3;--ice:#bfe9ff;--ok:#7dffb0;--bad:#ff7a8a;--panel:rgba(14,22,32,.62);--line:rgba(200,230,255,.13);--glass:rgba(255,255,255,.045)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:radial-gradient(ellipse at 50% -10%,#14202e 0%,#06090e 60%) fixed,var(--bg);color:var(--fg);font-family:"JetBrains Mono","IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;min-height:100%}
+body{padding:max(16px,env(safe-area-inset-top)) 16px 48px}
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:1200px;margin:0 auto 14px}
+h1{font-size:12px;letter-spacing:.42em;font-weight:500;text-shadow:0 0 14px rgba(160,220,255,.5)}h1::before{content:"[ ";color:var(--dim)}h1::after{content:" ]";color:var(--dim)}
+.sp{flex:1}
+a.btn,button{font:inherit;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--fg);background:var(--glass);border:1px solid var(--line);border-radius:10px;padding:7px 11px;cursor:pointer;text-decoration:none;transition:border-color .2s,box-shadow .2s}
+button:hover,a.btn:hover{border-color:var(--ice);box-shadow:0 0 12px rgba(160,220,255,.2)}
+button.danger{border-color:rgba(255,122,138,.45);color:#ffd0d6}
+main{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;max-width:1200px;margin:0 auto}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 15px;backdrop-filter:blur(18px) saturate(1.2);-webkit-backdrop-filter:blur(18px) saturate(1.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 10px 30px rgba(0,0,0,.25);min-width:0}
+h2{font-size:10.5px;letter-spacing:.34em;text-transform:uppercase;color:var(--ice);font-weight:500;margin-bottom:10px;display:flex;gap:8px;align-items:center}
+h2 small{margin-left:auto;color:var(--dim);letter-spacing:.06em;text-transform:none;font-size:10.5px}
+input,textarea,select{font:inherit;width:100%;background:var(--glass);border:1px solid var(--line);color:var(--fg);padding:8px 10px;border-radius:10px;outline:none}
+input:focus,textarea:focus,select:focus{border-color:var(--ice)}
+textarea{resize:vertical;min-height:56px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
+.chip{font-size:11px;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:var(--glass);cursor:pointer;color:var(--dim)}
+.chip.on{color:var(--fg);border-color:var(--ice);box-shadow:0 0 10px rgba(160,220,255,.18)}
+.area{margin-top:14px}.area>h3{font-size:10px;letter-spacing:.3em;text-transform:uppercase;color:var(--dim);font-weight:500;margin-bottom:6px}
+.e{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:12px;border:1px solid transparent;transition:background .2s,border-color .2s}
+.e:hover{background:rgba(255,255,255,.03);border-color:var(--line)}
+.e .t{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.5}
+.e .meta{color:var(--dim);font-size:11px;margin-top:2px}
+.e .acts{display:flex;gap:6px;flex-shrink:0;opacity:.55;transition:opacity .2s}.e:hover .acts,.e:focus-within .acts{opacity:1}
+.e .acts button{padding:4px 8px;font-size:10px}
+.e.editing{background:rgba(160,220,255,.05);border-color:var(--ice)}
+mark{background:rgba(191,233,255,.25);color:var(--fg);border-radius:3px}
+.tl{list-style:none;position:relative;padding-left:16px}
+.tl::before{content:"";position:absolute;left:4px;top:4px;bottom:4px;width:1px;background:var(--line)}
+.tl li{position:relative;padding:4px 0 10px}
+.tl li::before{content:"";position:absolute;left:-15px;top:9px;width:7px;height:7px;border-radius:50%;background:var(--ice);box-shadow:0 0 8px rgba(160,220,255,.6)}
+.tl li.korrigiert::before{background:#ffd27a;box-shadow:0 0 8px rgba(255,210,122,.6)}
+.tl li.vergessen::before{background:var(--bad);box-shadow:0 0 8px rgba(255,122,138,.6)}
+.tl .w{color:var(--dim);font-size:11px}
+.row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.row>*{flex:1;min-width:120px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(20px);opacity:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 14px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);transition:all .3s;z-index:50;max-width:calc(100vw - 32px)}
+#toast.on{opacity:1;transform:translateX(-50%)}
+#login{max-width:420px;margin:12vh auto 0;display:none}
+@media(max-width:520px){.e{flex-direction:column;gap:6px}.e .acts{opacity:1}}
+.muted{color:var(--dim)}
+</style></head><body>
+<header><h1>GEDÄCHTNIS</h1><span class="muted" id="count"></span><div class="sp"></div><a class="btn" href="/control">Kontrollzentrum</a><a class="btn" href="/brain">Gehirn</a></header>
+<div id="login"><div class="card"><h2>Zugang</h2><p class="muted" style="margin-bottom:10px">Gleicher Schlüssel wie fürs Kontrollzentrum.</p><input id="key" type="password" autocomplete="off" placeholder="Schlüssel"><div class="row"><button onclick="saveKey()">Öffnen</button></div></div></div>
+<main id="app" style="display:none">
+  <section class="card">
+    <h2>Erinnerungen <small id="sum"></small></h2>
+    <input id="q" type="search" placeholder="Durchsuchen … (z. B. Minecraft, Schule, Discord)" autocomplete="off">
+    <div class="chips" id="chips"></div>
+    <div id="list"></div>
+  </section>
+  <aside style="display:grid;gap:12px;align-content:start">
+    <section class="card"><h2>Neu merken</h2>
+      <div class="row"><select id="na"></select><input id="nt" placeholder="Thema"></div>
+      <textarea id="nx" placeholder="Was soll ich mir merken?" style="margin-top:8px"></textarea>
+      <div class="row"><button onclick="add()">Merken</button></div>
+      <p class="muted" style="margin-top:8px;font-size:11px">Passwörter, Codes und Gesundheitsdaten speichere ich nie. Widersprüche zu einem alten Eintrag ersetze ich und sage es dazu.</p>
+    </section>
+    <section class="card"><h2>Zeitleiste <small>90 Tage</small></h2><ul class="tl" id="tl"></ul></section>
+  </aside>
+</main>
+<div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s);let K="",D={entries:[],timeline:[],areas:{}},area="",editing="";
+try{K=localStorage.getItem("dashKey")||""}catch(e){}
+function toast(t){const x=$("#toast");x.textContent=t;x.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>x.classList.remove("on"),2600)}
+function saveKey(){K=$("#key").value.trim();try{localStorage.setItem("dashKey",K)}catch(e){}load()}
+async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",headers:{"X-Dash-Key":K,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+  if(r.status===401){$("#login").style.display="block";$("#app").style.display="none";throw new Error("401")}return r.json()}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function hl(s,q){s=esc(s);if(!q)return s;q.split(/\s+/).filter(w=>w.length>1).forEach(w=>{s=s.replace(new RegExp("("+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")","gi"),"<mark>$1</mark>")});return s}
+async function load(){try{D=await api("/api/memory")}catch(e){return}$("#login").style.display="none";$("#app").style.display="";
+  $("#na").innerHTML=Object.entries(D.areas).map(([k,v])=>`<option value="${k}"${k==="notizen"?" selected":""}>${esc(v)}</option>`).join("");render()}
+function render(){const q=$("#q").value.trim().toLowerCase();
+  const chips=[["","Alle"],...Object.entries(D.areas)];
+  $("#chips").innerHTML=chips.map(([k,v])=>`<span class="chip${area===k?" on":""}" data-a="${k}">${esc(v)} <span class="muted">${k?D.entries.filter(e=>e.area===k).length:D.entries.length}</span></span>`).join("");
+  document.querySelectorAll(".chip").forEach(c=>c.onclick=()=>{area=c.dataset.a;render()});
+  const words=q.split(/\s+/).filter(Boolean);
+  const vis=D.entries.filter(e=>(!area||e.area===area)&&words.every(w=>(e.text+" "+e.topic).toLowerCase().includes(w)));
+  $("#count").textContent=D.entries.length+" Einträge";$("#sum").textContent=vis.length+" sichtbar";
+  const by={};vis.forEach(e=>(by[e.area]=by[e.area]||[]).push(e));
+  $("#list").innerHTML=Object.keys(by).length?Object.entries(by).map(([a,L])=>`<div class="area"><h3>${esc(D.areas[a]||a)}</h3>${L.map(e=>row(e,q)).join("")}</div>`).join(""):`<p class="muted" style="margin-top:14px">Nichts gefunden.</p>`;
+  document.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>{editing=b.dataset.edit;render();const t=$("#ed");if(t){t.focus();t.setSelectionRange(t.value.length,t.value.length)}});
+  document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>del(b.dataset.del));
+  document.querySelectorAll("[data-save]").forEach(b=>b.onclick=()=>save(b.dataset.save));
+  document.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=()=>{editing="";render()});
+  $("#tl").innerHTML=D.timeline.length?D.timeline.map(x=>`<li class="${x.kind}"><div>${esc(x.what)}</div><div class="w">${esc(x.when)} · ${x.kind}</div></li>`).join(""):`<li class="muted">Noch keine Änderungen.</li>`}
+function row(e,q){if(editing===e.id)return `<div class="e editing"><div class="t"><textarea id="ed">${esc(e.text)}</textarea><div class="row"><button data-save="${esc(e.id)}">Speichern</button><button data-cancel="1">Abbrechen</button></div></div></div>`;
+  return `<div class="e"><div class="t">${hl(e.text,q)}<div class="meta">${esc(e.topic)}${e.date?" · "+esc(e.date):""}</div></div><div class="acts"><button data-edit="${esc(e.id)}" aria-label="Bearbeiten">Ändern</button><button class="danger" data-del="${esc(e.id)}" aria-label="Löschen">Löschen</button></div></div>`}
+const find=id=>D.entries.find(e=>e.id===id);
+async function save(id){const e=find(id),t=$("#ed").value.trim();if(!e||!t)return;const r=await api("/api/memory/action",{action:"edit",id,old:e.text,text:t});toast(r.msg);editing="";load()}
+async function del(id){const e=find(id);if(!e)return;if(!confirm("Diesen Eintrag löschen?\n\n„"+e.text+"“"))return;const r=await api("/api/memory/action",{action:"delete",id,old:e.text});toast(r.msg);load()}
+async function add(){const t=$("#nx").value.trim();if(!t)return;const r=await api("/api/memory/action",{action:"add",area:$("#na").value,topic:$("#nt").value.trim()||"Notiz",text:t});toast(r.msg);if(r.ok){$("#nx").value="";$("#nt").value=""}load()}
+$("#q").addEventListener("input",render);$("#key").addEventListener("keydown",e=>{if(e.key==="Enter")saveKey()});
+if(K)load();else $("#login").style.display="block";
+</script><script src="/hud/lib/modeswitch.js"></script></body></html>

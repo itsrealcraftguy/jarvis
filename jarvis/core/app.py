@@ -1511,6 +1511,38 @@ async def api_control(request: Request):
     from jarvis.core import dash
     return await dash.collect(list(CLIENTS.keys()))
 
+@app.get("/memory")
+async def memory_page():
+    from fastapi.responses import FileResponse
+    from pathlib import Path
+    return FileResponse(Path(__file__).parent.parent / "hud" / "memory.html", headers={"Cache-Control": "no-store"})
+
+@app.get("/api/memory")
+async def api_memory(request: Request):
+    if not _dash_ok(request): raise HTTPException(401)
+    from jarvis.brain import knowledge
+    return {"entries": await asyncio.to_thread(knowledge.entries), "timeline": await asyncio.to_thread(knowledge.timeline, 90, 40),
+            "areas": knowledge.AREA}
+
+@app.post("/api/memory/action")
+async def api_memory_action(request: Request):
+    if not _dash_ok(request): raise HTTPException(401)
+    from jarvis.brain import knowledge
+    try: b = await request.json()
+    except Exception: b = {}
+    act = b.get("action")
+    if act == "edit": ok, msg = await asyncio.to_thread(knowledge.edit_entry, str(b.get("id", "")), str(b.get("old", "")), str(b.get("text", "")))
+    elif act == "delete": ok, msg = await asyncio.to_thread(knowledge.delete_entry, str(b.get("id", "")), str(b.get("old", "")))
+    elif act == "add":
+        area = b.get("area") if b.get("area") in knowledge.AREA else "notizen"
+        msg = await asyncio.to_thread(knowledge.remember, str(b.get("topic") or "Notiz")[:60], " ".join(str(b.get("text", "")).split())[:500], area)
+        ok = msg.startswith("Gemerkt")
+    else: raise HTTPException(400)
+    try:
+        from jarvis.core import flows; flows.dirty()
+    except Exception: pass
+    return {"ok": ok, "msg": msg}
+
 @app.post("/api/control/action")
 async def api_control_action(request: Request):
     if not _dash_ok(request): raise HTTPException(401)

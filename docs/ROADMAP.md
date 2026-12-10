@@ -72,7 +72,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 |---|---|---|
 | 3D-Gehirn, drehbar, Knoten anklickbar/suchbar | 🟢 | `/brain` (three.js), echte Daten aus `brain_graph.py` |
 | Echte Werkzeugaufrufe live | 🟡 | `flows.py` (Datenflüsse); Werkzeugaufrufe noch nicht durchgängig |
-| Memory Explorer (bearbeiten) | ⚪ | |
+| Memory Explorer (bearbeiten) | ✅ | `/memory` (Liquid Glass, Handy + PC): suchen mit Hervorhebung, Bereiche, ändern, löschen (mit Rückfrage, Schutz vor veralteter Ansicht), neu merken, Zeitleiste 90 Tage. API `/api/memory`, `/api/memory/action` mit Dash-Schlüssel. Link im Kontrollzentrum |
 | Agentenansichten | ⚪ | wartet auf Stufe 6 |
 
 ### 5. Gestensteuerung
