@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Jarvis: naechsten Start EINMALIG auf ein festes System setzen (OpenCore liest BootNext; RequestBootVarRouting aktiv).
+Kennt nur diese festen Ziele und macht sonst nichts. Laeuft per sudo-Regel ohne Passwort, gehoert root (nicht aenderbar fuer Jarvis).
+macOS hat keinen eigenen UEFI-Eintrag: beim ersten Mal wird Boot0090 "macOS" aus dem von macOS gemerkten Startvolume
+(efi-boot-device-data) angelegt."""
+import os, struct, subprocess, sys
+
+TARGETS = {"arch": "0080", "windows": "0000", "xp": "0001", "macos": "0090"}
+EV = "/sys/firmware/efi/efivars"
+APPLE = "7c436110-ab2a-4bbb-a880-fe41995c9f82"
+GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+EFIBOOTMGR = "/usr/bin/efibootmgr"
+
+
+def entries() -> str:
+    return subprocess.run([EFIBOOTMGR], capture_output=True, text=True).stdout
+
+
+def ensure_macos():
+    if "Boot0090" in entries():
+        return
+    dp = open(f"{EV}/efi-boot-device-data-{APPLE}", "rb").read()[4:]
+    if not dp.endswith(b"\x7f\xff\x04\x00") or "boot.efi".encode("utf-16-le") not in dp:
+        sys.exit("macOS-Startvolume unbekannt (efi-boot-device-data fehlt oder ist unvollstaendig)")
+    desc = "macOS".encode("utf-16-le") + b"\x00\x00"
+    load_option = struct.pack("<IH", 1, len(dp)) + desc + dp            # LOAD_OPTION_ACTIVE, Pfadlaenge, Name, Geraetepfad
+    data = struct.pack("<I", 7) + load_option                           # NV | BS | RT
+    fd = os.open(f"{EV}/Boot0090-{GLOBAL}", os.O_WRONLY | os.O_CREAT, 0o644)
+    try:
+        os.write(fd, data)                                              # efivarfs: genau ein write()
+    finally:
+        os.close(fd)
+    if "Boot0090" not in entries():
+        sys.exit("macOS-Eintrag konnte nicht angelegt werden")
+
+
+def main():
+    t = sys.argv[1] if len(sys.argv) == 2 else ""
+    if t not in TARGETS:
+        sys.exit("Ziel muss eines davon sein: " + ", ".join(TARGETS))
+    if t == "macos":
+        ensure_macos()
+    r = subprocess.run([EFIBOOTMGR, "--bootnext", TARGETS[t]], capture_output=True, text=True)
+    if r.returncode != 0 or f"BootNext: {TARGETS[t]}" not in entries():
+        sys.exit("BootNext nicht gesetzt: " + (r.stderr or r.stdout)[:200])
+    print(f"BootNext: {TARGETS[t]} ({t})")
+
+
+if __name__ == "__main__":
+    main()

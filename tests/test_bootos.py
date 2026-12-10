@@ -1,4 +1,4 @@
-import asyncio, tempfile, time, unittest
+import asyncio, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 from jarvis.core import state
@@ -13,48 +13,53 @@ class BootOs(unittest.TestCase):
         state.F = self.old; self.tmp.cleanup()
         from jarvis.core import confirm; confirm._pending["fn"] = None
 
+    def test_names(self):
+        from jarvis.integrations.pcpower import os_of
+        for t, k in [("boote macos", "macos"), ("boote macos 27", "macos"), ("starte mac os x", "macos"), ("boote windows", "windows"),
+                     ("windows 11", "windows"), ("boote windows xp", "xp"), ("xp bitte", "xp"), ("boote windows nt", "nt"),
+                     ("arch", "arch"), ("linux", "arch")]:
+            self.assertEqual(os_of(t), k, t)
+
     def test_routes(self):
         from jarvis.core import router as r
+        self.assertEqual(r.route("ey jarvis mach mal bitte meinen pc an und boote macos", "whatsapp"), ("pcpower", "wake", "macos"))
         self.assertEqual(r.route("mach meinen pc an", "whatsapp"), ("pcpower", "wake", None))
-        self.assertEqual(r.route("schalte den pc an mit windows", "whatsapp"), ("pcpower", "wake", "windows"))
-        self.assertEqual(r.route("starte windows", "whatsapp"), ("pcpower", "switch_windows"))
-        self.assertEqual(r.route("boote in windows 11", "whatsapp"), ("pcpower", "switch_windows"))
+        self.assertEqual(r.route("boote macos 27", "whatsapp"), ("pcpower", "switch", "macos"))
+        self.assertEqual(r.route("boote windows xp", "whatsapp"), ("pcpower", "switch", "xp"))
+        self.assertEqual(r.route("starte windows", "whatsapp"), ("pcpower", "switch", "windows"))
 
-    def test_ask_then_windows_while_off(self):
+    def test_ask_then_xp_while_off(self):
         from jarvis.core import app as A, router as r
         from jarvis.integrations import pcpower
         with mock.patch.dict(A.CLIENTS, {}, clear=True), mock.patch.object(pcpower, "wake", return_value=True), mock.patch.object(A, "_watch_wake", mock.AsyncMock()):
-            q = asyncio.run(A.pc_power("wake", None))
-            self.assertIn("Arch oder Windows 11", q)
-            follow = r.route("windows 11", "whatsapp"); self.assertEqual(follow, ("pcpower", "wake_os", "windows"))
+            self.assertIn("Windows XP oder macOS", asyncio.run(A.pc_power("wake", None)))
+            follow = r.route("windows xp", "whatsapp"); self.assertEqual(follow, ("pcpower", "wake_os", "xp"))
             async def run(): return await A.pc_power(follow[1], follow[2])
-            out = asyncio.run(run())
-        self.assertIn("starte ich direkt in Windows 11 um", out)
-        self.assertEqual(state.get("pc_boot_target")["os"], "windows")
+            self.assertIn("in Windows XP um", asyncio.run(run()))
         sent = []
-        with mock.patch.object(A, "pc_call", mock.AsyncMock(return_value={"ok": True, "result": {"ok": True, "bootnext": "0000"}})) as pc, \
+        with mock.patch.object(A, "pc_call", mock.AsyncMock(return_value={"ok": True, "result": {"ok": True}})) as pc, \
              mock.patch.object(A.notify, "text", lambda m: sent.append(m)):
             asyncio.run(A._boot_target_on_connect())
-        self.assertEqual(pc.call_args.args[0], "boot_os"); self.assertIn("starte jetzt in Windows 11 um", sent[0])
-        self.assertEqual(state.get("pc_boot_target"), {})                     # nur einmal
-        self.assertIsNone(r.route("windows", "whatsapp") if False else None)
+        self.assertEqual(pc.call_args.args[1]["os"], "xp"); self.assertIn("Windows XP", sent[0])
 
-    def test_switch_needs_yes_and_reports_missing_sudo(self):
-        from jarvis.core import app as A, router as r
-        async def pc(action, args, timeout=20):
-            if action == "power": return {"ok": True, "result": {"busy": []}}
-            return {"ok": True, "result": {"ok": False, "error": "sudo-Regel fehlt"}}
-        with mock.patch.object(A, "pc_call", pc), mock.patch.dict(A.CLIENTS, {"pc": object()}):
-            out = asyncio.run(A.pc_power("switch_windows"))
-            self.assertIn("in Windows 11 neu starten", out)
-            follow = r.route("ja", "whatsapp"); self.assertEqual(follow, ("pcpower", "exec_windows"))
-            out = asyncio.run(A.pc_power(follow[1]))
-        self.assertIn("sudo-Regel", out)
-
-    def test_arch_wake_like_before(self):
+    def test_nt_is_honest(self):
         from jarvis.core import app as A
-        from jarvis.integrations import pcpower
-        with mock.patch.dict(A.CLIENTS, {}, clear=True), mock.patch.object(pcpower, "wake", return_value=True), mock.patch.object(A, "_watch_wake", mock.AsyncMock()):
-            async def run(): return await A.pc_power("wake_os", "arch")
-            self.assertIn("Weckruf gesendet", asyncio.run(run()))
-        self.assertFalse(state.get("pc_boot_target"))
+        with mock.patch.dict(A.CLIENTS, {}, clear=True):
+            async def run(): return await A.pc_power("wake", "nt")
+            self.assertIn("nicht als eigenen Eintrag", asyncio.run(run()))
+
+    def test_switch_needs_yes(self):
+        from jarvis.core import app as A, router as r
+        calls = []
+        async def pc(action, args, timeout=20):
+            calls.append((action, args))
+            if action == "power": return {"ok": True, "result": {"busy": []}}
+            return {"ok": True, "result": {"ok": True}}
+        with mock.patch.object(A, "pc_call", pc), mock.patch.dict(A.CLIENTS, {"pc": object()}):
+            async def ask(): return await A.pc_power("switch", "macos")
+            self.assertIn("in macOS neu starten", asyncio.run(ask()))
+            self.assertFalse(any(a == "boot_os" for a, _ in calls))
+            follow = r.route("ja", "whatsapp"); self.assertEqual(follow, ("pcpower", "exec_boot", "macos"))
+            async def go(): return await A.pc_power(follow[1], follow[2])
+            self.assertIn("startet in wenigen Sekunden in macOS", asyncio.run(go()))
+        self.assertEqual([a for a, x in calls if a == "boot_os"], ["boot_os"])

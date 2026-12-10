@@ -168,6 +168,7 @@ def route(text: str, device: str = 'pc'):
         return ("pcpower", "wake_os", _pp.os_of(t))
     _pw = _pp.parse(t)
     if _pw == "wake": return ("pcpower", "wake", _pp.os_of(t))
+    if _pw == "switch": return ("pcpower", "switch", _pp.os_of(t))
     if _pw: return ("pcpower", _pw)
     mcx = re.match(r"codex\s*(?:nr\.?\s*)?(\d{1,3})?\s*[:,]?\s+(.+)$", raw, re.I | re.S) or re.match(r"codex\s*(?:nr\.?\s*)?(\d{1,3})\s+([a-f])$", raw, re.I)
     if mcx:

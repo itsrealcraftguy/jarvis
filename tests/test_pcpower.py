@@ -47,7 +47,7 @@ class PcPower(unittest.TestCase):
         with mock.patch.dict(A.CLIENTS, {"pc": object()}):
             self.assertIn("läuft schon", asyncio.run(A.pc_power("wake")))
         with mock.patch.dict(A.CLIENTS, {}, clear=True):
-            self.assertIn("Arch oder Windows", asyncio.run(A.pc_power("wake")))
+            self.assertIn("Welches System", asyncio.run(A.pc_power("wake")))
             self.assertIn("noch nicht", asyncio.run(A.pc_power("wake_os", "arch")))
             state.put("pc_net", {"mac": "aa:bb:cc:dd:ee:ff"})
             sock = mock.MagicMock()

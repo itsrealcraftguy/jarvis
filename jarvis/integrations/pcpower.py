@@ -34,27 +34,35 @@ def wake(mac: str | None = None) -> bool:
     return True
 
 
-SHUT = re.compile(r"(fahr\w*|schalt\w*|mach\w*)\s+(den |meinen |mein )?(pc|rechner|computer)\s+(runter|aus|herunter)|\b(pc|rechner|computer)\s+(ausschalten|herunterfahren|runterfahren)\b")
+SHUT = re.compile(r"(fahr\w*|schalt\w*|mach\w*)\s+(\w+\s+){0,3}?(pc|rechner|computer)\s+(runter|aus|herunter)|\b(pc|rechner|computer)\s+(ausschalten|herunterfahren|runterfahren)\b")
 REBOOT = re.compile(r"(start\w*)\s+(den |meinen |mein )?(pc|rechner|computer)\s+neu|\b(pc|rechner|computer)\s+neu ?starten\b")
-WAKE = re.compile(r"(schalt\w*|mach\w*|fahr\w*)\s+(den |meinen |mein )?(pc|rechner|computer)\s+(an|ein|hoch)\b|weck\w*\s+(den |meinen |mein )?(pc|rechner|computer)|\b(pc|rechner|computer)\s+(einschalten|anschalten|hochfahren|starten)\b")
+WAKE = re.compile(r"(schalt\w*|mach\w*|fahr\w*)\s+(\w+\s+){0,3}?(pc|rechner|computer)\s+(an|ein|hoch)\b|weck\w*\s+(den |meinen |mein )?(pc|rechner|computer)|\b(pc|rechner|computer)\s+(einschalten|anschalten|hochfahren|starten)\b")
 LOCK = re.compile(r"(sperr\w*|lock\w*)\s+(den |meinen |mein )?(pc|rechner|computer|bildschirm)|\b(pc|rechner|bildschirm)\s+sperren\b")
 CANCEL = re.compile(r"(herunterfahren|ausschalten|neustart|shutdown)\s+abbrechen|(pc|rechner)\s+doch nicht\s+(aus|runter|ausschalten|neu)")
 
 
-OS_WIN = re.compile(r"\bwindows\b|\bwin ?11\b")
-OS_ARCH = re.compile(r"\b(arch|linux|kde)\b")
-SWITCH = re.compile(r"(start\w*|boot\w*|wechsel\w*|geh\w*|fahr\w*)\s+(\w+\s+){0,3}(in|zu|auf|nach|ins)?\s*(windows|win ?11)\b|\b(windows|win ?11)\s+(starten|booten|hochfahren)\b")
+# Namen aus dem OpenCore-Menue (+ was der Chef dazu sagt) -> festes Ziel des Hilfsprogramms jarvis-bootnext
+OS_PATTERNS = [
+    ("xp", re.compile(r"\b(windows\s*xp|win\s*xp|xp)\b")),
+    ("nt", re.compile(r"\b(windows\s*nt|win\s*nt|nt)\b")),
+    ("macos", re.compile(r"\b(mac\s*os(\s*x)?|macos(\s*\d+)?|mac|osx|os x|hackintosh|sequoia|tahoe)\b")),
+    ("windows", re.compile(r"\b(windows(\s*1[01])?|win\s*1[01]|win)\b")),
+    ("arch", re.compile(r"\b(arch(\s*linux)?|linux|kde)\b")),
+]
+OS_NAME = {"arch": "Arch", "windows": "Windows 11", "xp": "Windows XP", "macos": "macOS", "nt": "Windows NT"}
+BOOTABLE = {"arch", "windows", "xp", "macos"}
+SWITCH = re.compile(r"\b(boot\w*|start\w*|wechsel\w*|fahr\w*\s+\w*\s*hoch)\b")
 
 
 def os_of(t: str):
-    if OS_WIN.search(t): return "windows"
-    if OS_ARCH.search(t): return "arch"
+    for key, rx in OS_PATTERNS:
+        if rx.search(t): return key
     return None
 
 
 def parse(t: str):
     if CANCEL.search(t): return "cancel"
-    if SWITCH.search(t) and not WAKE.search(t) and not SHUT.search(t): return "switch_windows"
+    if SWITCH.search(t) and os_of(t) and not WAKE.search(t) and not SHUT.search(t) and not re.search(r"\b(pc|rechner|computer)\s+(an|ein)\b", t): return "switch"
     if REBOOT.search(t): return "reboot"
     if SHUT.search(t): return "shutdown"
     if WAKE.search(t): return "wake"
