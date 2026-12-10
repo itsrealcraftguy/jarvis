@@ -349,7 +349,50 @@ def codex_limits(a: dict):
     finally:
         try: p.kill()
         except Exception: pass
-ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]), "codex_resume": codex_resume, "codex_limits": codex_limits,
+_POWER = {"timer": None, "cmd": ""}
+def busy() -> list:
+    """Was beim Ausschalten verloren gehen koennte: laufende Codex-Arbeit, Spiele, offene Editoren (echte Prozesse/Dateien)."""
+    import glob
+    out = []
+    L = glob.glob(os.path.expanduser("~/.codex/sessions/*/*/*/rollout-*.jsonl"))
+    if any(time.time() - os.path.getmtime(f) < 120 for f in L): out.append("Codex arbeitet gerade")
+    ps = sh("ps", "-eo", "comm=").stdout.split()
+    names = {"kate": "Kate", "kwrite": "KWrite", "code": "VS Code", "codium": "VSCodium", "gimp": "GIMP", "blender": "Blender", "libreoffice": "LibreOffice",
+             "soffice.bin": "LibreOffice", "obs": "OBS", "java": "Minecraft/Java", "steam": "Steam", "kdenlive": "Kdenlive"}
+    for p_, n in names.items():
+        if p_ in ps and n not in out: out.append(n)
+    if any(x.endswith(".exe") or x in ("wine", "wineserver", "proton") for x in ps): out.append("ein Spiel (Proton/Wine)")
+    return out
+def power(a: dict):
+    cmd = a.get("cmd")
+    if cmd == "lock":
+        r = sh("loginctl", "lock-session")
+        if r.returncode: sh("qdbus6", "org.freedesktop.ScreenSaver", "/ScreenSaver", "org.freedesktop.ScreenSaver.Lock")
+        return {"done": "locked"}
+    if cmd == "busy": return {"busy": busy()}
+    if cmd == "cancel":
+        t = _POWER["timer"]
+        if t: t.cancel(); _POWER.update(timer=None, cmd=""); return {"done": "cancelled"}
+        return {"done": "nothing"}
+    if cmd in ("shutdown", "reboot"):
+        import threading
+        if _POWER["timer"]: _POWER["timer"].cancel()
+        delay = max(10, min(600, int(a.get("delay", 60))))
+        t = threading.Timer(delay, lambda: subprocess.Popen(["systemctl", "poweroff" if cmd == "shutdown" else "reboot"]))
+        t.daemon = True; t.start(); _POWER.update(timer=t, cmd=cmd)
+        try: sh("notify-send", "-u", "critical", "Jarvis", ("Herunterfahren" if cmd == "shutdown" else "Neustart") + f" in {delay} Sekunden. „Abbrechen“ sagen oder schreiben stoppt es.")
+        except Exception: pass
+        return {"scheduled": cmd, "delay": delay}
+    return {"error": "unbekannt"}
+def netinfo(a: dict):
+    """MAC/IP der kabelgebundenen Hauptverbindung (fuer Wake-on-LAN vom Server)."""
+    r = sh("ip", "-o", "route", "get", "1.1.1.1").stdout.split()
+    dev = r[r.index("dev") + 1] if "dev" in r else ""
+    wired = [d for d in os.listdir("/sys/class/net") if d.startswith(("en", "eth"))]
+    dev = dev if dev in wired else (wired[0] if wired else dev)
+    mac = open(f"/sys/class/net/{dev}/address").read().strip() if dev else ""
+    return {"dev": dev, "mac": mac}
+ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]), "codex_resume": codex_resume, "codex_limits": codex_limits, "power": power, "netinfo": netinfo,
            "open_url": lambda a: open_url(a["url"]), "screenshot": lambda a: screenshot(a.get("mode", "full")), "volume": lambda a: volume(a.get("pct"), a.get("delta"), a.get("mute")),
            "media": lambda a: media(a["cmd"]), "type": lambda a: type_text(a["text"]), "key": lambda a: key(a["combo"]), "shell_ro": lambda a: run_readonly(a["cmd"])}
 def do(action: str, args: dict):

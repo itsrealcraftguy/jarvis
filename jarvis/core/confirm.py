@@ -13,7 +13,7 @@ def handle(text: str):
         return None
     if re.fullmatch(r"(ja|jap|jo|jawohl|ja klar|klar|mach das|mach|mach mal|bestätigt|bestätige|ja bitte|gerne|gern|los|okay|ok|okay mach|passt|genau|yes)", t):
         fn, ok = _pending["fn"], time.time() < _pending["until"]; _pending["fn"] = None; _pending["meta"] = None
-        return fn() if ok else "Die Bestätigung ist abgelaufen, Chef. Sag es bitte nochmal."
+        return fn() if ok else "Die Bestätigung ist abgelaufen, Chef. Sagen Sie es bitte noch einmal."
     if re.fullmatch(r"(gar nicht|gar nichts|nichts|lass es|lass mal|abbrechen|stopp|doch nicht|vergiss es)", t) or (re.fullmatch(r"(nein|ne|nee|nö|no|nope|nein danke)", t) and meta.get("kind") != "wa"):
         _pending["fn"] = None; _pending["meta"] = None; return "Abgebrochen, Chef."
     if re.fullmatch(r"(nein|ne|nee|nö|no|nope|nein danke|anders)", t) and meta.get("kind") == "wa":

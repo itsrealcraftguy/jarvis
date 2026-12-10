@@ -141,7 +141,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Funktion | Status | Notiz |
 |---|---|---|
 | Bildschirm, Klicken, Tippen, Programme öffnen (geprüft) | 🟢 | `pc_agent.py` |
-| PC ein/aus/neu/sperren, Wake-on-LAN | ⚪ | |
+| PC ein/aus/neu/sperren, Wake-on-LAN | 🟡 | ✅ „sperr den PC“, „fahr den PC runter“, „starte den PC neu“ (nur nach Ja, nennt laufende Arbeit: Codex, Spiele, Editoren; 60 s Vorlauf, „Herunterfahren abbrechen“), „schalte den PC an“ (Magic Packet vom Server, MAC lernt Jarvis vom PC, Erfolg nur bei echter Verbindung). **Offen:** Wake-on-LAN am PC einschalten (BIOS + NetworkManager `802-3-ethernet.wake-on-lan magic`) – braucht OK des Chefs |
 
 ### 16.–17. eigenes Betriebssystem und Jarvis Everywhere
 | Funktion | Status | Notiz |
@@ -203,4 +203,5 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12. abends: OmniRoute installiert + eingebunden, Dual-Core-Schalter (lokal/cloud). Live: „welcher Modus“ → „Cloud-Modus … ChatGPT gesperrt (Wochenlimit …), ich denke deshalb lokal“.
 - 10.12. nachmittags: Sie-Form ✅, Memory Explorer ✅, Coding Supervisor ✅ (PC-Dateien in `~/Projekte/Jarvis/pc/app` = laufende Fassung, jetzt mit Repo `clients/pc` abgeglichen).
 - 10.12.: Mail Center gebaut (Vorschau läuft live; Ausführen wartet auf neue Google-Berechtigung).
-- Als Nächstes: PC ein/aus/neu/sperren + Wake-on-LAN; Red Alert im HUD; Gerätestatus (Device Radar).
+- 10.12.: PC-Steuerung ein/aus/neu/sperren gebaut, MAC gelernt.
+- Als Nächstes: Red Alert im HUD; Gerätestatus (Device Radar).

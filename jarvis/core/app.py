@@ -493,6 +493,52 @@ async def _pc_monitor_job():
     from jarvis.integrations import pcmon
     await pcmon.check(pc_call)
 
+async def _remember_pc_net():
+    try:
+        res = await pc_call("netinfo", {}, timeout=8)
+        if res.get("ok") and (res.get("result") or {}).get("mac"): state.put("pc_net", res["result"])
+    except Exception: pass
+
+async def _watch_wake(t0: float):
+    """Nach dem Weckruf bis zu 3 Minuten warten; nur echte Verbindung zaehlt als Erfolg."""
+    for _ in range(36):
+        await asyncio.sleep(5)
+        if CLIENTS.get("pc"):
+            await asyncio.to_thread(notify.text, f"🖥️ Ihr PC ist wach und mit mir verbunden, Chef ({int(time.time() - t0)} s)."); return
+    await asyncio.to_thread(notify.text, "🖥️ Ihr PC hat sich nach dem Weckruf nicht gemeldet, Chef. Wahrscheinlich ist Wake-on-LAN im BIOS oder in der Netzwerkverbindung noch aus.")
+
+async def pc_power(cmd: str) -> str:
+    """PC sperren/herunterfahren/neu starten/aufwecken. Aus/Neustart nur nach Ja, mit Hinweis auf laufende Arbeit und 60 s zum Abbrechen."""
+    from jarvis.integrations import pcpower
+    from jarvis.core import confirm
+    online = bool(CLIENTS.get("pc"))
+    if cmd == "wake":
+        if online: return "Ihr PC läuft schon, Chef."
+        if not pcpower.wake(): return "Ich kenne die Netzwerkadresse Ihres PCs noch nicht, Chef. Sobald er einmal mit mir verbunden ist, merke ich sie mir."
+        asyncio.create_task(_watch_wake(time.time()))
+        return "Weckruf gesendet, Chef. Ich sage Bescheid, sobald er sich meldet."
+    if not online: return "Ihr PC ist gerade aus oder nicht verbunden, Chef."
+    asyncio.create_task(_remember_pc_net())
+    if cmd == "lock":
+        res = await pc_call("power", {"cmd": "lock"}, timeout=10)
+        return "Gesperrt, Chef." if res.get("ok") else "Sperren hat nicht geklappt, Chef."
+    if cmd == "cancel":
+        res = await pc_call("power", {"cmd": "cancel"}, timeout=10)
+        return "Abgebrochen, Ihr PC bleibt an, Chef." if (res.get("result") or {}).get("done") == "cancelled" else "Da war nichts geplant, Chef."
+    if cmd in ("shutdown", "reboot"):
+        res = await pc_call("power", {"cmd": "busy"}, timeout=10)
+        busy = (res.get("result") or {}).get("busy") or []
+        what = "herunterfahren" if cmd == "shutdown" else "neu starten"
+        desc = f"Ich würde Ihren PC in 60 Sekunden {what}." + (f" Achtung, gerade offen: {', '.join(busy)}." if busy else " Ich sehe keine laufende Arbeit.")
+        return confirm.request(desc, lambda: ("pcpower", "exec_" + cmd), ttl=120)
+    if cmd in ("exec_shutdown", "exec_reboot"):
+        c = cmd[5:]
+        res = await pc_call("power", {"cmd": c, "delay": 60}, timeout=10)
+        if (res.get("result") or {}).get("scheduled"):
+            return ("Ihr PC fährt in 60 Sekunden herunter" if c == "shutdown" else "Ihr PC startet in 60 Sekunden neu") + ", Chef. Mit „Herunterfahren abbrechen“ stoppe ich es."
+        return "Das hat der PC nicht angenommen, Chef."
+    return "Das kann ich am PC nicht, Chef."
+
 async def codex_answer(n, text: str) -> str:
     """Antwort des Chefs an die richtige Codex-Sitzung; Erfolg erst nach bestaetigtem neuen Arbeitsschritt."""
     from jarvis.integrations import coding
@@ -827,6 +873,8 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None,
                 await _answer("spiel lofi beats zum lernen", "pc"); music = " Lofi läuft am PC."
             except Exception: pass
         return f"Lernmodus an{': ' + subj if subj else ''}, {mins} Minuten. Handy weg, ich sag Bescheid, wenn Pause ist.{music}"
+    if isinstance(r, tuple) and r[0] == "pcpower":
+        return await pc_power(r[1])
     if isinstance(r, tuple) and r[0] == "codexanswer":
         return await codex_answer(r[1], r[2])
     if isinstance(r, tuple) and r[0] == "coreswitch":
@@ -2012,6 +2060,7 @@ async def ws_voice(ws: WebSocket, device: str = "pc", protocol: int | None = Non
         await ws.close(code=4409, reason="Ein Desktop ist bereits verbunden.")
         return
     CLIENTS[device] = ws; log.info("client %s verbunden", device)
+    if device == "pc": asyncio.get_running_loop().call_later(5, lambda: asyncio.ensure_future(_remember_pc_net()))
     await ws.send_json({"type": "mute", "value": state.muted()})
     pending = None; last_snip = None
     try:

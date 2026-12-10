@@ -35,7 +35,7 @@ class CallBlock(unittest.TestCase):
             self.assertIn("gesperrt", r.route("blocke die anrufe von " + N, "whatsapp"))
             self.assertIn(N[-9:], s.get("call_block"))
             self.assertIn("entsperrt", r.route("entsperr " + N, "whatsapp"))
-            self.assertIsNone(r.route("sperr meinen bildschirm", "whatsapp"))
+            self.assertEqual(r.route("sperr meinen bildschirm", "whatsapp"), ("pcpower", "lock"))
         finally: s.put("call_block", old)
 
 class Drafts(unittest.TestCase):

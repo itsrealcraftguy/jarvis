@@ -162,6 +162,9 @@ def route(text: str, device: str = 'pc'):
         hit = _pl.match(mp.group(1))
         if hit: return ("music", "play", {"query": hit[0], "uri": hit[1]}, "")
         if re.search(r"\bmeine\b", t): return f"Die Playlist „{mp.group(1)}“ kenne ich noch nicht, Chef. Schick mir in Spotify Teilen → Link kopieren, dann merk ich sie mir. " + (_pl.listing() if _pl._all() else "")
+    from jarvis.integrations import pcpower as _pp
+    _pw = _pp.parse(t)
+    if _pw: return ("pcpower", _pw)
     mcx = re.match(r"codex\s*(?:nr\.?\s*)?(\d{1,3})?\s*[:,]?\s+(.+)$", raw, re.I | re.S) or re.match(r"codex\s*(?:nr\.?\s*)?(\d{1,3})\s+([a-f])$", raw, re.I)
     if mcx:
         from jarvis.integrations import coding as _cd
