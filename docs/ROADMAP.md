@@ -163,7 +163,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Funktion | Status | Notiz |
 |---|---|---|
 | Gmail lesen/Entwurf/senden mit Ja | 🟢 | |
-| Wirklich sortieren (Labels, Archiv, Rückgängig) | ⚪ | heute nur Zusammenfassung (`life.mail_prompt`) |
+| Wirklich sortieren (Labels, Archiv, Rückgängig) | 🟡 | `integrations/mailcenter.py`: lokale Regeln ohne KI (Wichtig, Schule, Rechnungen, Bestellungen, Konten, Newsletter, Verdacht), 30 Tage/bis 300 Mails, Vorschau → „Ja“ → Labels „Jarvis/…“ + Archiv (nur gelesene Newsletter >7 Tage), Rückgängig-Protokoll, Phishing-Heuristik (nie archivieren), Newsletter-Übersicht (Abmelden macht der Chef). Live-Vorschau geprüft (16 Mails, 4,5 s). **Blockiert:** Ausführen braucht `gmail.modify` → Chef: „Google neu anmelden“ am PC (Scope ist im Login ergänzt) |
 | Mehrere Konten, IMAP (GMX, Web.de, Outlook) | ⚪ | Zugangsdaten trägt der Chef selbst ein |
 
 ### 22.–30. Research, Vision, 3D, Gaming, Automatisierung, Night Shift, Server, Zuverlässigkeit, Time Machine
@@ -202,4 +202,5 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12. 13:45: **ChatGPT-Wochenlimit (Plus) zu 100 % verbraucht, frei ab Fr 11.12. 15:11** – Jarvis läuft bis dahin im Notbetrieb (Qwen3-8B auf PC-GPU). Jarvis und Codex-Coding teilen sich dasselbe Konto. Früher meldete der Wächter nach 5 Min fälschlich „läuft wieder“ – behoben (echte Rücksetzzeit).
 - 10.12. abends: OmniRoute installiert + eingebunden, Dual-Core-Schalter (lokal/cloud). Live: „welcher Modus“ → „Cloud-Modus … ChatGPT gesperrt (Wochenlimit …), ich denke deshalb lokal“.
 - 10.12. nachmittags: Sie-Form ✅, Memory Explorer ✅, Coding Supervisor ✅ (PC-Dateien in `~/Projekte/Jarvis/pc/app` = laufende Fassung, jetzt mit Repo `clients/pc` abgeglichen).
-- Als Nächstes: Mail Center (wirklich sortieren: Labels, Archiv, Vorschau, Rückgängig).
+- 10.12.: Mail Center gebaut (Vorschau läuft live; Ausführen wartet auf neue Google-Berechtigung).
+- Als Nächstes: PC ein/aus/neu/sperren + Wake-on-LAN; Red Alert im HUD; Gerätestatus (Device Radar).

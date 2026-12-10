@@ -852,6 +852,21 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None,
                     msg += f" Ich erinnere Sie um {when.hour}:{when.minute:02d}."
             return msg
         except Exception as e: log.warning("transit: %s", str(e)[:120]); return "Die MVV-Auskunft erreiche ich gerade nicht, Chef."
+    if isinstance(r, tuple) and r[0] == "mailcenter":
+        from jarvis.integrations import mailcenter
+        from jarvis.core import confirm
+        try:
+            if r[1] == "undo": return await asyncio.to_thread(mailcenter.undo)
+            p = await asyncio.to_thread(mailcenter.plan)
+        except Exception as e: log.warning("mailcenter: %s", str(e)[:120]); return "Gmail erreiche ich gerade nicht, Chef."
+        if r[1] == "newsletter":
+            if not p["newsletters"]: return "In den letzten 30 Tagen sind keine Newsletter in Ihrem Posteingang, Chef."
+            return "Ihre häufigsten Newsletter (30 Tage): " + ", ".join(f"{k} ({v})" for k, v in p["newsletters"].items()) + ". Abmelden müssen Sie selbst, ich klicke keine Abmelde-Links."
+        txt = mailcenter.preview_text(p)
+        if not p["label"] and not p["archive"]: return txt
+        if not mailcenter.can_modify():
+            return txt + "\n\nZum Ausführen fehlt mir noch die Gmail-Berechtigung „Sortieren“. Sagen Sie „Google neu anmelden“, wenn Sie am PC sind, und stimmen Sie zu."
+        return confirm.request(txt + "\n\nSoll ich das so ausführen?", lambda: mailcenter.apply(p), ttl=600).replace(" Soll ich das tun, Chef?", "")
     if isinstance(r, tuple) and r[0] == "mailsort":
         from jarvis.integrations import life
         try: done, prompt = await asyncio.to_thread(life.mail_prompt)

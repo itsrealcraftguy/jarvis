@@ -220,7 +220,13 @@ def route(text: str, device: str = 'pc'):
     if _c: return _life.money(_c)
     _c = _life.health_parse(t)
     if _c: return _life.health(_c)
-    if re.search(r"(sortier\w*|ordne?\w*)\s+(mir\s+)?(meine\s+|die\s+)?(e-?)?mails|(e-?)?mails\s+sortier|was (ist|gibt'?s) (neues )?in meinen (e-?)?mails|mail-?überblick|posteingang sortier", t):
+    if re.search(r"(sortierung|mail-?sortierung)\s+(rückgängig|zurück)|mach\w* die (mail-?)?sortierung rückgängig", t):
+        return ("mailcenter", "undo")
+    if re.search(r"(sortier\w*|ordne?\w*|aufräum\w*)\s+(mir\s+)?(meine\s+|die\s+|mein\s+|das\s+)?((e-?)?mails|postfach|posteingang)|((e-?)?mails|postfach|posteingang)\s+(sortier|aufräum)|räum\w*\s+(mir\s+)?(mein\w*\s+|das\s+|die\s+)?((e-?)?mails|postfach|posteingang)\s+auf", t):
+        return ("mailcenter", "plan")
+    if re.search(r"welche newsletter|newsletter (übersicht|abmelden)|von welchen newslettern", t):
+        return ("mailcenter", "newsletter")
+    if re.search(r"was (ist|gibt'?s) (neues )?in meinen (e-?)?mails|mail-?überblick", t):
         return ("mailsort",)
     if re.search(r"(wie geht'?s|status|zustand|werte)\s+(von\s+)?(meinem|meines|dem|des|vom)\s+(pc|rechner|computer)s?|\b(pc|rechner)[- ]?(status|zustand|werte|check)|(wie (warm|heiß|heiss)|temperatur|auslastung).{0,30}\b(grafikkarte|gpu|cpu|prozessor|pc|rechner|ssd|festplatte)|\b(ssd|festplatte)\b.{0,25}(gesund|zustand|abgenutzt|kaputt|ok)|wie (gut|schnell) ist (mein |das )?(internet|wlan)|\bping\b|wie voll ist (meine |die )?(festplatte|ssd)", t):
         return ("pcstat",)
