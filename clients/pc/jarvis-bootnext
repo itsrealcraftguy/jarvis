@@ -41,14 +41,37 @@ def remove_var(name: str, guid: str):
         except OSError: pass
 
 
+def fix_partition_number(dp: bytes) -> bytes:
+    """Die von macOS gemerkte Partitionsnummer kann veraltet sein (z. B. 7 statt 8). OpenCore vergleicht genau ->
+    echte Nummer ueber die Partitions-ID (GPT-GUID im HD-Knoten) aus Linux ermitteln und einsetzen."""
+    import uuid
+    out, k = bytearray(dp), 0
+    while k + 4 <= len(out):
+        typ, sub, ln = out[k], out[k + 1], struct.unpack_from("<H", out, k + 2)[0]
+        if ln < 4: break
+        if typ == 0x04 and sub == 0x01 and ln >= 42:                  # Hard Drive Media Device Path
+            guid = str(uuid.UUID(bytes_le=bytes(out[k + 24:k + 40])))
+            link = f"/dev/disk/by-partuuid/{guid}"
+            if os.path.exists(link):
+                dev = os.path.basename(os.path.realpath(link))
+                num = int(open(f"/sys/class/block/{dev}/partition").read())
+                struct.pack_into("<I", out, k + 4, num)
+        if typ == 0x7F: break
+        k += ln
+    return bytes(out)
+
+
 def ensure_macos():
-    if os.path.exists(path("OCBt0090", OC)):
-        return
     dp = open(path("efi-boot-device-data", APPLE), "rb").read()[4:]
     if not dp.endswith(b"\x7f\xff\x04\x00") or "boot.efi".encode("utf-16-le") not in dp:
         sys.exit("macOS-Startvolume unbekannt (efi-boot-device-data fehlt oder ist unvollstaendig)")
+    dp = fix_partition_number(dp)
     desc = "macOS".encode("utf-16-le") + b"\x00\x00"
-    write_var("OCBt0090", OC, struct.pack("<IH", 1, len(dp)) + desc + dp)   # LOAD_OPTION_ACTIVE, Pfadlaenge, Name, Pfad
+    want = struct.pack("<IH", 1, len(dp)) + desc + dp                    # LOAD_OPTION_ACTIVE, Pfadlaenge, Name, Pfad
+    p = path("OCBt0090", OC)
+    if os.path.exists(p) and open(p, "rb").read()[4:] == want:
+        return
+    write_var("OCBt0090", OC, want)
 
 
 def main():
