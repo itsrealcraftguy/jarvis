@@ -88,7 +88,7 @@ def _find_project(name: str):
     return None
 def voice_code(project: str, task: str):
     d = _find_project(project)
-    if not d: return f"Ich finde keinen Ordner für {project}, Chef. Leg ihn bitte unter Projekte an oder sag mir den Pfad."
+    if not d: return f"Ich finde keinen Ordner für {project}, Chef. Legen Sie ihn bitte unter Projekte an oder nennen Sie mir den Pfad."
     codex = shutil.which("codex") or shutil.which("/usr/lib/chatgpt/resources/codex")
     if not codex: return "Die ChatGPT-CLI Codex ist auf dem PC nicht installiert, Chef."
     gui_env()
@@ -298,7 +298,58 @@ def llm(a: dict):
     _llm["last"] = time.time()
     return re.sub(r"<think>.*?</think>", "", out, flags=re.S).strip()
 
-ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]),
+CODEX_BIN = shutil.which("codex") or "/usr/lib/chatgpt/resources/codex"
+def _codex_env():
+    env = os.environ.copy()
+    for k in ("JARVIS_TOKEN", "OPENAI_API_KEY", "CODEX_ACCESS_TOKEN"): env.pop(k, None)
+    return env
+def _rollout(session: str):
+    import glob
+    L = glob.glob(os.path.expanduser(f"~/.codex/sessions/*/*/*/rollout-*{session}.jsonl"))
+    return max(L, key=os.path.getmtime) if L else None
+def codex_resume(a: dict):
+    """Antwort des Chefs an GENAU diese Codex-Sitzung geben (codex exec resume) und pruefen, ob Codex wirklich weiterarbeitet."""
+    session, text = str(a["session"]), str(a["text"])[:2000]
+    if not re.fullmatch(r"[0-9a-f-]{20,64}", session): return {"started": False, "error": "ungueltige Sitzung"}
+    cwd = a.get("cwd") or os.path.expanduser("~")
+    if not os.path.isdir(cwd): cwd = os.path.expanduser("~")
+    roll = _rollout(session); before = os.path.getsize(roll) if roll else 0
+    log = os.path.expanduser(f"~/.cache/jarvis/codex-resume-{session[:8]}.log"); os.makedirs(os.path.dirname(log), exist_ok=True)
+    cmd = [CODEX_BIN, "exec", "resume", "--skip-git-repo-check", "-c", 'sandbox_mode="workspace-write"', "-c", 'approval_policy="never"', session, text]
+    with open(log, "ab") as fh:
+        subprocess.Popen(cmd, cwd=cwd, env=_codex_env(), stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
+    for _ in range(45):                               # bis zu 45 s auf einen neuen Turn in der Sitzungsdatei warten
+        time.sleep(1)
+        roll = roll or _rollout(session)
+        if roll and os.path.getsize(roll) > before:
+            with open(roll, encoding="utf-8", errors="replace") as fh:
+                fh.seek(before); new = fh.read()
+            if '"task_started"' in new: return {"started": True}
+            if '"usageLimitExceeded"' in new or '"rate_limit_reached' in new: return {"started": False, "error": "limit"}
+    tail = ""
+    try: tail = open(log, encoding="utf-8", errors="replace").read()[-300:]
+    except OSError: pass
+    return {"started": False, "error": "kein neuer Arbeitsschritt", "log": tail}
+def codex_limits(a: dict):
+    """Echter Limit-Stand ueber Codex' App-Server (account/rateLimits/read)."""
+    p = subprocess.Popen([CODEX_BIN, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=_codex_env(), text=True, start_new_session=True)
+    def rpc(i, method, params=None):
+        p.stdin.write(json.dumps({"id": i, "method": method, "params": params or {}}) + "\n"); p.stdin.flush()
+        t0 = time.time()
+        while time.time() - t0 < 20:
+            line = p.stdout.readline()
+            if not line: break
+            m = json.loads(line)
+            if m.get("id") == i: return m.get("result") or {"error": m.get("error")}
+        return {"error": "timeout"}
+    try:
+        rpc(1, "initialize", {"clientInfo": {"name": "jarvis", "version": "1.0"}, "capabilities": {"experimentalApi": True}})
+        p.stdin.write(json.dumps({"method": "initialized"}) + "\n"); p.stdin.flush()
+        return rpc(2, "account/rateLimits/read")
+    finally:
+        try: p.kill()
+        except Exception: pass
+ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]), "codex_resume": codex_resume, "codex_limits": codex_limits,
            "open_url": lambda a: open_url(a["url"]), "screenshot": lambda a: screenshot(a.get("mode", "full")), "volume": lambda a: volume(a.get("pct"), a.get("delta"), a.get("mute")),
            "media": lambda a: media(a["cmd"]), "type": lambda a: type_text(a["text"]), "key": lambda a: key(a["combo"]), "shell_ro": lambda a: run_readonly(a["cmd"])}
 def do(action: str, args: dict):

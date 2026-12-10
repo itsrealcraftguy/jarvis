@@ -315,6 +315,7 @@ async def warmup():
     scheduler.sched.add_job(_music_log_job, "interval", minutes=2, id="musiclog", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_pc_monitor_job, "interval", minutes=10, id="pcmon", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_wa_watch_job, "interval", minutes=5, id="wawatch", replace_existing=True, max_instances=1, coalesce=True)
+    scheduler.sched.add_job(_coding_limit_job, "interval", minutes=5, id="codinglimit", replace_existing=True, max_instances=1, coalesce=True)
     from jarvis.core import brain_graph, flows; brain_graph.warm(); flows.LOOP = asyncio.get_running_loop()
     def wg():
         try:
@@ -491,6 +492,46 @@ async def _pc_monitor_job():
     if not CLIENTS.get("pc"): return
     from jarvis.integrations import pcmon
     await pcmon.check(pc_call)
+
+async def codex_answer(n, text: str) -> str:
+    """Antwort des Chefs an die richtige Codex-Sitzung; Erfolg erst nach bestaetigtem neuen Arbeitsschritt."""
+    from jarvis.integrations import coding
+    q = coding.pick(n)
+    if not q: return "Dazu habe ich keine offene Codex-Rückfrage, Chef." if n else "Gerade wartet Codex auf keine Antwort von Ihnen, Chef."
+    answer = coding.resolve_answer(q, text)
+    if not CLIENTS.get("pc"): return f"Ihr PC ist gerade nicht verbunden, Chef. Die Antwort an Codex ({q['project']}) kann ich erst übermitteln, wenn er läuft."
+    res = await pc_call("codex_resume", {"session": q["session"], "cwd": q["cwd"], "text": answer}, timeout=70)
+    r = res.get("result") if res.get("ok") else {}
+    if isinstance(r, dict) and r.get("started"):
+        coding.mark(q["n"], "beantwortet")
+        return f"Alles klar, Chef. Antwort übermittelt, Codex arbeitet im Projekt {q['project']} weiter."
+    if isinstance(r, dict) and r.get("error") == "limit":
+        return f"Codex hängt gerade im Nutzungslimit, Chef. Ihre Antwort für {q['project']} ist nicht durchgegangen. Ich melde mich, sobald es wieder geht."
+    return f"Die Antwort ist bei Codex ({q['project']}) nicht angekommen, Chef. Codex hat keinen neuen Arbeitsschritt begonnen."
+
+async def _coding_limit_job():
+    """Nach der echten Ruecksetzzeit: Status pruefen, erst dann 'Bitte weiterarbeiten', Fortsetzung pruefen, dann melden."""
+    from jarvis.integrations import coding
+    lim = coding.limit_due()
+    if not lim or not CLIENTS.get("pc"): return
+    res = await pc_call("codex_limits", {}, timeout=40)
+    r = res.get("result") if res.get("ok") else None
+    if not isinstance(r, dict) or "error" in r: return
+    rl = r.get("rateLimits") or {}
+    full = [float(w.get("resetsAt") or 0) for k, w in rl.items() if k in ("primary", "secondary") and isinstance(w, dict) and (w.get("usedPercent") or 0) >= 100]
+    if full or not r.get("ordinaryUsageAllowed"):
+        coding.limit_update(resets_at=max(full) if full else time.time() + 900, tries=int(lim.get("tries", 0)) + 1); return
+    ok, bad = [], []
+    for sess in lim.get("sessions", []):
+        if not sess.get("session"): continue
+        rr = await pc_call("codex_resume", {"session": sess["session"], "cwd": sess.get("cwd", ""), "text": "Bitte weiterarbeiten."}, timeout=70)
+        x = rr.get("result") if rr.get("ok") else {}
+        (ok if isinstance(x, dict) and x.get("started") else bad).append(sess.get("project", "?"))
+    coding.limit_update(done=True)
+    if ok or bad:
+        msg = ("▶️ Das Codex-Limit ist vorbei, ChatGPT hat es bestätigt." + (f" Codex arbeitet wieder: {', '.join(ok)}." if ok else "")
+               + (f" Nicht wieder angelaufen: {', '.join(bad)}. Bitte kurz in der App nachsehen." if bad else ""))
+        await asyncio.to_thread(notify.text, msg)
 
 SWITCH_SAY = {"local": "Endlich darf ich auch mal selbst rechnen, Chef. Die Cloud hat jetzt Feierabend.",
               "cloud": "Zurück in der Cloud, Chef. Die Rechenzentren hatten mich schon vermisst."}
@@ -786,6 +827,8 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None,
                 await _answer("spiel lofi beats zum lernen", "pc"); music = " Lofi läuft am PC."
             except Exception: pass
         return f"Lernmodus an{': ' + subj if subj else ''}, {mins} Minuten. Handy weg, ich sag Bescheid, wenn Pause ist.{music}"
+    if isinstance(r, tuple) and r[0] == "codexanswer":
+        return await codex_answer(r[1], r[2])
     if isinstance(r, tuple) and r[0] == "coreswitch":
         return await core_switch(r[1])
     if isinstance(r, tuple) and r[0] == "transit":
@@ -1799,6 +1842,20 @@ async def api_brain(request: Request, fresh: int = 0):
 @app.get("/hud", response_class=HTMLResponse)
 def hud_page():
     from pathlib import Path; return (Path(__file__).parent.parent / "hud" / "index.html").read_text()
+
+@app.post("/api/coding/event")
+async def api_coding_event(body: dict, authorization: str = Header("")):
+    """Vom PC-Waechter (codewatch): Codex-Rueckfrage, Limit, Fertigmeldung. Meldet nur Neues, einmal."""
+    tok = authorization.removeprefix("Bearer ")
+    if not (hmac.compare_digest(tok, os.environ.get("INTERNAL_TOKEN", "x")) or hmac.compare_digest(tok, os.environ.get("DEVICE_TOKEN_PC", "x"))): raise HTTPException(401)
+    from jarvis.integrations import coding
+    msg = coding.handle_event(body)
+    if msg:
+        try:
+            from jarvis.core import flows; flows.emit("y:PC", "r:ich", "Codex: " + msg[:120], "in")
+        except Exception: pass
+        await asyncio.to_thread(notify.text, msg)
+    return {"ok": True, "notified": bool(msg)}
 
 @app.post("/api/announce")
 async def api_announce(body: dict, authorization: str = Header("")):

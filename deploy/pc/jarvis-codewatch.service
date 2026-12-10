@@ -1,0 +1,16 @@
+[Unit]
+Description=Jarvis Coding Supervisor (liest Codex-Sitzungen mit, meldet Rueckfragen/Limits)
+After=network-online.target
+
+[Service]
+EnvironmentFile=%h/.config/jarvis/pc.env
+Environment=PYTHONPATH=%h/jarvis-pc/app
+ExecStart=%h/jarvis-pc/gv/bin/python -u %h/jarvis-pc/app/codewatch.py
+Restart=on-failure
+RestartSec=10
+Nice=15
+IOSchedulingClass=idle
+MemoryMax=200M
+
+[Install]
+WantedBy=default.target

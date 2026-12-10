@@ -132,10 +132,10 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 ### 14. Coding Supervisor
 | Funktion | Status | Notiz |
 |---|---|---|
-| Codex starten, Ergebnis melden | 🟢 | `clients/pc/vc_runner.py` |
-| Rückfragen erfassen, weiterleiten, Antwort zurück | ⚪ | |
+| Codex starten, Ergebnis melden | 🟢 | `clients/pc/vc_runner.py`; lange Aufgaben (≥8 Min) meldet codewatch als „fertig“ |
+| Rückfragen erfassen, weiterleiten, Antwort zurück | ✅ | PC-Dienst `jarvis-codewatch` (`clients/pc/codewatch.py`, Vorlage `deploy/pc/`) liest `~/.codex/sessions/**/rollout-*.jsonl` mit: `request_user_input_async` (mit Optionen) und Abschluss mit Frage → `/api/coding/event` → WhatsApp „Codex N: …“. Antwort „Codex N: …“ / „Codex N B“ → `pc_agent.codex_resume` (`codex exec resume <Sitzung>`) → Erfolg erst, wenn in der Sitzungsdatei ein neuer Arbeitsschritt (`task_started`) auftaucht. Tests `test_coding.py`. Hinweis: Antwort läuft im Hintergrund über die CLI; die ChatGPT-App zeigt den neuen Schritt nach dem Neuladen |
 | Limit-Status echt prüfen, einmal melden | ✅ | Jarvis selbst (ChatGPT): beim Limit `account/rateLimits/read` → echte Rücksetzzeit + Fenster (5 h / Woche) in `codex_limit.json`; Wächter meldet einmal mit Uhrzeit; Entwarnung erst nach bestätigter Verfügbarkeit (echte Antwort oder `ordinaryUsageAllowed`). Tests `test_limits.py` |
-| Coding-Sitzungen nach Limit fortsetzen („Bitte weiterarbeiten“) | ⚪ | baut auf der Limit-Prüfung auf |
+| Coding-Sitzungen nach Limit fortsetzen („Bitte weiterarbeiten“) | ✅ | Limit-Ereignis aus `token_count.rate_limits` (echte `resets_at`) → einmal melden → Job alle 5 Min nach Ablauf: `pc_agent.codex_limits` (`account/rateLimits/read`) bestätigt → „Bitte weiterarbeiten.“ an betroffene Sitzungen → nur bestätigte Fortsetzung wird gemeldet; noch gesperrt → neue echte Zeit, keine Meldung |
 
 ### 15. Computer Use
 | Funktion | Status | Notiz |
@@ -201,4 +201,5 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: Gedächtnis 2.0 (korrigieren, einzeln vergessen, Widersprüche, Zeitleiste) + Persönlichkeit Chef/Sie (Prompt, Konfig, feste Sätze Boss→Chef). Live geprüft: „Hallo“ → „Chef. Was steht an?“.
 - 10.12. 13:45: **ChatGPT-Wochenlimit (Plus) zu 100 % verbraucht, frei ab Fr 11.12. 15:11** – Jarvis läuft bis dahin im Notbetrieb (Qwen3-8B auf PC-GPU). Jarvis und Codex-Coding teilen sich dasselbe Konto. Früher meldete der Wächter nach 5 Min fälschlich „läuft wieder“ – behoben (echte Rücksetzzeit).
 - 10.12. abends: OmniRoute installiert + eingebunden, Dual-Core-Schalter (lokal/cloud). Live: „welcher Modus“ → „Cloud-Modus … ChatGPT gesperrt (Wochenlimit …), ich denke deshalb lokal“.
-- Als Nächstes: feste Sätze von du auf Sie (router.py, app.py zuerst); Memory-API für den Memory Explorer (/api/memory list/edit/delete); dann Stufe 3 (OmniRoute, sobald freigegeben).
+- 10.12. nachmittags: Sie-Form ✅, Memory Explorer ✅, Coding Supervisor ✅ (PC-Dateien in `~/Projekte/Jarvis/pc/app` = laufende Fassung, jetzt mit Repo `clients/pc` abgeglichen).
+- Als Nächstes: Mail Center (wirklich sortieren: Labels, Archiv, Vorschau, Rückgängig).
