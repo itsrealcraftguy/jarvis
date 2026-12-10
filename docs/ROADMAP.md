@@ -14,8 +14,8 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Laufende Installation | Jarvis-VM, `/opt/jarvis`, Dienste core/phone/whatsapp/wabot/telegram aktiv |
 | Codex-Arbeit (5.–10.12.) | lag **uncommittet** auf der VM (63 Dateien), jetzt gesichert als Commit `a50e1eb` |
 | GitHub | 2 Codex-Commits (5. und 7.12.); VM ist neuer (z. B. `transcript.py`, `callbacks.py`); `clients/desktop` lag nur auf GitHub, ist jetzt auch auf der VM |
-| KI-Backend | Codex hat von Claude CLI auf **ChatGPT über den Codex App Server** umgestellt (`jarvis/brain/codex_bridge.py`); Notbetrieb: Qwen3-8B auf PC-GPU → Gemini Flash → Qwen2.5-3B auf der VM |
-| Tests | vorher 98/101 ok; jetzt 100/100 ok (Wakeword-Probe ist ein Skript, liegt jetzt in tools/) |
+| KI-Backend | Codex hat von Claude CLI auf **ChatGPT über den Codex App Server** umgestellt (`jarvis/brain/codex_bridge.py`); Notbetrieb: Qwen3-8B auf PC-GPU → Qwen2.5-3B auf der VM (Gemini hat Codex bewusst aus dem Notbetrieb genommen; Test `test_unreachable_chatgpt_uses_local_without_gemini`) |
+| Tests | vorher 98/101 ok; jetzt 100/100 ok. Codex hatte in `~/Projekte/Jarvis/server` (PC) zwei neuere Tests liegen, die übernommen wurden. Wakeword-Probe ist ein Skript, liegt jetzt in tools/ |
 | Sicherung | Proxmox-Snapshot `vor_jarvis2_20261210` der Jarvis-VM + Komplett-Archiv auf der VM (`/var/tmp/vor-jarvis2.tar.zst`, 6,7 GB) |
 
 ### Server-Hardware (Proxmox-Host)
@@ -62,7 +62,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 |---|---|---|
 | ChatGPT als Hauptmodell | 🟢 | über Codex App Server mit ChatGPT-Login |
 | OmniRoute-Gateway | ⛔ | Installation (npm `omniroute`) braucht Freigabe; Anbieter-Logins macht der Chef selbst im OmniRoute-Dashboard |
-| Fallbacks | 🟢 | Kette: ChatGPT → Qwen3-8B (PC) → Gemini → Qwen2.5-3B (VM); später über OmniRoute |
+| Fallbacks | 🟢 | Kette: ChatGPT → Qwen3-8B (PC) → Qwen2.5-3B (VM); später über OmniRoute |
 | Lokaler Modus, strikt ohne Cloud | ⚪ | Bausteine da (llama.cpp auf PC), Modus-Schalter + Sperre fehlen |
 | Umschaltanimation, grünes Terminal | ⚪ | |
 | Anzeige Modell/VRAM/Tokens pro s | ⚪ | |
@@ -195,5 +195,6 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 *(wird nach jedem Schritt aktualisiert – hier weitermachen)*
 
 - 10.12.: Sicherung erledigt (Snapshot + Archiv), Codex-Stand committet, Roadmap erstellt.
-- 10.12.: Stufe 1 erledigt: Gemini-Notbetrieb wieder in der Kette (ChatGPT → PC-GPU → Gemini → VM), übersprungen bei `brain_mode=local`; Telefon-Dialog-Test an neuen Zustimmungsschritt angepasst; `tests/test_wakecheck.py` → `tools/wakecheck_probe.py`. Fehler der letzten 4 Tage: fast nur Internet-/DNS-Ausfälle (8.12.).
+- 10.12.: Stufe 1 erledigt: Codex-Tests aus der PC-Kopie übernommen (kein Gemini im Notbetrieb, Telefon-Dialog mit Zustimmungsschritt); `tests/test_wakecheck.py` → `tools/wakecheck_probe.py`. Fehler der letzten 4 Tage: fast nur Internet-/DNS-Ausfälle (8.12.).
+- Regel für alle: Codex arbeitet teils direkt auf der VM und teils in `~/Projekte/Jarvis/server` auf dem PC. Vor dem Überschreiben immer beide vergleichen.
 - Als Nächstes: Stufe 2 – Gedächtnis (Suchen/Bearbeiten/Löschen per Sprache, Zeitleiste), Erfolgsprüfung.

@@ -926,16 +926,6 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None,
                     if first: state.put("pcllm_note_day", time.strftime("%F"))
                     return pcl + ("\n\n(Notbetrieb: ChatGPT ist gerade weg, ich denke auf deiner Grafikkarte. Kalender, Mails und Websuche gehen so nicht.)" if first and device in ("whatsapp", "telegram", "app") else "")
             except Exception as ex: log.warning("pc-llm: %s", str(ex)[:100])
-        if state.get("brain_mode", "cloud") != "local":        # strikter Lokal-Modus: nie in die Cloud ausweichen
-            try:
-                from jarvis.brain import gemini_chat
-                gem = await gemini_chat.ask(fb_prompt, images=IMAGES.get() or None) if gemini_chat.available() else None
-                if gem:
-                    HISTORY.setdefault("boss", []).append((time.time(), text, gem))
-                    first = state.get("gem_note_day") != time.strftime("%F")
-                    if first: state.put("gem_note_day", time.strftime("%F"))
-                    return gem + ("\n\n(Notbetrieb: ChatGPT ist gerade weg, ich denke mit Gemini. Kalender, Mails und Websuche gehen so nicht.)" if first and device in ("whatsapp", "telegram", "app") else "")
-            except Exception as ex: log.warning("gemini notbetrieb: %s", str(ex)[:100])
         try:
             from jarvis.brain import local_llm
             loc = await local_llm.ask(fb_prompt) if local_llm.available() else None
