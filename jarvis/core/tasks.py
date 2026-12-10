@@ -29,12 +29,13 @@ def _loop_ok() -> bool:
     except RuntimeError: return False
 
 def status_text() -> str:
-    L = [x for x in _all() if x["status"] in ("wartet", "läuft") or (x["status"] in ("fertig", "fehler") and time.time() - x.get("finished", 0) < 12 * 3600)]
-    if not L: return "Gerade keine Aufträge, Chef. Gib mir einen mit „Auftrag: …“ oder „Heute Nacht: …“."
+    L = [x for x in _all() if x["status"] in ("wartet", "läuft", "pausiert") or (x["status"] in ("fertig", "fehler") and time.time() - x.get("finished", 0) < 12 * 3600)]
+    if not L: return "Gerade keine Aufträge, Chef. Geben Sie mir einen mit „Auftrag: …“ oder „Heute Nacht: …“."
     def line(x):
         s = x["status"]
         if s == "läuft": s = f"läuft seit {int((time.time() - x.get('started', time.time())) / 60)} Min"
         elif s == "wartet": s = "wartet auf die Nacht" if x["mode"] == "night" else "wartet"
+        elif s == "pausiert": s = "pausiert"
         return f"{x['id']}. {x['t'][:70]} – {s}"
     return "📋 Aufträge:\n" + "\n".join(line(x) for x in L)
 

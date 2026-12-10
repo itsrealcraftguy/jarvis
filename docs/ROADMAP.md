@@ -127,7 +127,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Funktion | Status | Notiz |
 |---|---|---|
 | Agenten (Coding, Computer, Research, …) | ⚪ | |
-| Mission Control | 🟡 | `/control` zeigt Aufträge; Pausieren/Abhängigkeiten fehlen |
+| Mission Control | ✅ | `/mission` (`core/mission.py`, `/api/mission`): Wartet auf Sie (Ja-Rückfragen mit Knöpfen, Codex-Fragen), Blockaden (ChatGPT-/Codex-Limit, Wächter), Aufträge (Abbrechen; Pausieren/Fortsetzen nur wartende – ehrlich), Ihr Zeitplan (Timer/Wecker/Erinnerungen löschen), Hintergrundprozesse mit nächstem Lauf. Abhängigkeiten zwischen Aufträgen: offen (gibt es noch nicht als Konzept) |
 
 ### 13. Arbeits-VM (Arch Linux)
 ⛔ RAM (siehe Hardware). Vorschlag: RAM-Aufrüstung auf 32 GB oder Discord-VM/LXC verkleinern.
@@ -211,4 +211,5 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: Red Alert ✅.
 - 10.12.: Device Radar ✅.
 - 10.12.: Command Palette ✅; Stimme: Google Chirp eingebaut (wartet auf Schlüssel/Karte), lokale GPU-Stimme gemessen und verworfen (4,4 GB VRAM dauerhaft oder 2 Min Ladezeit).
-- Als Nächstes: Web Access (temporäre Sitzungen), Wear-OS-App, Mission Control.
+- 10.12.: Mission Control ✅.
+- Als Nächstes: Web Access (temporäre Sitzungen), Wear-OS-App.

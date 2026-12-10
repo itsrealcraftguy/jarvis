@@ -1695,6 +1695,26 @@ async def api_palette(request: Request):
     from jarvis.core import palette
     return {"items": palette.items()}
 
+@app.get("/mission")
+async def mission_page():
+    from fastapi.responses import FileResponse
+    from pathlib import Path
+    return FileResponse(Path(__file__).parent.parent / "hud" / "mission.html", headers={"Cache-Control": "no-store"})
+
+@app.get("/api/mission")
+async def api_mission(request: Request):
+    if not _dash_ok(request): raise HTTPException(401)
+    from jarvis.core import mission
+    return await asyncio.to_thread(mission.overview)
+
+@app.post("/api/mission/action")
+async def api_mission_action(request: Request):
+    if not _dash_ok(request): raise HTTPException(401)
+    from jarvis.core import mission
+    try: body = await request.json()
+    except Exception: body = {}
+    return mission.act(body)
+
 @app.get("/memory")
 async def memory_page():
     from fastapi.responses import FileResponse
