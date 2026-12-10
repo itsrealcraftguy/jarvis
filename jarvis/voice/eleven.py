@@ -32,6 +32,7 @@ def quota() -> dict:
 
 def active(text: str = "", *, minimum: int = 0) -> bool:
     if not _key() or not voice(): return False
+    if state.get("brain_mode", "cloud") == "local": return False          # Lokal-Modus: keine Cloud-Stimme
     if time.time() < float(state.get("el_off_until", 0) or 0): return False
     left = (state.get("el_left") or [0, None])[1]
     if left is None: left = 10000 - used()

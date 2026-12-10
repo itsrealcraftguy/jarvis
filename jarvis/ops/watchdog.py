@@ -3,8 +3,8 @@ Meldungen gehen ueber Jarvis' WhatsApp (faellt das aus: Telegram). Zustand in /v
 import json, os, shutil, socket, subprocess, time, httpx
 from jarvis.core import notify
 from jarvis.core.config import DATA
-SERVICES = ["jarvis-core", "jarvis-telegram", "jarvis-phone", "jarvis-whatsapp", "jarvis-wabot", "jarvis-omniroute"]
-NICE = {"jarvis-core": "Mein Kern", "jarvis-telegram": "Telegram", "jarvis-phone": "Das Telefon", "jarvis-whatsapp": "WhatsApp (dein Konto)", "jarvis-wabot": "Mein WhatsApp", "jarvis-omniroute": "OmniRoute"}
+SERVICES = ["jarvis-core", "jarvis-telegram", "jarvis-phone", "jarvis-whatsapp", "jarvis-wabot", "jarvis-omniroute", "jarvis-piper"]
+NICE = {"jarvis-core": "Mein Kern", "jarvis-telegram": "Telegram", "jarvis-phone": "Das Telefon", "jarvis-whatsapp": "WhatsApp (dein Konto)", "jarvis-wabot": "Mein WhatsApp", "jarvis-omniroute": "OmniRoute", "jarvis-piper": "Die lokale Stimme"}
 F = DATA / "wd.json"
 def _load_env():                                   # der Timer-Dienst bekommt /etc/jarvis/.env nicht mit -> selbst lesen
     try:

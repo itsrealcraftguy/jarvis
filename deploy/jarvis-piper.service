@@ -1,0 +1,17 @@
+[Unit]
+Description=Jarvis Piper (lokale Stimme fuer den Lokal-Modus, nur 127.0.0.1)
+After=network.target
+
+[Service]
+User=jarvis
+Group=jarvis
+ExecStart=/home/jarvis/.local/piper-venv/bin/python -m piper.http_server --host 127.0.0.1 --port 5005 -m /home/jarvis/.local/share/piper/de_DE-thorsten-high.onnx --data-dir /home/jarvis/.local/share/piper --length-scale 1.0 --sentence-silence 0.15
+Restart=on-failure
+RestartSec=5
+MemoryMax=768M
+CPUQuota=300%
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

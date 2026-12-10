@@ -11,6 +11,12 @@ def prep(text: str) -> str:
     t = re.sub(r",\s+(Chef)\b", r" \1", t)          # keine Pause vor der Anrede
     return t.strip()
 
+def local_mode() -> bool:
+    """Lokal-Modus (Dual-Core): keine Cloud-Stimmen, alles ueber Piper auf dem Server."""
+    try:
+        from jarvis.core import state as _s; return _s.get("brain_mode", "cloud") == "local"
+    except Exception: return False
+
 def _state():
     try: return json.loads(STATE.read_text())
     except Exception: return {}
@@ -24,6 +30,7 @@ def _reset_ts() -> float:
 def _free_models():
     lim = _state().get("limited_models", {}); return [m for m in MODELS if time.time() >= lim.get(m, 0)]
 def gemini_available() -> bool:
+    if local_mode(): return False
     return bool(_free_models())
 def _mark_model_limited(model: str):
     st = _state(); st.setdefault("limited_models", {})[model] = _reset_ts(); STATE.write_text(json.dumps(st))
@@ -89,6 +96,10 @@ def _chunks(text: str, limit=170):
     return out
 async def google_stream(text: str, *, language: str = "de"):
     """Google-Translate-Stimme (wie beim alten Jarvis): keine Anmeldung, schnell (~0.3 s je Satz), deutsche Aussprache. PCM s16le 24 kHz."""
+    if local_mode():
+        from jarvis.voice import piper
+        async for c in piper.stream(prep(text)): yield c
+        return
     import av, urllib.parse
     text = prep(text)
     if language == "de":
@@ -123,6 +134,10 @@ async def _charon_sparsam(text: str):
 
 async def synth_stream(text: str, charon: bool = True):
     """Server-Stimme: je nach Config 'google' (Standard nach Wahl) oder 'edge'; bei Fehler Edge."""
+    if local_mode():
+        from jarvis.voice import piper
+        async for c in piper.stream(prep(text)): yield c
+        return
     pcm = await _charon_sparsam(text) if charon else None
     if pcm:
         for i in range(0, len(pcm), 4800): yield pcm[i:i + 4800]
@@ -138,6 +153,9 @@ async def synth_stream(text: str, charon: bool = True):
 async def synth(text: str, live: bool = True) -> bytes:
     """PCM s16le 24 kHz mono."""
     text = prep(text)
+    if local_mode():
+        from jarvis.voice import piper
+        return polish(await piper.synth(text))
     # live nur, wenn Gemini zuletzt schnell genug war; sonst direkt Edge (keine Wartezeit verschenken)
     fast = _state().get("lat", 0) < 5.0
     if not fast and gemini_available() and live and time.time() - _state().get("probe", 0) > 300:
@@ -151,6 +169,10 @@ async def synth(text: str, live: bool = True) -> bytes:
 
 async def edge_stream(text: str):
     """Edge-TTS gestreamt (mp3 -> PCM direkt per PyAV, ohne ffmpeg-Prozess): erster Ton nach ~0.6-0.8 s. PCM s16le 24 kHz mono in kleinen Stuecken."""
+    if local_mode():
+        from jarvis.voice import piper
+        async for c in piper.stream(prep(text)): yield c
+        return
     import av
     text = prep(text)
     codec = av.CodecContext.create("mp3", "r"); rs = av.AudioResampler(format="s16", layout="mono", rate=24000); buf = b""
