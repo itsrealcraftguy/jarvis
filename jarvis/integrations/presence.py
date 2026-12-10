@@ -1,4 +1,4 @@
-"""Anwesenheit: Ist das Handy des Boss im Heim-WLAN? (Ping + ARP, ohne FRITZ!Box-Login, ohne App auf dem Handy)
+"""Anwesenheit: Ist das Handy des Chefs im Heim-WLAN? (Ping + ARP, ohne FRITZ!Box-Login, ohne App auf dem Handy)
 - jede Minute pruefen; "weg" erst nach ABSENT_MIN Minuten ohne Antwort (Handys schlafen im WLAN gern kurz)
 - Heimkommen: faellige "wenn ich heimkomme"-Erinnerungen + kurze Begruessung (nicht nachts, nur nach >= 30 Min weg)
 - Gehen: "wenn ich gehe"-Erinnerungen
@@ -39,12 +39,12 @@ def _ago(ts: float) -> str:
 
 def describe() -> str:
     s = status()
-    if not s["enabled"]: return "Die Anwesenheit ist noch nicht eingerichtet, Boss."
-    if s["home"] is None: return "Das weiß ich gerade noch nicht, Boss, ich schaue in der nächsten Minute nach."
+    if not s["enabled"]: return "Die Anwesenheit ist noch nicht eingerichtet, Chef."
+    if s["home"] is None: return "Das weiß ich gerade noch nicht, Chef, ich schaue in der nächsten Minute nach."
     known = (state.get("presence", {}) or {}).get("since_known", True); m = (time.time() - s["since"]) / 60
     dur = "" if not known else " gerade erst angekommen" if (s["home"] and m < 3) else f", seit {_ago(s['since'])}"
-    if s["home"]: return f"Du bist zu Hause, Boss{(',' + dur) if dur.startswith(' gerade') else dur}."
-    return f"Du bist unterwegs, Boss{dur}."
+    if s["home"]: return f"Du bist zu Hause, Chef{(',' + dur) if dur.startswith(' gerade') else dur}."
+    return f"Du bist unterwegs, Chef{dur}."
 
 # ---- Ortsbezogene Erinnerungen
 def _you(t: str) -> str:
@@ -58,13 +58,13 @@ def add_place_reminder(when: str, text: str) -> str:
     text = _you(text)
     L = state.get("place_reminders", []) or []; L.append({"when": when, "text": text, "t": time.time()}); state.put("place_reminders", L)
     warn = "" if _host() else " Die Anwesenheit ist aber noch nicht eingerichtet."
-    return f"Alles klar, Boss. Ich erinnere dich, {'wenn du nach Hause kommst' if when == 'home' else 'wenn du losgehst'}: {text}.{warn}"
+    return f"Alles klar, Chef. Ich erinnere dich, {'wenn du nach Hause kommst' if when == 'home' else 'wenn du losgehst'}: {text}.{warn}"
 def add_region_reminder(ev: str, region: str, text: str) -> str:
     text = _you(text); region = region.strip(" .")
     L = state.get("place_reminders", []) or []; L.append({"when": f"{ev}:{region.lower()}", "text": text, "t": time.time()}); state.put("place_reminders", L)
     known = [r for r in (state.get("loc_regions", {}) or {}) if region.lower() in r.lower() or r.lower() in region.lower()]
     hint = "" if known else f" Leg dafür in OwnTracks einen Ort „{region.capitalize()}“ an, sonst merke ich es nicht."
-    return f"Alles klar, Boss. {'Wenn du bei ' + region.capitalize() + ' bist' if ev == 'enter' else 'Wenn du ' + region.capitalize() + ' verlässt'}, erinnere ich dich: {text}.{hint}"
+    return f"Alles klar, Chef. {'Wenn du bei ' + region.capitalize() + ' bist' if ev == 'enter' else 'Wenn du ' + region.capitalize() + ' verlässt'}, erinnere ich dich: {text}.{hint}"
 def take_region(name: str, ev: str) -> list:
     """Erinnerungen fuer einen OwnTracks-Ort (enter/leave) herausnehmen; Name tolerant (Teilwort)."""
     n = name.lower(); L = list_place_reminders(); due, rest = [], []
@@ -93,7 +93,7 @@ def _on_arrive(away_s: float):
             apps = schedule.appointments_text(now.date(), now.date())
             if apps and "keine" not in apps.lower() and "nichts" not in apps.lower(): parts.append(apps)
         except Exception as e: log.warning("arrive info: %s", str(e)[:80])
-        msg = "🏠 Willkommen zurück, Boss." + ((" " + " ".join(parts)) if parts else "")
+        msg = "🏠 Willkommen zurück, Chef." + ((" " + " ".join(parts)) if parts else "")
     elif due: msg = "🏠 " + " ".join(parts)
     else: return
     notify.text(msg)
@@ -101,7 +101,7 @@ def _on_arrive(away_s: float):
 def _on_leave():
     from jarvis.core import notify
     due = _take("leave")
-    if due: notify.text("🚪 Du bist los, Boss. Du wolltest daran denken: " + "; ".join(x["text"] for x in due) + ".")
+    if due: notify.text("🚪 Du bist los, Chef. Du wolltest daran denken: " + "; ".join(x["text"] for x in due) + ".")
 
 async def poll():
     if not _host(): return
@@ -112,11 +112,11 @@ async def poll():
         p.update(home=seen, since=now, since_known=False); state.put("presence", p); return
     if seen and not home:
         away = now - p.get("since", now); p.update(home=True, since=now, since_known=True); state.put("presence", p)
-        log.info("Boss ist nach Hause gekommen (weg %.0f Min)", away / 60); _flow("Heimkommen")
+        log.info("Chef ist nach Hause gekommen (weg %.0f Min)", away / 60); _flow("Heimkommen")
         await asyncio.to_thread(_on_arrive, away)
     elif not seen and home and now - p.get("last_seen", now) > ABSENT_MIN * 60:
         p.update(home=False, since=p.get("last_seen", now), since_known=True); state.put("presence", p)
-        log.info("Boss ist unterwegs"); _flow("Gegangen")
+        log.info("Chef ist unterwegs"); _flow("Gegangen")
         await asyncio.to_thread(_on_leave)
     else: state.put("presence", p)
 

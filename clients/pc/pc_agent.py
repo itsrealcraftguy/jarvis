@@ -88,9 +88,9 @@ def _find_project(name: str):
     return None
 def voice_code(project: str, task: str):
     d = _find_project(project)
-    if not d: return f"Ich finde keinen Ordner für {project}, Boss. Leg ihn bitte unter Projekte an oder sag mir den Pfad."
+    if not d: return f"Ich finde keinen Ordner für {project}, Chef. Leg ihn bitte unter Projekte an oder sag mir den Pfad."
     codex = shutil.which("codex") or shutil.which("/usr/lib/chatgpt/resources/codex")
-    if not codex: return "Die ChatGPT-CLI Codex ist auf dem PC nicht installiert, Boss."
+    if not codex: return "Die ChatGPT-CLI Codex ist auf dem PC nicht installiert, Chef."
     gui_env()
     subprocess.Popen(["konsole", "-e", os.path.expanduser("~/jarvis-pc/gv/bin/python"), os.path.expanduser("~/jarvis-pc/app/vc_runner.py"), codex, d, task], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return "ok"

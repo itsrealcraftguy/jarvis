@@ -73,14 +73,21 @@ def route(text: str, device: str = 'pc'):
     text = fix_typos(text)
     t = text.lower().strip(" .!?")
     n = dt.datetime.now(TZ)
+    m = re.match(r"(?:korrigier\w*|änder(?!ung)\w*|aktualisier\w*|berichtig\w*)\s+(?:die\s+|den\s+)?(?:erinnerung|eintrag|notiz)?\s*(?:über\s+|zu\s+|an\s+)?(.+?)\s*(?::|\bzu\b|\bauf\b)\s+(.+)$", t)
+    if m and not re.search(r"\b(termin|wecker|timer|lautstärke|licht|helligkeit|playlist)\b", t):
+        from jarvis.brain import knowledge
+        return knowledge.update_fact(m.group(1), raw.split(":", 1)[1].strip() if ":" in raw else m.group(2))
+    if re.search(r"(gedächtnis|erinnerungs?)[- ]?(zeitleiste|verlauf|chronik)|was hast du dir (zuletzt|in letzter zeit|neulich|diese woche) gemerkt", t):
+        from jarvis.brain import knowledge
+        return knowledge.timeline_text(30, spoken=device in ("pc", "echo", "phone"))
     if re.search(r"\b(wie spät|uhrzeit|wieviel uhr|wie viel uhr)\b", t):
-        return f"Es ist {_spoken_time(n)}, Boss."
+        return f"Es ist {_spoken_time(n)}, Chef."
     if re.search(r"\b(welcher tag|welches datum|den wievielten|welcher wochentag)\b", t):
         return f"Heute ist {WD[n.weekday()]}, der {n.day}. {MON[n.month-1]}."
     if re.search(r"\b(wie (warm|kalt)|temperatur|wie viel grad|luftfeuchte|luftfeuchtigkeit|wie feucht)\b", t) and (re.search(r"\b(zimmer|küche|bad|badezimmer|wc|klo|flur|wohnung|drinnen|haus|wohnzimmer|schlafzimmer)\b|\bbei [a-zäöü]+\b", t) or re.search(r"feucht", t)) and not re.search(r"\b(draußen|wetter|morgen|übermorgen)\b", t):
         from jarvis.integrations import climate; return climate.describe(t)
     if re.search(r"hör nicht zu|hoer nicht zu|sei still|stumm", t):
-        state.put("mute_until", -1); return "Verstanden, Boss. Ich höre nicht mehr zu."
+        state.put("mute_until", -1); return "Verstanden, Chef. Ich höre nicht mehr zu."
     if re.fullmatch(r"(das war ich|ich war das|das bin ich|das war ich selbst|war ich|ich|das war doch ich)( (selber|selbst|boss|jarvis))?", t):
         from jarvis.voice import voiceid as _vi
         return ("Alles klar, dann war das deine Stimme. Ich hab sie zu deinem Profil hinzugefügt, damit ich dich nächstes Mal erkenne."
@@ -91,8 +98,8 @@ def route(text: str, device: str = 'pc'):
         name = (m.group(2) or m.group(1)).strip(); role = "familie" if m.group(1) not in ("freundin", "freund", "kumpel") else "gast_bekannt"
         if _vi.enroll_last_unknown(name, "familie" if role == "familie" else "gast"):
             return f"Alles klar, ich merk mir die Stimme von {name.capitalize()}. {'Sie' if m.group(1) in ('schwester','mama','mutter','oma','cousine','freundin','tante') else 'Er'} darf ab jetzt Allgemeines fragen{', Licht und Musik steuern' if role == 'familie' else ''}, aber nichts Privates von dir."
-        return "Ich hab in der letzten Stunde keine fremde Stimme gehört, Boss. Sag's mir direkt nachdem jemand Fremdes mit mir geredet hat."
-    if re.search(r"gast-?modus\s*(an|ein|aktivier)|besuch ist da|freunde sind da", t): __import__("jarvis.core.state", fromlist=["x"]).put("guest_mode", True); return "Gastmodus an, Boss. Ich sage am PC nichts Privates mehr laut und antworte nur dir mit privaten Sachen. Sag „Gastmodus aus“, wenn alle weg sind."
+        return "Ich hab in der letzten Stunde keine fremde Stimme gehört, Chef. Sag's mir direkt nachdem jemand Fremdes mit mir geredet hat."
+    if re.search(r"gast-?modus\s*(an|ein|aktivier)|besuch ist da|freunde sind da", t): __import__("jarvis.core.state", fromlist=["x"]).put("guest_mode", True); return "Gastmodus an, Chef. Ich sage am PC nichts Privates mehr laut und antworte nur dir mit privaten Sachen. Sag „Gastmodus aus“, wenn alle weg sind."
     if re.search(r"gast-?modus\s*(aus|beenden|deaktivier)|besuch ist weg", t): __import__("jarvis.core.state", fromlist=["x"]).put("guest_mode", False); return "Gastmodus aus. Alles wieder normal."
     if re.search(r"(lern|merk dir|trainier)\w*\s+(jetzt\s+)?(meine stimme|mich)\b|stimme (neu )?(lernen|anlernen)", t):
         from jarvis.voice import voiceid as _vi
@@ -114,16 +121,16 @@ def route(text: str, device: str = 'pc'):
         _s = __import__("jarvis.core.state", fromlist=["x"])
         bl = _s.get("call_block", {}) or {}
         if re.search(r"(welche|liste|zeig|alle)", t) and not re.search(r"\d{6,}", t):
-            return "Gesperrte Nummern: " + ", ".join(v.get("num", k) for k, v in bl.items()) + "." if bl else "Ich habe gerade keine Nummer gesperrt, Boss."
+            return "Gesperrte Nummern: " + ", ".join(v.get("num", k) for k, v in bl.items()) + "." if bl else "Ich habe gerade keine Nummer gesperrt, Chef."
         nm = re.search(r"(\+?\d[\d /-]{5,}\d)", raw)
         num = re.sub(r"\D", "", nm.group(1)) if nm else ""
         if not num:
             last = _s.get("guard_last") or {}
-            if not last or _t.time() - last.get("t", 0) > 7 * 86400: return "Welche Nummer soll ich sperren, Boss? Schreib sie einfach dazu."
+            if not last or _t.time() - last.get("t", 0) > 7 * 86400: return "Welche Nummer soll ich sperren, Chef? Schreib sie einfach dazu."
             num = re.sub(r"\D", "", last["num"])
-        if len(num) < 6: return "Die Nummer ist zu kurz, Boss."
+        if len(num) < 6: return "Die Nummer ist zu kurz, Chef."
         if mb.group(1):
-            if bl.pop(num[-9:], None) is None: return f"{num} war gar nicht gesperrt, Boss."
+            if bl.pop(num[-9:], None) is None: return f"{num} war gar nicht gesperrt, Chef."
             _s.put("call_block", bl); return f"{num} ist wieder entsperrt. Ruft sie an, meldet sich wieder der Call Guard."
         bl[num[-9:]] = {"num": num, "t": _t.time()}; _s.put("call_block", bl)
         p = _s.get("guard_pass", {}) or {}
@@ -136,9 +143,9 @@ def route(text: str, device: str = 'pc'):
         num = re.sub(r"\D", "", m.group(1) or "")
         if not num:
             last = _s.get("guard_last") or {}
-            if not last or _t.time() - last.get("t", 0) > 48 * 3600: return "Welche Nummer denn, Boss? In den letzten zwei Tagen hat mich niemand Fremdes angerufen. Sag „lass“, dann die Nummer, dann „einmal durch“."
+            if not last or _t.time() - last.get("t", 0) > 48 * 3600: return "Welche Nummer denn, Chef? In den letzten zwei Tagen hat mich niemand Fremdes angerufen. Sag „lass“, dann die Nummer, dann „einmal durch“."
             num = re.sub(r"\D", "", last["num"])
-        if len(num) < 6: return "Die Nummer ist zu kurz, Boss."
+        if len(num) < 6: return "Die Nummer ist zu kurz, Chef."
         p = _s.get("guard_pass", {}) or {}; p[num[-9:]] = _t.time() + 24 * 3600; _s.put("guard_pass", p)
         return f"Alles klar. Wenn {num} in den nächsten 24 Stunden nochmal anruft, nehme ich ab und beantworte genau eine Frage, nichts Privates. Danach lege ich auf und sag dir, was gefragt wurde."
     from jarvis.integrations import playlists as _pl
@@ -154,12 +161,12 @@ def route(text: str, device: str = 'pc'):
     if mp and device != "echo":
         hit = _pl.match(mp.group(1))
         if hit: return ("music", "play", {"query": hit[0], "uri": hit[1]}, "")
-        if re.search(r"\bmeine\b", t): return f"Die Playlist „{mp.group(1)}“ kenne ich noch nicht, Boss. Schick mir in Spotify Teilen → Link kopieren, dann merk ich sie mir. " + (_pl.listing() if _pl._all() else "")
+        if re.search(r"\bmeine\b", t): return f"Die Playlist „{mp.group(1)}“ kenne ich noch nicht, Chef. Schick mir in Spotify Teilen → Link kopieren, dann merk ich sie mir. " + (_pl.listing() if _pl._all() else "")
     m = re.search(r"spotify[- ]?(schlüssel|key|zugang\w*)\s*:?\s*([a-f0-9]{32})\s+([a-f0-9]{32})", raw, re.I)
     if m:
         from jarvis.integrations import spotapi as _sa
-        return ("✅ Spotify-Suche eingerichtet, Boss. Ab jetzt finde ich Songs auch ohne ChatGPT, und schneller. Du kannst deine Nachricht mit den Schlüsseln jetzt löschen."
-                if _sa.save_keys(m.group(2), m.group(3)) else "Die Spotify-Schlüssel funktionieren nicht, Boss. Prüf Client-ID und Secret in deiner Spotify-App.")
+        return ("✅ Spotify-Suche eingerichtet, Chef. Ab jetzt finde ich Songs auch ohne ChatGPT, und schneller. Du kannst deine Nachricht mit den Schlüsseln jetzt löschen."
+                if _sa.save_keys(m.group(2), m.group(3)) else "Die Spotify-Schlüssel funktionieren nicht, Chef. Prüf Client-ID und Secret in deiner Spotify-App.")
     from jarvis.integrations import transit as _tr
     _c = _tr.parse(t)
     if _c: return ("transit",) + _c
@@ -237,22 +244,22 @@ def route(text: str, device: str = 'pc'):
     if re.search(r"minecraft|server (läuft|online|status)", t) and re.search(r"(läuft|online|offline|status|wie geht|spieler|an)", t):
         return ("mc", "status", {}, "")
     if re.search(r"\b(gehirn|brain)\b", t) and re.search(r"(zeig|öffne|mach|starte|will|möchte)", t):
-        return ("pc", "open_url", {"url": "http://jarvis.local:8080/brain"}, "Hier ist mein Gehirn, Boss.")
+        return ("pc", "open_url", {"url": "http://jarvis.local:8080/brain"}, "Hier ist mein Gehirn, Chef.")
     if re.search(r"\b(hud|dashboard|armaturenbrett)\b", t) and re.search(r"(zeig|öffne|mach|starte)", t):
-        return ("pc", "open_url", {"url": "http://jarvis.local:8080/hud"}, "Das HUD ist offen, Boss.")
+        return ("pc", "open_url", {"url": "http://jarvis.local:8080/hud"}, "Das HUD ist offen, Chef.")
     m = re.search(r"telefon(?:lautstärke)?\s+(lauter|leiser)", t)
     if m:
         g = float(state.get("phone_gain", 1.0)); g = min(2.0, g * 1.3) if m.group(1) == "lauter" else max(0.3, g / 1.3); state.put("phone_gain", round(g, 2))
-        return "Am Telefon spreche ich jetzt " + ("lauter" if m.group(1) == "lauter" else "leiser") + ", Boss."
+        return "Am Telefon spreche ich jetzt " + ("lauter" if m.group(1) == "lauter" else "leiser") + ", Chef."
     if re.search(r"(falsch ausgelöst|das war falsch|nicht ich|fehlauslösung|hab dich nicht gerufen)", t):
-        return ("pc", "falsch", {}, "Notiert, Boss. Ich werde strenger.")
+        return ("pc", "falsch", {}, "Notiert, Chef. Ich werde strenger.")
     if re.search(r"google.*(neu anmelden|anmeldung erneuern|verbinden)", t):
-        return ("pc", "google_reauth", {}, "Ich öffne die Google-Anmeldung, Boss. Bitte im Firefox zustimmen.")
+        return ("pc", "google_reauth", {}, "Ich öffne die Google-Anmeldung, Chef. Bitte im Firefox zustimmen.")
     if re.search(r"(zeig|öffne|mach|starte).*(nachrichten|weltlage|weltkarte|world ?monitor)", t) and not re.search(r"(mail|e-mail)", t):
-        return ("pc", "news", {"on": True}, "Die Weltlage ist auf dem Schirm, Boss.")
+        return ("pc", "news", {"on": True}, "Die Weltlage ist auf dem Schirm, Chef.")
     if re.search(r"(nachrichten|weltlage|world ?monitor).*(schließ|zu|aus|beende)|(schließ|beende).*(nachrichten|weltlage)", t):
-        return ("pc", "news", {"on": False}, "Okay, Boss.")
-    if re.search(r"^diktat(\s+(an|ein|starten|beginnen))?$|diktiermodus (an|ein)", t): return ("pc", "dictation", {"on": True}, "Diktat läuft, Boss. Sag Diktat Ende, wenn du fertig bist.")
+        return ("pc", "news", {"on": False}, "Okay, Chef.")
+    if re.search(r"^diktat(\s+(an|ein|starten|beginnen))?$|diktiermodus (an|ein)", t): return ("pc", "dictation", {"on": True}, "Diktat läuft, Chef. Sag Diktat Ende, wenn du fertig bist.")
     if re.search(r"^(jarvis[, ]*)?(status|systemstatus|läuft alles)\??$", t) or re.search(r"(sag|gib|zeig)\w*.*status", t):
         return ("status", "all", {}, "")
     if re.search(r"\b(licht|lichter|lampe|lampen|beleuchtung|dimm\w*|heller|dunkler)\b", t):
@@ -260,36 +267,36 @@ def route(text: str, device: str = 'pc'):
         rooms = lights.rooms_from(t) or [lights.DEFAULT_ROOM]
         m = re.search(r"(\d{1,3})\s*(?:prozent|%)", t)
         if re.search(r"welche.*(an|aus|brennen)|was.*(licht|lampe).*(an|brennt)", t): return ("light", "status", {}, "")
-        if m: return ("light", "pct", {"rooms": rooms, "pct": int(m.group(1))}, "Erledigt, Boss.")
-        if re.search(r"\bheller\b", t): return ("light", "step", {"rooms": rooms, "delta": 25}, "Erledigt, Boss.")
-        if re.search(r"\bdunkler\b", t): return ("light", "step", {"rooms": rooms, "delta": -25}, "Erledigt, Boss.")
-        if re.search(r"\b(aus|ausschalten|ausmachen|abschalten|runter)\b|mach.*aus", t): return ("light", "off", {"rooms": rooms}, "Erledigt, Boss.")
-        if re.search(r"\b(an|ein|einschalten|anmachen|anschalten)\b|mach.*an", t): return ("light", "on", {"rooms": rooms}, "Erledigt, Boss.")
+        if m: return ("light", "pct", {"rooms": rooms, "pct": int(m.group(1))}, "Erledigt, Chef.")
+        if re.search(r"\bheller\b", t): return ("light", "step", {"rooms": rooms, "delta": 25}, "Erledigt, Chef.")
+        if re.search(r"\bdunkler\b", t): return ("light", "step", {"rooms": rooms, "delta": -25}, "Erledigt, Chef.")
+        if re.search(r"\b(aus|ausschalten|ausmachen|abschalten|runter)\b|mach.*aus", t): return ("light", "off", {"rooms": rooms}, "Erledigt, Chef.")
+        if re.search(r"\b(an|ein|einschalten|anmachen|anschalten)\b|mach.*an", t): return ("light", "on", {"rooms": rooms}, "Erledigt, Chef.")
     if re.search(r"\bwetter\b|\btemperatur\b|regnet es|brauche ich (eine )?jacke|wird es (kalt|warm|regnen)", t) and not re.search(r"(münchen|berlin|hamburg|köln|london|wien|zürich|new york|in [A-ZÄÖÜ])", text):
         from jarvis.integrations import briefing
         try: return briefing.weather_day(2 if "übermorgen" in t else 1 if "morgen" in t else 0)
-        except Exception: return "Das Wetter erreiche ich gerade nicht, Boss."
+        except Exception: return "Das Wetter erreiche ich gerade nicht, Chef."
     if re.search(r"(welche|was für|laufende?)\s+(timer|wecker|erinnerung(?:en)?)\b|timer.*(laufen|läuft)|was läuft.*(timer|wecker|erinnerung)|wann klingelt", t):
-        from jarvis.core import scheduler; return scheduler.list_jobs() if scheduler.sched else "Der Planer läuft nicht, Boss."
+        from jarvis.core import scheduler; return scheduler.list_jobs() if scheduler.sched else "Der Planer läuft nicht, Chef."
     mc = re.search(r"(timer|wecker|erinnerung(?:en)?)\b.{0,40}?\b(abbrechen|löschen|stoppen|ausschalten|entfernen|weg)\b|\b(brich|lösch\w*|stopp\w*|entfern\w*|streich\w*|cancel)\s+(?:\w+\s+){0,2}?(timer|wecker|erinnerung(?:en)?)\b", t)
     if mc:
         from jarvis.core import scheduler
         kind = "timer" if "timer" in t else "wecker" if "wecker" in t else "erinnerung"
         about = re.search(r"erinnerung(?:en)?\s+(?:an|für|zu|zum|zur|wegen)\s+(?:das |den |die |dem |der )?(.+?)(?:\s+(?:löschen|weg|entfernen|abbrechen))?(?:\s+(?:trotzdem|bitte|danke|mal))*$", t)
-        if not scheduler.sched: return "Der Planer läuft nicht, Boss."
+        if not scheduler.sched: return "Der Planer läuft nicht, Chef."
         plural = re.search(r"\b(alle|timern|wecker alle|erinnerungen)\b", t)
         if not about and not plural:
             same = [j for j in scheduler.sched.get_jobs() if j.func is scheduler.fire and j.args[1] == kind]
-            if len(same) > 1: return "Da laufen mehrere, Boss: " + scheduler.list_jobs() + " Welche soll weg? Oder sag „alle löschen“."
+            if len(same) > 1: return "Da laufen mehrere, Chef: " + scheduler.list_jobs() + " Welche soll weg? Oder sag „alle löschen“."
         n = scheduler.cancel_all(kind, about.group(1) if about else None)
         word = {"timer": "der Timer", "wecker": "der Wecker", "erinnerung": "die Erinnerung"}[kind]
-        return ("Da läuft nichts, was dazu passt, Boss." if not n else f"Erledigt, Boss, {word} ist weg." if n == 1 else f"Erledigt, Boss, {n} Stück gelöscht.")
+        return ("Da läuft nichts, was dazu passt, Chef." if not n else f"Erledigt, Chef, {word} ist weg." if n == 1 else f"Erledigt, Chef, {n} Stück gelöscht.")
     mn = re.match(r"(?:notiz|notiere|schreib (?:dir )?auf|merk dir als notiz)[:,]?\s+(.+)", t)
     if mn:
         from jarvis.brain import knowledge; return knowledge.remember("Notiz " + time.strftime("%d.%m."), mn.group(1), area="notizen")
     if re.search(r"(lies|lese|was stand|zeig)\w*.*(meine )?notizen", t):
         from jarvis.brain import knowledge; r = knowledge.search("notiz", k=4, maxchars=600)
-        return speakable(r, 400) or "Du hast keine Notizen, Boss."
+        return speakable(r, 400) or "Du hast keine Notizen, Chef."
     from jarvis.core import tasks as _tk
     mnight = re.match(r"(?:heute nacht|über nacht|nachtschicht|nachtauftrag)[:,]?\s+(.{6,})", text.strip(), re.I)
     if mnight: return _tk.add(mnight.group(1), "night")
@@ -300,12 +307,12 @@ def route(text: str, device: str = 'pc'):
     if mc2: return _tk.cancel(mc2.group(1))
     if re.search(r"wochenrückblick|wochenübersicht|rückblick auf die woche", t): return ("proactive", "weekly", {}, "")
     if re.search(r"reisemodus (aus|beenden|ende)|ich bin (wieder )?(zurück|zuhause|da)\b", t) and "reisemodus" in t:
-        from jarvis.core import state; state.put("away_until", ""); return "Reisemodus aus, Boss. Die Schule melde ich wieder."
+        from jarvis.core import state; state.put("away_until", ""); return "Reisemodus aus, Chef. Die Schule melde ich wieder."
     mrm = re.search(r"reisemodus.*?(?:bis|an)\s*(.*)", t) or re.search(r"ich bin (?:bis|im schullandheim bis)\s+(.+?)\s+(?:weg|verreist|im schullandheim)", t)
     if mrm and "reisemodus" in t:
         from jarvis.integrations import schedule; d = schedule.parse_date(mrm.group(1) or "")
-        if not d: return "Bis wann, Boss? Sag zum Beispiel: Reisemodus bis Freitag."
-        from jarvis.core import state; state.put("away_until", d.isoformat()); return f"Reisemodus an bis {schedule.spoken_date(d)}, Boss. Keine Schulmeldungen, keine Schul-Anrufe."
+        if not d: return "Bis wann, Chef? Sag zum Beispiel: Reisemodus bis Freitag."
+        from jarvis.core import state; state.put("away_until", d.isoformat()); return f"Reisemodus an bis {schedule.spoken_date(d)}, Chef. Keine Schulmeldungen, keine Schul-Anrufe."
     from jarvis.core import topics
     mbp = re.search(r"(jarvis|dein|eigene)\w*[- ]?whatsapp.*?(kopp|verbind|verknüpf).*?(\+?\d[\d\s/-]{7,})", raw, re.I) or re.search(r"(kopp|verbind|verknüpf)\w*\s+(dein|jarvis)\w*[- ]?whatsapp.*?(\+?\d[\d\s/-]{7,})", raw, re.I)
     if mbp: return ("wa", "botpair", {"phone": re.sub(r"[^\d+]", "", mbp.group(3))}, "")
@@ -315,9 +322,9 @@ def route(text: str, device: str = 'pc'):
     if re.fullmatch(r"(ist )?whatsapp (verbunden|status|da)\??", t): return ("wa", "status", {}, "")
     if re.search(r"(bestätigungs(anruf|modus|code)|verifizierungs(anruf|code)|code.?anruf)", t) and not re.search(r"\b(aus|stopp|beend)", t):
         from jarvis.core import state as _vs; _vs.put("verify_until", time.time() + 900)
-        return "Bestätigungsmodus ist an, Boss, für 15 Minuten. Der nächste Anruf auf meiner Nummer wird angenommen, ich höre still zu und schicke dir den Code."
+        return "Bestätigungsmodus ist an, Chef, für 15 Minuten. Der nächste Anruf auf meiner Nummer wird angenommen, ich höre still zu und schicke dir den Code."
     if re.search(r"bestätigungs(anruf|modus)", t):
-        from jarvis.core import state as _vs; _vs.put("verify_until", 0); return "Bestätigungsmodus ist aus, Boss."
+        from jarvis.core import state as _vs; _vs.put("verify_until", 0); return "Bestätigungsmodus ist aus, Chef."
     mvn = re.match(r"(?:schick|schicke|sende|send|mach|nimm)\w*\s+(?:mal\s+)?(?:dem\s+|der\s+|an\s+)?(.+?)\s+(?:eine\s+|ne\s+|n\s+)?(?:sprachnachricht|sprachnachi?richt|voice|audio)\w*\s*(?:auf\s+whatsapp\s*|per\s+whatsapp\s*)?[:,]?\s*(?:mit\s+|:)?\s*(.+)", raw, re.I) or re.match(r"sprachnachricht\s+an\s+(.+?)\s*[:,]\s*(.+)", raw, re.I)
     if mvn and len(mvn.group(2)) > 1: return ("wa", "voice", {"to": mvn.group(1).strip(), "text": mvn.group(2).strip()}, "")
     mwa = re.match(r"(?:schreib|schreibe|sag|sage|schick|schicke)\w*\s+(?:mal\s+)?(?:dem\s+|der\s+|an\s+)?(.+?)\s+(?:auf|per|über|bei|in)\s+whatsapp\s*[:,]?\s*(?:dass\s+|:)?\s*(.+)", raw, re.I)
@@ -348,9 +355,9 @@ def route(text: str, device: str = 'pc'):
         try:
             if ev[2]: google.create_allday(ev[0], ev[1])
             else: google.create_event(ev[0], ev[1])
-        except Exception: return "Den Kalender erreiche ich gerade nicht, Boss."
-        if ev[2]: return f"Eingetragen, Boss: {ev[0]}, {schedule.spoken_date(ev[1])}, ganztägig."
-        return f"Eingetragen, Boss: {ev[0]}, {schedule.spoken_date(ev[1].date())} um {schedule.spoken_time(ev[1].time())}."
+        except Exception: return "Den Kalender erreiche ich gerade nicht, Chef."
+        if ev[2]: return f"Eingetragen, Chef: {ev[0]}, {schedule.spoken_date(ev[1])}, ganztägig."
+        return f"Eingetragen, Chef: {ev[0]}, {schedule.spoken_date(ev[1].date())} um {schedule.spoken_time(ev[1].time())}."
     if re.search(r"\b(termin|termine)\b", t) and (re.search(r"(habe ich|stehen|steht|gibt es|welche|was für|was)", t) or re.search(r"\d{1,2}\.\s?\d{1,2}\.?|\d{1,2}\.?\s*(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)", t)) and not re.search(r"(trag|leg|erstell|lösch|streich|entfern)", t):
         from jarvis.integrations import schedule
         rng = None
@@ -383,21 +390,21 @@ def route(text: str, device: str = 'pc'):
                 if not ev and not re.search(r"\d|[a-zäöü]{3,}", q):
                     up = google.upcoming_events(3)
                     if len(up) == 1: ev = up[0]
-                    elif up: return "Welchen Termin meinst du, Boss? " + "; ".join(f"{e['title']} ({_ev_when(e)})" for e in up[:5]) + "."
-                if not ev: return "Den Termin finde ich nicht, Boss. Sag mir am besten Titel oder Uhrzeit."
+                    elif up: return "Welchen Termin meinst du, Chef? " + "; ".join(f"{e['title']} ({_ev_when(e)})" for e in up[:5]) + "."
+                if not ev: return "Den Termin finde ich nicht, Chef. Sag mir am besten Titel oder Uhrzeit."
                 return confirm.request(f"Ich würde den Termin „{ev['title']}“ am {_ev_when(ev)} löschen.", lambda: google.delete_event(ev["id"]))
             from jarvis.integrations import schedule as _sch; day = _sch.parse_date(text)
             if not day or not explicit_day(t) or len(t.split()) > 9: return None          # unklar oder komplex -> ChatGPT mit Kalender-Werkzeugen
             return f"{['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'][day.weekday()]}: " + google.speak_events(google.day_events(day)) + "."
-        except Exception as e: return "Den Kalender erreiche ich gerade nicht, Boss."
+        except Exception as e: return "Den Kalender erreiche ich gerade nicht, Chef."
     if re.search(r"\b(code|codes|bestätigungscode|verifizierungscode|einmalcode|anmeldecode|sicherheitscode|tan|otp)\b", t) and re.search(r"\b(sag|sagen|nenn|gib|schick|lies|les|wie lautet|was ist|was war|welche[rns]?|brauch|hast du|kam|gekommen|neueste|letzte|aktuelle|von|vom|kannst du)\b", t) \
             and not re.search(r"(bestätigungs(anruf|modus)|code.?anruf|voice.?cod|programmier|schreib\w* (mir )?(einen |ein )?(code|skript))", t):
         from jarvis.integrations import google
         hm = re.search(r"\b(?:von|vom|bei|für)\s+(?:der\s+|dem\s+|den\s+)?([\w.-]+)", t)
         hint = hm.group(1) if hm and hm.group(1) not in ("mir", "mich", "heute", "gerade", "eben", "mail", "email") else ""
         try: r = google.latest_code(hint, hours=24 if hint else 3)
-        except Exception: return "Gmail erreiche ich gerade nicht, Boss."
-        if not r: return f"In den letzten {'24' if hint else 'drei'} Stunden ist keine Mail mit Code{(' von ' + hint) if hint else ''} gekommen, Boss."
+        except Exception: return "Gmail erreiche ich gerade nicht, Chef."
+        if not r: return f"In den letzten {'24' if hint else 'drei'} Stunden ist keine Mail mit Code{(' von ' + hint) if hint else ''} gekommen, Chef."
         who, c, age = r; when = "gerade eben" if age < 2 else f"vor {age} Minuten" if age < 90 else f"vor {round(age / 60)} Stunden"
         if device in ("phone", "pc", "echo"): return f"Der Code von {who} lautet: " + ", ".join(" ".join(c[i:i + 3]) for i in range(0, len(c), 3)) + f". Kam {when}."
         return f"Code von {who} ({when}):\n\n{c}"
@@ -408,17 +415,17 @@ def route(text: str, device: str = 'pc'):
     if re.search(r"(was wichtiges in meinen mails|neue mails|wichtige mails|posteingang)", t):
         from jarvis.integrations import google
         try: ms = google.unread_overview(5)
-        except Exception: return "Gmail erreiche ich gerade nicht, Boss."
-        return ("Nichts Neues, Boss." if not ms else f"{len(ms)} neue Mails: " + "; ".join(f"{m['from']}, {m['subject']}" for m in ms[:3]) + ".")
+        except Exception: return "Gmail erreiche ich gerade nicht, Chef."
+        return ("Nichts Neues, Chef." if not ms else f"{len(ms)} neue Mails: " + "; ".join(f"{m['from']}, {m['subject']}" for m in ms[:3]) + ".")
     if re.search(r"briefing", t):
         from jarvis.integrations import briefing
         try: return briefing.build()
-        except Exception: return "Das Briefing klappt gerade nicht, Boss."
+        except Exception: return "Das Briefing klappt gerade nicht, Chef."
     if re.search(r"(stundenplan|unterricht|schule|ausfall|vertretung|fällt .* aus)", t) and explicit_day(t) and len(t.split()) <= 9:
         from jarvis.integrations import edupage
         from jarvis.integrations import schedule as _sch; day = _sch.parse_date(text) or (n.date() + dt.timedelta(days=1 if "morgen" in t and "übermorgen" not in t else 2 if "übermorgen" in t else 0))
         try: return edupage.summary_for(day)
-        except Exception: return "EduPage ist gerade nicht erreichbar, Boss."
+        except Exception: return "EduPage ist gerade nicht erreichbar, Chef."
     from jarvis.integrations import presence as _pr, energy as _en, wakecall as _wc
     from jarvis.core import actions as _act
     if re.search(r"^(jarvis[, ]+)?(not.?aus|notstopp|stopp alles|stop alles|halt alles|hör auf mit allem)( an| aktivieren)?$", t): return _act.halt(True)
@@ -465,9 +472,9 @@ def route(text: str, device: str = 'pc'):
         from jarvis.core import state as _st
         if want in ("alte", "die alte", "google", "normale"): _st.put("el_voice", ""); return "Okay, am Telefon wieder die alte Stimme."
         try: vs = _el.voices()
-        except Exception: return "ElevenLabs erreiche ich gerade nicht, Boss."
+        except Exception: return "ElevenLabs erreiche ich gerade nicht, Chef."
         hit = [v for v in vs if want.lower() in v["name"].lower()]
-        if not hit: return "Die Stimme finde ich nicht, Boss. Verfügbar: " + ", ".join(v["name"].split(" -")[0] for v in vs[:12]) + "."
+        if not hit: return "Die Stimme finde ich nicht, Chef. Verfügbar: " + ", ".join(v["name"].split(" -")[0] for v in vs[:12]) + "."
         _st.put("el_voice", hit[0]["id"]); return f"Erledigt, am Telefon spreche ich jetzt mit {hit[0]['name'].split(' -')[0]}."
     if re.search(r"wer hat (mir )?(geschrieben|whatsapp|auf whatsapp)|neue (whatsapp|whatsapps|nachrichten)|ungelesene (nachrichten|whatsapp)|hab(e)? ich (neue |ungelesene )?(nachrichten|whatsapp)|was (gibt'?s|gibts) neues (auf|bei) whatsapp|hat (mir )?(jemand|wer) geschrieben", t):
         return ("wainbox", device in ("phone", "pc", "echo"), {}, "")
@@ -497,14 +504,14 @@ def route(text: str, device: str = 'pc'):
         from jarvis.integrations import location as _loc
         name, addr = mpl.group(1).strip(" .").title(), mpl.group(2).strip(" .")
         try: g = _loc.geocode(addr)
-        except Exception: return "OpenStreetMap erreiche ich gerade nicht, Boss."
-        if not g: return f"Die Adresse „{addr}“ finde ich nicht, Boss."
-        _loc.add_place(name, g[0], g[1], addr=g[2]); return f"Eingetragen, Boss: „{name}“ – {g[2]}."
+        except Exception: return "OpenStreetMap erreiche ich gerade nicht, Chef."
+        if not g: return f"Die Adresse „{addr}“ finde ich nicht, Chef."
+        _loc.add_place(name, g[0], g[1], addr=g[2]); return f"Eingetragen, Chef: „{name}“ – {g[2]}."
     if re.search(r"(welche|meine|zeig\w*).{0,15}\borte\b", t):
         from jarvis.integrations import location as _loc; return _loc.list_places()
     mpl = re.search(r"(?:lösch|entfern)\w*\s+(?:den |die |das )?ort\s+(.+)$", t)
     if mpl:
-        from jarvis.integrations import location as _loc; return "Gelöscht, Boss." if _loc.remove_place(mpl.group(1).strip(" .")) else "Den Ort hab ich nicht, Boss."
+        from jarvis.integrations import location as _loc; return "Gelöscht, Chef." if _loc.remove_place(mpl.group(1).strip(" .")) else "Den Ort hab ich nicht, Chef."
     if re.search(r"\bwo bin ich\b|wie weit (bin ich|ist es) (von|bis) (zu ?hause|daheim|nach hause)", t):
         from jarvis.integrations import location as _loc; return _loc.describe("wo")
     if re.search(r"wann bin ich (zu ?hause|daheim|da)|wie lange (noch |brauch\w* ich )?(bis|nach) (nach hause|heim|zu ?hause)", t):
@@ -519,12 +526,12 @@ def route(text: str, device: str = 'pc'):
         if _s.sched: return _wc.schedule(_w)
     m = re.match(r"(?:merk dir|merke dir|speicher)[:,]? (?:dass )?(.+)", t)
     if m: return knowledge.remember(m.group(1).split()[0], m.group(1))
-    m = re.match(r"vergiss (?:alles über |das mit )?(.+)", t)
-    if m: return knowledge.forget(m.group(1))
+    m = re.match(r"vergiss (alles über )?(?:das mit |dass )?(.+)", t)
+    if m: return knowledge.forget(m.group(2)) if m.group(1) else knowledge.forget_fact(m.group(2))
     m = re.match(r"was weißt du über (.+)", t)
     if m:
         r = knowledge.search(m.group(1), k=2, maxchars=500)
-        return speakable(r, 300) or "Dazu habe ich nichts gespeichert, Boss."
+        return speakable(r, 300) or "Dazu habe ich nichts gespeichert, Chef."
     from jarvis.core import scheduler
     if scheduler.sched:
         r = scheduler.parse(text)
@@ -545,19 +552,19 @@ def _pc_intent(t: str):
     mv = re.match(r"(?:öffne|starte)\s+(\w+)\s+und\s+(?:bau|mach|schreib|erstell|änder|fix|bring|füg|ergänz|bau mir|programmier|implementier)\w*\s*(.*)", t)
     if mv and mv.group(1) not in APPS and len(t.split()) >= 5:
         task = (mv.group(0).split(" und ", 1)[1]).strip()
-        return ("pc", "voice_code", {"project": mv.group(1), "task": task}, f"Verstanden, Boss. Ich starte Codex in {mv.group(1)}.")
+        return ("pc", "voice_code", {"project": mv.group(1), "task": task}, f"Verstanden, Chef. Ich starte Codex in {mv.group(1)}.")
     wp = _workspace_plan(t)
-    if wp: return ("pc", "workspaces", {"plan": wp}, "Deine Desktops sind eingerichtet, Boss.")
+    if wp: return ("pc", "workspaces", {"plan": wp}, "Deine Desktops sind eingerichtet, Chef.")
     """('pc', action, args, antwort) -> app.py fuehrt es auf dem PC aus."""
     m = re.search(r"(?:öffne|starte|mach)\s+(?:mir\s+)?(?:den\s+|die\s+|das\s+)?(\w+)\s*(?:auf)?$", t)
-    if m and m.group(1) in APPS: return ("pc", "open_app", {"name": APPS[m.group(1)]}, "Erledigt, Boss.")
+    if m and m.group(1) in APPS: return ("pc", "open_app", {"name": APPS[m.group(1)]}, "Erledigt, Chef.")
     m = re.search(r"desktop\s+(\w+)", t)
     if m and re.search(r"(wechsel|geh|zeig|gehe|schalte|auf)", t):
         n = int(m.group(1)) if m.group(1).isdigit() else NUMS.get(m.group(1))
-        if n: return ("pc", "desktop", {"n": n}, f"Desktop {n}, Boss.")
-    if re.search(r"(nächster|rechter|nächsten) desktop", t): return ("pc", "desktop_step", {"delta": 1}, "Bitte, Boss.")
-    if re.search(r"(vorheriger|linker|vorherigen) desktop", t): return ("pc", "desktop_step", {"delta": -1}, "Bitte, Boss.")
-    if re.search(r"screenshot|bildschirmfoto", t): return ("pc", "screenshot", {"mode": "full"}, "Screenshot gemacht, Boss.")
+        if n: return ("pc", "desktop", {"n": n}, f"Desktop {n}, Chef.")
+    if re.search(r"(nächster|rechter|nächsten) desktop", t): return ("pc", "desktop_step", {"delta": 1}, "Bitte, Chef.")
+    if re.search(r"(vorheriger|linker|vorherigen) desktop", t): return ("pc", "desktop_step", {"delta": -1}, "Bitte, Chef.")
+    if re.search(r"screenshot|bildschirmfoto", t): return ("pc", "screenshot", {"mode": "full"}, "Screenshot gemacht, Chef.")
     m = re.search(r"lautstärke\s+(?:auf\s+)?(\d+)", t)
     if m: return ("pc", "volume", {"pct": int(m.group(1))}, f"Lautstärke {m.group(1)}.")
     if re.search(r"\b(lauter)\b", t): return ("pc", "volume", {"delta": 10}, "Lauter.")
@@ -566,7 +573,7 @@ def _pc_intent(t: str):
     if re.search(r"^(weiter|musik weiter|play|abspielen)$", t): return ("pc", "media", {"cmd": "play"}, "Weiter geht's.")
     if re.search(r"(nächster song|nächstes lied|skip)", t): return ("pc", "media", {"cmd": "next"}, "Nächster Titel.")
     m = re.match(r"schreib(?:e)?\s+(.+)", t)
-    if m: return ("pc", "type", {"text": m.group(1)}, "Getippt, Boss.")
+    if m: return ("pc", "type", {"text": m.group(1)}, "Getippt, Chef.")
     if re.search(r"gestensteuerung\s+(an|ein)", t): return ("pc", "gestures", {"on": True}, "Gestensteuerung ist an.")
     if re.search(r"gestensteuerung\s+aus", t): return ("pc", "gestures", {"on": False}, "Gestensteuerung ist aus.")
     return None

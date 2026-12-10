@@ -33,23 +33,23 @@ def say_pcm(text) -> bytes:
     a, _ = _to16(a * g); a = _softclip(a)
     log.info("Telefon-Ausgabe: Pegel RMS %.0f, Spitze %.0f (gain %.2f)", float(np.sqrt(np.mean(a ** 2))), float(np.abs(a).max()), g)
     return a.astype(np.int16).tobytes()
-HINT_PHRASE = {"r:kalender": "Moment, Boss, ich schaue kurz in deinen Kalender.", "r:schule": "Sekunde, ich schaue kurz in EduPage nach.", "r:mails": "Ich sehe kurz in deine Mails, Boss.",
-               "r:zuhause": "Einen Moment, Boss.", "r:system": "Ich prüfe das kurz, Boss.", "r:wissen": "Lass mich kurz nachdenken, Boss.", "r:gespraeche": "Gute Frage, Boss. Einen Moment."}
+HINT_PHRASE = {"r:kalender": "Moment, Chef, ich schaue kurz in deinen Kalender.", "r:schule": "Sekunde, ich schaue kurz in EduPage nach.", "r:mails": "Ich sehe kurz in deine Mails, Chef.",
+               "r:zuhause": "Einen Moment, Chef.", "r:system": "Ich prüfe das kurz, Chef.", "r:wissen": "Lass mich kurz nachdenken, Chef.", "r:gespraeche": "Gute Frage, Chef. Einen Moment."}
 TOOL_PHRASE = {"kalender_termine": "Ich schaue in deinen Kalender.", "kalender_eintragen": "Ich trage das gerade ein.", "stundenplan": "Ich schaue in deinen Stundenplan.", "proben_und_tests": "Ich schaue nach deinen Proben.",
                "hausaufgaben": "Ich sehe bei den Hausaufgaben nach.", "gmail_suchen": "Ich durchsuche deine Mails.", "gmail_lesen": "Ich lese die Mail kurz.", "gmail_entwurf": "Ich schreibe den Entwurf.",
                "whatsapp_vorschlagen": "Ich formuliere die Nachricht.", "whatsapp_sprachnachricht_vorschlagen": "Ich spreche die Nachricht ein.", "jarvis_befehl": "Ich kümmere mich drum.",
                "WebSearch": "Ich schaue kurz im Internet nach.", "web_search": "Ich schaue kurz im Internet nach.", "WebFetch": "Ich lese mir das kurz durch.", "web_fetch": "Ich lese mir das kurz durch."}
 GUARD_TEXT = "Hallo, hier ist Jarvis, der persönliche Assistent meines Besitzers. Ich spreche ausschließlich mit ihm. Bitte kontaktiere ihn direkt. Auf Wiederhören."
-KEEPALIVE = ["Bin gleich so weit, Boss.", "Noch einen kleinen Moment.", "Fast fertig, Boss.", "Ich bin noch dran."]
+KEEPALIVE = ["Bin gleich so weit, Chef.", "Noch einen kleinen Moment.", "Fast fertig, Chef.", "Ich bin noch dran."]
 _FILL: dict = {}
 def filler_pcm(phrase: str) -> bytes:
     """Kurze Zwischensaetze, einmal erzeugt und dann sofort abspielbar."""
     if phrase not in _FILL: _FILL[phrase] = say_pcm(phrase)
     return _FILL[phrase]
-QUICK = [(r"^(hallo|hi|hey|hey jarvis|hallo jarvis|jarvis|servus|moin|na|yo|jo|guten (morgen|tag|abend))( jarvis)?$", ["Hey Boss, was geht?", "Jo, bin da. Was brauchst du?", "Hey, ich hör dich."]),
-         (r"^(danke|dankeschön|danke dir|danke jarvis|merci|thx)$", ["Kein Ding.", "Immer gern, Boss.", "Passt schon."]),
+QUICK = [(r"^(hallo|hi|hey|hey jarvis|hallo jarvis|jarvis|servus|moin|na|yo|jo|guten (morgen|tag|abend))( jarvis)?$", ["Hey Chef, was geht?", "Jo, bin da. Was brauchst du?", "Hey, ich hör dich."]),
+         (r"^(danke|dankeschön|danke dir|danke jarvis|merci|thx)$", ["Kein Ding.", "Immer gern, Chef.", "Passt schon."]),
          (r"^(ok|okay|alles klar|gut|passt|super|cool|nice|geil)$", ["Alles klar.", "Läuft.", "Top."]),
-         (r"^(bist du (noch )?da|hörst du mich|hallo\?)$", ["Ja, bin da, Boss.", "Klar, ich hör dich."])]
+         (r"^(bist du (noch )?da|hörst du mich|hallo\?)$", ["Ja, bin da, Chef.", "Klar, ich hör dich."])]
 def quick_reply(text: str):
     import random
     t = re.sub(r"[^\wäöüß ?]", "", text.lower()).strip()
@@ -77,7 +77,7 @@ def speak_stream_to(port, text: str):
         new = _update_gain(float(np.sqrt(ss / cnt))); log.info("Telefon-Ausgabe: Satz %.1fs, Gain %.2f -> naechster %.2f", cnt / 24000, g, new)
 PHONE_SPK_THR = float(os.environ.get("PHONE_SPK_THR", 0.22))     # Telefonband: niedrigere Schwelle als am Mikro
 USE_PC = os.environ.get("PHONE_USE_PC", "0") == "1"             # optional schneller ueber PC-GPU; Standard: alles allein auf dem HP Mini
-PHONE_PROMPT = "Jarvis, Boss, Witz, Kalender, Termin, Timer, Licht, Wetter, Mails, WhatsApp, Hausaufgaben, Probe, Stundenplan."   # Woerterliste: weniger Verhoerer (Meis->Mails, Sitz->Witz)
+PHONE_PROMPT = "Jarvis, Chef, Witz, Kalender, Termin, Timer, Licht, Wetter, Mails, WhatsApp, Hausaufgaben, Probe, Stundenplan."   # Woerterliste: weniger Verhoerer (Meis->Mails, Sitz->Witz)
 def stt(pcm: bytes) -> str:
     if USE_PC:
         try:
@@ -96,7 +96,7 @@ def _short(t: str, n: int = 3, maxc: int = 380) -> str:
     return out if len(out) <= maxc else out[:maxc].rsplit(" ", 1)[0] + " …"
 
 def _send_call_recording(pcm: bytes, who: str):
-    """Aufnahme als Sprachnachricht an den Boss (WhatsApp, Jarvis-Nummer); Telegram als Reserve."""
+    """Aufnahme als Sprachnachricht an den Chef (WhatsApp, Jarvis-Nummer); Telegram als Reserve."""
     import subprocess
     try:
         a = np.frombuffer(pcm, dtype=np.int16).astype(np.float32); sec = len(a) / SR
@@ -233,7 +233,7 @@ class Call(pj.Call):
     def inbound_greeting(self):
         try: h = httpx.get(f"{CORE}/api/open", headers=TOK(), timeout=4).json().get("hint", "")
         except Exception: h = ""
-        return ("Jarvis hier, Boss. " + h) if h else "Ja, Boss?"
+        return ("Jarvis hier, Chef. " + h) if h else "Ja, Chef?"
     def answer_streamed(self, text):
         """Antwort satzweise sprechen, sobald der erste Satz fertig ist (ChatGPT streamt); lokale Antworten kommen als ein Stueck."""
         sq = queue.Queue()
@@ -253,7 +253,7 @@ class Call(pj.Call):
             try: m = sq.get(timeout=0.1)
             except queue.Empty:
                 now = time.time()
-                if not said and len(used) == 0 and now - t0 > 1.1: say(HINT_PHRASE.get(hint, "Einen Moment, Boss."))
+                if not said and len(used) == 0 and now - t0 > 1.1: say(HINT_PHRASE.get(hint, "Einen Moment, Chef."))
                 elif not said and used and now - last_talk > 7 and not self.port.speaking(): say(KEEPALIVE[keep_i % len(KEEPALIVE)]); keep_i += 1
                 if now - t0 > 125: break
                 continue
@@ -264,9 +264,9 @@ class Call(pj.Call):
             elif "s" in m: speak_stream_to(self.port, m["s"]); said = True
             elif "done" in m: final = m["done"]; break
             else: break
-        if not said: speak_stream_to(self.port, final or "Da bin ich gerade überfragt, Boss.")
+        if not said: speak_stream_to(self.port, final or "Da bin ich gerade überfragt, Chef.")
     def verify_listen(self):
-        """Bestaetigungsanruf: bis 75 s zuhoeren, Ziffern erkennen, Code per Nachricht an den Boss. Code wird NICHT ins Log geschrieben."""
+        """Bestaetigungsanruf: bis 75 s zuhoeren, Ziffern erkennen, Code per Nachricht an den Chef. Code wird NICHT ins Log geschrieben."""
         buf = []; t0 = time.time(); pressed = 0; last_chk = t0; mark = []
         DIG = {"null": "0", "zero": "0", "eins": "1", "one": "1", "zwei": "2", "two": "2", "drei": "3", "three": "3", "vier": "4", "four": "4", "fünf": "5", "five": "5",
                "sechs": "6", "six": "6", "sieben": "7", "seven": "7", "acht": "8", "eight": "8", "neun": "9", "nine": "9"}
@@ -359,8 +359,8 @@ class Call(pj.Call):
             return " ".join(segment.text.strip() for segment in segments)
         return STT.transcribe_phone(b"".join(buf)).strip()
     def guest_talk(self):
-        """Vom Boss freigegebene Nummer: Zustimmung zur Aufnahme erfragen (nur bei ausdruecklichem Ja wird aufgezeichnet,
-        § 201 StGB), GENAU EINE Frage hoeren, ohne private Daten beantworten, auflegen, Boss informieren."""
+        """Vom Chef freigegebene Nummer: Zustimmung zur Aufnahme erfragen (nur bei ausdruecklichem Ja wird aufgezeichnet,
+        § 201 StGB), GENAU EINE Frage hoeren, ohne private Daten beantworten, auflegen, Chef informieren."""
         who = getattr(self, "caller", "") or "?"; q = ""; ans = ""; self.rec_ok = False
         try:
             t1 = time.time()
@@ -436,14 +436,14 @@ class Call(pj.Call):
                     text = stt(pcm); log.info("Anrufer sagt %r", text)
                     if not text.strip(): continue
                     if re.search(r"(tschüss|auflegen|das war'?s|bis später|danke jarvis|ende)", text.lower()):
-                        self.port.speak(say_pcm("Bis später, Boss.")); self.wait_speech_done(); time.sleep(0.4); self.hang(); return
+                        self.port.speak(say_pcm("Bis später, Chef.")); self.wait_speech_done(); time.sleep(0.4); self.hang(); return
                     q = quick_reply(text)
                     if q: self.port.speak(filler_pcm(q)); log.info("Sofort-Antwort: %r", q)
                     else: self.answer_streamed(text)
                     self.wait_speech_done(barge=True); last_act = time.time()
                     if getattr(self, "barge", None): buf = list(self.barge); voiced = len(buf); silent = 0; started = True; self.barge = []
                 elif started and time.time() - last_act > 12: buf = []; voiced = 0; silent = 0; started = False
-                if time.time() - last_act > 45 and not started: self.port.speak(say_pcm("Ich lege dann mal auf, Boss.")); self.wait_speech_done(); self.hang(); return
+                if time.time() - last_act > 45 and not started: self.port.speak(say_pcm("Ich lege dann mal auf, Chef.")); self.wait_speech_done(); self.hang(); return
         except Exception as ex: log.exception("Gespraech: %s", ex)
     def wait_speech_done(self, barge=False):
         """Wartet bis Jarvis ausgesprochen hat. barge=True: Dazwischenreden (laut, 80 ms am Stueck) stoppt die Ausgabe; die Frames bleiben als Satzanfang erhalten."""
@@ -465,7 +465,7 @@ class Acc(pj.Account):
         c = Call(self, prm.callId); ci = c.getInfo(); caller = re.sub(r"[^0-9+]", "", ci.remoteUri.split("@")[0]) or ci.remoteUri
         log.info("Eingehender Anruf von %s", ci.remoteUri); CALLS.append(c)
         from jarvis.core import state as _st
-        if time.time() < float(_st.get("verify_until", 0) or 0):          # Bestaetigungsmodus (z. B. WhatsApp-Anruf mit Code): annehmen, zuhoeren, Code an den Boss
+        if time.time() < float(_st.get("verify_until", 0) or 0):          # Bestaetigungsmodus (z. B. WhatsApp-Anruf mit Code): annehmen, zuhoeren, Code an den Chef
             log.info("Bestaetigungsmodus: nehme Anruf an"); c.verify = True; op = pj.CallOpParam(); op.statusCode = 200; c.answer(op); return
         digits = re.sub(r"\D", "", caller)
         if len(digits) >= 6 and digits[-9:] in (_st.get("call_block", {}) or {}):   # gesperrt: nicht abnehmen, nicht melden
@@ -498,7 +498,7 @@ def start():
     acc = Acc(); acc.create(ac)
 
 def _owner_call():
-    """Laufendes Gespraech mit dem Boss (nicht Call Guard, nicht Bestaetigungsanruf)."""
+    """Laufendes Gespraech mit dem Chef (nicht Call Guard, nicht Bestaetigungsanruf)."""
     for c in CALLS:
         try:
             if c.active and c.port and not c.ringing_done and not getattr(c, "guard", False) and not getattr(c, "verify", False): return c
@@ -591,7 +591,7 @@ class H(http.server.BaseHTTPRequestHandler):
             num = re.sub(r"[^0-9+]", "", d["number"]); c = Call(acc, greeting=d.get("message"), hangup_after=d.get("hangup_after", False)); CALLS.append(c)
             op = pj.CallOpParam(True); c.makeCall(f"sip:{num}@{REG}", op); out = {"ok": True}
         elif self.path == "/status": out = {"reg": acc.getInfo().regStatusText, "calls": len([c for c in CALLS if c.active]), "owner_call": bool(_owner_call())}
-        elif self.path == "/say":                       # waehrend des Gespraechs mit dem Boss etwas sagen (z. B. zu einem WhatsApp-Bild)
+        elif self.path == "/say":                       # waehrend des Gespraechs mit dem Chef etwas sagen (z. B. zu einem WhatsApp-Bild)
             c = _owner_call()
             if c and c.port and d.get("text"):
                 try:

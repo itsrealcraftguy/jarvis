@@ -52,14 +52,14 @@ class NoticeContext(unittest.IsolatedAsyncioTestCase):
 
     async def test_short_whatsapp_reaction_includes_own_notice(self):
         notice_context.record("whatsapp", WARNING, "disk-warning")
-        respond = AsyncMock(return_value=("Das Laufwerk ist fast voll, Boss.", None))
+        respond = AsyncMock(return_value=("Das Laufwerk ist fast voll, Chef.", None))
         send = Mock()
         with patch.object(app.codex_bridge, "ask", respond), patch.object(whatsapp, "bot_text", send):
             await app.wa_in({"jid": "owner", "text": "oh no"})
         prompt = respond.await_args.args[0]
         self.assertIn(WARNING, prompt)
-        self.assertIn("Boss: oh no", prompt)
-        self.assertEqual(send.call_args.args, ("Das Laufwerk ist fast voll, Boss.", "owner"))
+        self.assertIn("Chef: oh no", prompt)
+        self.assertEqual(send.call_args.args, ("Das Laufwerk ist fast voll, Chef.", "owner"))
 
     def test_older_quoted_notice_wins_over_latest(self):
         with patch.object(notice_context.time, "time", return_value=100_000):

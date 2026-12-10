@@ -43,7 +43,7 @@ def candidates():
             def fn(m=m):
                 body = "Hallo,\n\nich wollte kurz nachfragen, ob meine Nachricht angekommen ist und ob es dazu schon etwas Neues gibt.\n\nViele Grüße"
                 google.reply_draft({"from": m["to"], "subject": m["subject"], "msgid": m["msgid"], "thread": m["thread"]}, body)
-                return "Der Entwurf liegt in Gmail, Boss. Gesendet habe ich nichts."
+                return "Der Entwurf liegt in Gmail, Chef. Gesendet habe ich nichts."
             c.append(("mail:" + m["thread"], f"Auf deine Mail an {who} mit dem Betreff {m['subject']} kam seit {m['days']} Tagen keine Antwort. Soll ich einen Nachfass-Entwurf schreiben?", fn))
     except Exception as e: log.warning("mails: %s", str(e)[:100])
     try:
@@ -56,7 +56,7 @@ def candidates():
                 confirm._pending["fn"] = None
                 return f() if f else q
             when = "heute" if d == dt.date.today() else "morgen"
-            c.append((f"bday:{d}:{name}", f"{name} hat {when} Geburtstag, Boss. Soll ich {name} {'gleich' if when == 'heute' else 'morgen um neun'} in deinem Namen auf WhatsApp gratulieren? („{whatsapp.birthday_text(name)}“)", fnb))
+            c.append((f"bday:{d}:{name}", f"{name} hat {when} Geburtstag, Chef. Soll ich {name} {'gleich' if when == 'heute' else 'morgen um neun'} in deinem Namen auf WhatsApp gratulieren? („{whatsapp.birthday_text(name)}“)", fnb))
     except Exception as e: log.warning("bday: %s", str(e)[:100])
     try:
         today = dt.date.today(); end = today + dt.timedelta(days=3)
@@ -98,11 +98,11 @@ def phone_hint() -> str:
 # ---------- Nachtschicht ----------
 def add_night(task: str) -> str:
     q = state.get("night_q", []); q.append({"t": task.strip(), "ts": time.time()}); state.put("night_q", q)
-    return f"Gemerkt, Boss. Ich arbeite das heute Nacht ab und melde mich morgen früh. Aktuell {len(q)} Aufgabe{'n' if len(q) != 1 else ''} in der Nachtschicht."
+    return f"Gemerkt, Chef. Ich arbeite das heute Nacht ab und melde mich morgen früh. Aktuell {len(q)} Aufgabe{'n' if len(q) != 1 else ''} in der Nachtschicht."
 def list_night() -> str:
     q = state.get("night_q", [])
-    return "Die Nachtschicht ist leer, Boss." if not q else "In der Nachtschicht: " + "; ".join(x["t"] for x in q) + "."
-def clear_night() -> str: state.put("night_q", []); return "Nachtschicht geleert, Boss."
+    return "Die Nachtschicht ist leer, Chef." if not q else "In der Nachtschicht: " + "; ".join(x["t"] for x in q) + "."
+def clear_night() -> str: state.put("night_q", []); return "Nachtschicht geleert, Chef."
 
 async def night_run():
     from jarvis.brain import codex_bridge
@@ -129,7 +129,7 @@ def night_summary() -> str:
 async def weekly_text() -> str:
     from jarvis.integrations import schedule, google
     today = dt.date.today(); a = today + dt.timedelta(days=1) if today.weekday() == 6 else today + dt.timedelta(days=7 - today.weekday()); b = a + dt.timedelta(days=6)
-    p = ["Wochenrückblick, Boss."]
+    p = ["Wochenrückblick, Chef."]
     s = stats(); n = s.get("cmd", 0)
     if n: p.append(f"Diese Woche habe ich {n} Befehle erledigt, davon {n - s.get('ai', 0)} direkt und {s.get('ai', 0)} mit Nachdenken.")
     for label, f in (("Termine", lambda: schedule.appointments_text(a, b)), ("Proben", lambda: ""), ("Hausaufgaben", schedule.homework_text)):

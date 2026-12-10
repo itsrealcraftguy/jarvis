@@ -1,6 +1,6 @@
 """Aktionsprotokoll + Not-Aus.
 - Jede echte Aktion (WhatsApp gesendet, Termin, Licht, Mail, Anruf, Status, Profilbild ...) landet in actions.jsonl (30 Tage).
-- Not-Aus: blockiert alles, was Jarvis VON SICH AUS tut (Meldungen, geplante Nachrichten, Anrufe, Status). Direkte Befehle des Boss gehen weiter.
+- Not-Aus: blockiert alles, was Jarvis VON SICH AUS tut (Meldungen, geplante Nachrichten, Anrufe, Status). Direkte Befehle des Chefs gehen weiter.
 install() haengt sich beim Start um die betroffenen Funktionen."""
 import json, logging, time, datetime as dt
 from jarvis.core import state
@@ -11,8 +11,8 @@ F = DATA / "actions.jsonl"
 def halted() -> bool: return bool(state.get("halt", False))
 def halt(on: bool) -> str:
     state.put("halt", bool(on)); log("Not-Aus", "an" if on else "aus")
-    return ("🛑 Not-Aus an, Boss. Ich mache nichts mehr von mir aus: keine Meldungen, keine geplanten Nachrichten, keine Anrufe, kein Status. "
-            "Auf deine Befehle höre ich weiter. Sag „Not-Aus aus“, wenn ich wieder loslegen soll.") if on else "✅ Not-Aus aufgehoben, Boss. Ich bin wieder voll da."
+    return ("🛑 Not-Aus an, Chef. Ich mache nichts mehr von mir aus: keine Meldungen, keine geplanten Nachrichten, keine Anrufe, kein Status. "
+            "Auf deine Befehle höre ich weiter. Sag „Not-Aus aus“, wenn ich wieder loslegen soll.") if on else "✅ Not-Aus aufgehoben, Chef. Ich bin wieder voll da."
 
 def log(kind: str, desc: str):
     try:
@@ -34,7 +34,7 @@ def prune():
 def today_text(spoken: bool = False) -> str:
     start = dt.datetime.combine(dt.date.today(), dt.time.min).timestamp()
     L = [x for x in entries(1) if x["ts"] >= start]
-    if not L: return "Heute hab ich noch nichts von mir aus erledigt, Boss." + (" (Not-Aus ist an.)" if halted() else "")
+    if not L: return "Heute hab ich noch nichts von mir aus erledigt, Chef." + (" (Not-Aus ist an.)" if halted() else "")
     if spoken:
         from collections import Counter
         c = Counter(x["k"] for x in L)

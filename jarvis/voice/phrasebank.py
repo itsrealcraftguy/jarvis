@@ -6,17 +6,17 @@ from jarvis.core.config import DATA
 from jarvis.voice import tts
 log = logging.getLogger("jarvis.phrasebank")
 D = DATA / "phrasebank"; D.mkdir(exist_ok=True)
-FIXED = ["Einen Moment, Boss.", "Ja, Boss?", "Ich höre, Boss.", "Bis später, Boss.", "Ich lege dann mal auf, Boss.", "Jarvis hier, Boss.", "Erledigt, Boss.", "Bitte, Boss.", "Okay, Boss.", "Verstanden, Boss. Ich höre nicht mehr zu.", "Pausiert.", "Weiter geht's.", "Lauter.", "Leiser.", "Nächster Titel.", "Screenshot gemacht, Boss.",
-         "Getippt, Boss.", "Gestensteuerung ist an.", "Gestensteuerung ist aus.", "Dein Minecraft-Server ist aktuell offline, Boss.", "Abgebrochen, Boss.", "Gelöscht, Boss.", "Das HUD ist offen, Boss.",
-         "Dein PC ist gerade nicht verbunden.", "Die Echo ist gerade nicht verbunden, Boss.", "Gemerkt, Boss."] + [f"Desktop {n}, Boss." for n in range(1, 9)] + [f"Lautstärke {n}." for n in (10, 20, 30, 40, 50, 60, 70, 80, 90, 100)]
+FIXED = ["Einen Moment, Chef.", "Ja, Chef?", "Ich höre, Chef.", "Bis später, Chef.", "Ich lege dann mal auf, Chef.", "Jarvis hier, Chef.", "Erledigt, Chef.", "Bitte, Chef.", "Okay, Chef.", "Verstanden, Chef. Ich höre nicht mehr zu.", "Pausiert.", "Weiter geht's.", "Lauter.", "Leiser.", "Nächster Titel.", "Screenshot gemacht, Chef.",
+         "Getippt, Chef.", "Gestensteuerung ist an.", "Gestensteuerung ist aus.", "Dein Minecraft-Server ist aktuell offline, Chef.", "Abgebrochen, Chef.", "Gelöscht, Chef.", "Das HUD ist offen, Chef.",
+         "Dein PC ist gerade nicht verbunden.", "Die Echo ist gerade nicht verbunden, Chef.", "Gemerkt, Chef."] + [f"Desktop {n}, Chef." for n in range(1, 9)] + [f"Lautstärke {n}." for n in (10, 20, 30, 40, 50, 60, 70, 80, 90, 100)]
 def _w(n: int) -> str: return num2words(n, lang="de")
 def _keys():
     """key -> zu sprechender Text"""
     k = {}
     for t in FIXED: k["f_" + re.sub(r"\W+", "_", t.lower())[:60]] = t
     for h in range(0, 24):
-        k[f"h{h:02d}"] = f"Es ist {_w(h)} Uhr,"; k[f"H{h:02d}"] = f"Es ist {_w(h)} Uhr, Boss."
-    for m in range(1, 60): k[f"m{m:02d}"] = f"{_w(m)}, Boss."
+        k[f"h{h:02d}"] = f"Es ist {_w(h)} Uhr,"; k[f"H{h:02d}"] = f"Es ist {_w(h)} Uhr, Chef."
+    for m in range(1, 60): k[f"m{m:02d}"] = f"{_w(m)}, Chef."
     return k
 def _path(key): return D / f"{key}.pcm"
 def _text_key(text: str): return "f_" + re.sub(r"\W+", "_", text.lower())[:60]
@@ -28,7 +28,7 @@ def _trim(pcm: bytes) -> bytes:
 def _gpath(key): return D / f"{key}.g.pcm"
 async def build(max_gemini: int = 3):
     import datetime as _dt
-    if _dt.datetime.now().hour < 21: max_gemini = 0         # tagsueber kein Charon-Verbrauch: Kontingent gehoert dem Boss
+    if _dt.datetime.now().hour < 21: max_gemini = 0         # tagsueber kein Charon-Verbrauch: Kontingent gehoert dem Chef
     """1) fehlende Clips sofort mit Edge (Notloesung), 2) Clips mit Charon (Gemini) - korrekte deutsche Aussprache; stoppt bei erstem Tageslimit."""
     keys = _keys()
     for k, t in keys.items():
@@ -48,9 +48,9 @@ def _load(k, g=False):
     p = _gpath(k) if g else _path(k); return p.read_bytes() if p.exists() else None
 def keys_for(text: str):
     """Schluessel der Bausteine fuer diesen Antworttext (oder None)."""
-    t = text.strip(); m = re.fullmatch(r"Es ist (\d{1,2}) Uhr (\d{1,2}), Boss\.", t)
+    t = text.strip(); m = re.fullmatch(r"Es ist (\d{1,2}) Uhr (\d{1,2}), Chef\.", t)
     if m: return [f"h{int(m.group(1)):02d}", f"m{int(m.group(2)):02d}"]
-    m = re.fullmatch(r"Es ist (\d{1,2}) Uhr, Boss\.", t)
+    m = re.fullmatch(r"Es ist (\d{1,2}) Uhr, Chef\.", t)
     if m: return [f"H{int(m.group(1)):02d}"]
     k = _text_key(t); return [k] if k in _keys() else None
 def _qpath(key): return D / f"{key}.q.pcm"

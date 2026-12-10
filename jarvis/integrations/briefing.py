@@ -10,7 +10,7 @@ def weather() -> str:
     return f"{WMO.get(r['weathercode'][0], 'wechselhaft')}, zwischen {round(r['temperature_2m_min'][0])} und {round(r['temperature_2m_max'][0])} Grad, Regenwahrscheinlichkeit {r['precipitation_probability_max'][0]} Prozent"
 def build() -> str:
     from jarvis.integrations import google, edupage
-    n = dt.datetime.now(TZ); parts = [f"Guten Morgen Boss. Heute ist {['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'][n.weekday()]} der {n.day}. {['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'][n.month-1]}."]
+    n = dt.datetime.now(TZ); parts = [f"Guten Morgen Chef. Heute ist {['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'][n.weekday()]} der {n.day}. {['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'][n.month-1]}."]
     try: parts.append("Wetter: " + weather() + ".")
     except Exception: parts.append("Das Wetter konnte ich nicht abrufen.")
     try:

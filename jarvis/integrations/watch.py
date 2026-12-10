@@ -17,10 +17,10 @@ def _save(L): state.put("watches", L)
 
 def add(kind: str, target: str, cond: str = "", label: str = "") -> str:
     L = all_()
-    if any(w["kind"] == kind and w["target"] == target and w.get("cond", "") == cond for w in L): return "Das beobachte ich schon, Boss."
+    if any(w["kind"] == kind and w["target"] == target and w.get("cond", "") == cond for w in L): return "Das beobachte ich schon, Chef."
     w = {"id": max([x["id"] for x in L] + [0]) + 1, "kind": kind, "target": target, "cond": cond, "label": label or target, "last": None, "t": time.time()}
     try: w["last"] = _current(w)
-    except Exception as e: return f"Das kann ich gerade nicht abrufen, Boss ({str(e)[:60]})."
+    except Exception as e: return f"Das kann ich gerade nicht abrufen, Chef ({str(e)[:60]})."
     L.append(w); _save(L)
     first = {"minecraft": f"Aktuell ist Minecraft {w['last']}.", "github": f"Aktuelles Release: {w['last']}."}.get(kind, "")
     return f"👀 Beobachte ich ab jetzt (Nr. {w['id']}): {w['label']}" + (f", Bedingung: {cond}" if cond else "") + f". {first}".rstrip() + " Ich sag Bescheid."
@@ -28,11 +28,11 @@ def add(kind: str, target: str, cond: str = "", label: str = "") -> str:
 def remove(ref: str) -> str:
     L = all_(); keep = [w for w in L if not (str(w["id"]) == ref.strip() or ref.lower() in w["label"].lower())]
     _save(keep); n = len(L) - len(keep)
-    return f"Okay, {n} Überwachung{'en' if n != 1 else ''} beendet." if n else "Die finde ich nicht, Boss."
+    return f"Okay, {n} Überwachung{'en' if n != 1 else ''} beendet." if n else "Die finde ich nicht, Chef."
 
 def describe() -> str:
     L = all_()
-    if not L: return "Ich beobachte gerade nichts für dich, Boss."
+    if not L: return "Ich beobachte gerade nichts für dich, Chef."
     return "👀 Ich beobachte:\n" + "\n".join(f"{w['id']}. {w['label']}" + (f" (wenn: {w['cond']})" if w.get("cond") else "") for w in L)
 
 def _current(w) -> str:
@@ -49,7 +49,7 @@ def _current(w) -> str:
 def _cond_met(w, text: str):
     import asyncio
     from jarvis.brain import codex_bridge
-    p = (f"Webseite (Auszug): {text[:3500]}\n\nBedingung des Boss: „{w['cond']}“. Ist sie JETZT erfüllt? "
+    p = (f"Webseite (Auszug): {text[:3500]}\n\nBedingung des Chefs: „{w['cond']}“. Ist sie JETZT erfüllt? "
          "Antworte NUR mit JSON: {\"erfuellt\": true/false, \"kurz\": \"ein Satz mit dem relevanten Wert, z. B. Preis jetzt 39,99 €\"}")
     out, _ = asyncio.run(codex_bridge.ask(p, context="", effort="low"))
     j = json.loads(re.search(r"\{.*\}", out, re.S).group(0)); return bool(j.get("erfuellt")), j.get("kurz", "")

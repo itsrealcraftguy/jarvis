@@ -11,7 +11,7 @@ class CodexEvents(unittest.IsolatedAsyncioTestCase):
 
         commentary = {"type": "agentMessage", "id": "c", "phase": "commentary", "text": "Intern."}
         answer = {"type": "agentMessage", "id": "a", "phase": "final_answer",
-                  "text": "Der Rechner ist bereit. Alles läuft, Boss."}
+                  "text": "Der Rechner ist bereit. Alles läuft, Chef."}
         server = AsyncMock()
         server.events = [event("item/started", item=commentary)]
         server.receive.side_effect = [
@@ -20,7 +20,7 @@ class CodexEvents(unittest.IsolatedAsyncioTestCase):
             event("item/started", item={"type": "mcpToolCall", "tool": "pc_status"}),
             event("item/started", item=answer),
             event("item/agentMessage/delta", itemId="a", delta="Der Rechner ist bere"),
-            event("item/agentMessage/delta", itemId="a", delta="it. Alles läuft, Boss."),
+            event("item/agentMessage/delta", itemId="a", delta="it. Alles läuft, Chef."),
             event("item/completed", item=answer),
             event("turn/completed", turn={"status": "completed"}),
         ]
@@ -28,7 +28,7 @@ class CodexEvents(unittest.IsolatedAsyncioTestCase):
         tool = AsyncMock()
         self.assertEqual(await bridge._read_turn(server, sentence, tool), answer["text"])
         self.assertEqual([call.args[0] for call in sentence.await_args_list],
-                         ["Der Rechner ist bereit.", "Alles läuft, Boss."])
+                         ["Der Rechner ist bereit.", "Alles läuft, Chef."])
         tool.assert_awaited_once_with("pc_status")
 
     async def test_failed_turn_is_not_reported_as_success(self):

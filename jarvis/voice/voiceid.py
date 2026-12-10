@@ -1,14 +1,14 @@
 """Stimmerkennung auf dem Server (WeSpeaker ResNet34, ONNX, CPU, ~0,1 s). Nichts geht ins Internet.
-- Boss-Profil lernt nebenbei: Saetze aus vertrauenswuerdigen Quellen (seine App, sein Handy am Telefon) fliessen ein,
+- Chef-Profil lernt nebenbei: Saetze aus vertrauenswuerdigen Quellen (seine App, sein Handy am Telefon) fliessen ein,
   solange sie sicher zu ihm passen (Anfangsphase: die ersten Saetze bauen das Profil auf).
-- Weitere Personen (z. B. Schwester) mit Rolle "familie" - nur nach Bestaetigung durch den Boss.
+- Weitere Personen (z. B. Schwester) mit Rolle "familie" - nur nach Bestaetigung durch den Chef.
 - identify(pcm) -> {"name", "role": boss|familie|gast, "score"}"""
 import json, threading, time
 from pathlib import Path
 import numpy as np
 D = Path("/var/lib/jarvis/voiceid"); MODEL = D / "wespeaker_resnet34.onnx"; PROF = D / "profiles.json"
-BOSS_MIN = 6            # so viele Saetze braucht das Boss-Profil, bevor es entscheidet
-TH_BOSS = 0.50          # ab hier ist es der Boss (wird unten aus den Daten feinjustiert)
+BOSS_MIN = 6            # so viele Saetze braucht das Chef-Profil, bevor es entscheidet
+TH_BOSS = 0.50          # ab hier ist es der Chef (wird unten aus den Daten feinjustiert)
 TH_LEARN = 0.62         # nur sehr sichere Treffer verfeinern das Profil weiter
 TH_OTHER = 0.50
 _S = None; _L = threading.Lock()
@@ -78,7 +78,7 @@ def _score(p, e) -> float:
 
 def boss_ready() -> bool: return len((_load().get("boss") or {}).get("embs", [])) >= BOSS_MIN
 
-# ---- Lernen NUR auf Ansage des Boss ("lern meine Stimme"), 10 Minuten lang ----
+# ---- Lernen NUR auf Ansage des Chefs ("lern meine Stimme"), 10 Minuten lang ----
 LEARN_WIN = 600
 SENTENCES = ["Morgen fahre ich mit der S-Bahn nach München.", "Nach der Schule spiele ich gern Minecraft mit meinen Freunden.",
              "Jarvis, wie wird das Wetter am Wochenende?", "Ich hätte heute Abend richtig Lust auf Pizza.",
@@ -101,7 +101,7 @@ def _prune(p) -> int:
     p["embs"] = [e for e, k in zip(p["embs"], keep) if k]; return len(p["embs"])
 
 def identify(pcm16: bytes, trusted: bool = False) -> dict:
-    """trusted = Quelle gehoert sicher dem Boss (seine App/sein Handy) -> darf das Boss-Profil aufbauen/verfeinern."""
+    """trusted = Quelle gehoert sicher dem Chef (seine App/sein Handy) -> darf das Chef-Profil aufbauen/verfeinern."""
     e = embed(pcm16)
     if e is None: return {"name": None, "role": "unbekannt", "score": None, "reason": "zu kurz"}
     P = _load(); boss = P.get("boss")
@@ -110,7 +110,7 @@ def identify(pcm16: bytes, trusted: bool = False) -> dict:
         from jarvis.core import state as _s; _s.put("voice_learn_until", time.time() + LEARN_WIN)          # jedes Stueck verlaengert das Fenster
         if n >= BOSS_MIN: _stop_learning(); return {"name": "boss", "role": "boss", "score": None, "learned_now": True}
         return {"name": "boss", "role": "boss", "score": None, "learning": n}
-    if not boss or len(boss["embs"]) < BOSS_MIN:                            # noch kein Profil: wie bisher (alle = Boss), aber NICHTS lernen
+    if not boss or len(boss["embs"]) < BOSS_MIN:                            # noch kein Profil: wie bisher (alle = Chef), aber NICHTS lernen
         return {"name": "boss", "role": "boss", "score": None, "no_profile": True}
     sb = _score(boss, e)
     best = ("boss", "boss", sb)
@@ -126,7 +126,7 @@ def identify(pcm16: bytes, trusted: bool = False) -> dict:
         return {"name": best[0], "role": best[1], "score": round(best[2], 3), "boss_score": round(sb, 3)}
     return {"name": None, "role": "gast", "score": round(sb, 3)}
 
-# ---- unbekannte Stimmen merken, damit der Boss sie benennen kann ----
+# ---- unbekannte Stimmen merken, damit der Chef sie benennen kann ----
 _LAST_UNKNOWN = {"e": None, "t": 0.0}
 def remember_unknown(pcm16: bytes):
     e = embed(pcm16)
@@ -135,7 +135,7 @@ def enroll_last_unknown(name: str, role: str = "familie") -> bool:
     if _LAST_UNKNOWN["e"] is None or time.time() - _LAST_UNKNOWN["t"] > 3600: return False
     P = _load(); _update(P, name.strip().lower(), role, _LAST_UNKNOWN["e"]); _save(P); return True
 def enroll_last_unknown_as_boss() -> bool:
-    """'Das war ich': die zuletzt als fremd eingestufte Stimme gehoert doch dem Boss -> ins Boss-Profil."""
+    """'Das war ich': die zuletzt als fremd eingestufte Stimme gehoert doch dem Chef -> ins Chef-Profil."""
     if _LAST_UNKNOWN["e"] is None or time.time() - _LAST_UNKNOWN["t"] > 3600: return False
     P = _load()
     if "boss" not in P: return False

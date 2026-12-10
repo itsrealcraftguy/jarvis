@@ -44,14 +44,14 @@ def run(codex: str, project: str, task: str):
             completed = subprocess.run(command, cwd=project, env=env, stdin=subprocess.DEVNULL)
         except OSError as error:
             print(f"Codex konnte nicht starten: {error}", flush=True)
-            notify(f"Boss, Codex konnte in {name} nicht starten.")
+            notify(f"Chef, Codex konnte in {name} nicht starten.")
             return 1
         if completed.returncode:
-            notify(f"Boss, Codex konnte den Auftrag in {name} nicht abschließen. Details stehen im Terminal.")
+            notify(f"Chef, Codex konnte den Auftrag in {name} nicht abschließen. Details stehen im Terminal.")
             return completed.returncode
         summary = result.read_text().strip() if result.is_file() else ""
         short = summary.splitlines()[0][:300] if summary else ""
-        notify(f"Boss, Codex ist in {name} fertig. {short}".strip())
+        notify(f"Chef, Codex ist in {name} fertig. {short}".strip())
         return 0
 
 

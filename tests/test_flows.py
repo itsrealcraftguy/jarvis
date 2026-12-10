@@ -40,7 +40,7 @@ class ConfirmTests(TempState):
     def test_nein_bricht_ab(self):
         calls = []
         confirm.request("Test.", lambda: calls.append(1))
-        self.assertEqual(confirm.handle("nein"), "Abgebrochen, Boss.")
+        self.assertEqual(confirm.handle("nein"), "Abgebrochen, Chef.")
         self.assertEqual(calls, [])
 
     def test_abgelaufen(self):
@@ -53,7 +53,7 @@ class ConfirmTests(TempState):
         sent = []
         confirm.request("WhatsApp an Max: „Hi“.", lambda: sent.append(1), meta={"kind": "wa", "name": "Max"})
         self.assertIn("schreib lieber", confirm.handle("ne"))
-        self.assertEqual(confirm.handle("gar nicht"), "Alles klar, Boss, ich schreibe nichts.")
+        self.assertEqual(confirm.handle("gar nicht"), "Alles klar, Chef, ich schreibe nichts.")
         self.assertEqual(sent, [])
 
 
@@ -63,14 +63,14 @@ class WhatsAppEditTests(TempState):
 
     def test_schreib_lieber_ersetzt_text(self):
         self._propose()
-        with mock.patch.object(W, "resolve_name", return_value=("Max", "4900@s.whatsapp.net")), mock.patch.object(W, "send", return_value="Gesendet, Boss.") as snd:
-            self.assertEqual(W.edit_pending("schreib lieber: Bin gleich da"), "Gesendet, Boss.")
+        with mock.patch.object(W, "resolve_name", return_value=("Max", "4900@s.whatsapp.net")), mock.patch.object(W, "send", return_value="Gesendet, Chef.") as snd:
+            self.assertEqual(W.edit_pending("schreib lieber: Bin gleich da"), "Gesendet, Chef.")
             snd.assert_called_once_with("4900@s.whatsapp.net", "Bin gleich da")
         self.assertIsNone(confirm._pending["fn"])
 
     def test_nach_ne_noch_aenderbar(self):
         self._propose(); confirm.handle("ne")
-        with mock.patch.object(W, "resolve_name", return_value=("Max", "x")), mock.patch.object(W, "send", return_value="Gesendet, Boss.") as snd:
+        with mock.patch.object(W, "resolve_name", return_value=("Max", "x")), mock.patch.object(W, "send", return_value="Gesendet, Chef.") as snd:
             W.edit_pending("lieber Komme später")
             snd.assert_called_once_with("x", "Komme später")
 

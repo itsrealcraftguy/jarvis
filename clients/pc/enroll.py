@@ -24,5 +24,5 @@ def main(mode):
     print("Hochgeladen. Berechne Sprecherprofil ...")
     tv = os.path.expanduser("~/jarvis-pc/tv/bin/python"); subprocess.run(["systemctl", "--user", "stop", "jarvis-speaker"])
     subprocess.run([tv, os.path.expanduser("~/jarvis-pc/app/speaker_service.py"), "--enroll", f"{OUT}/pos", f"{OUT}/free"]); subprocess.run(["systemctl", "--user", "start", "jarvis-speaker"])
-    print("Fertig. Danke, Boss. (Positivtest: wake_pos_eval.py im app-Ordner)")
+    print("Fertig. Danke, Chef. (Positivtest: wake_pos_eval.py im app-Ordner)")
 if __name__ == "__main__": main(sys.argv[1] if len(sys.argv) > 1 else "all")

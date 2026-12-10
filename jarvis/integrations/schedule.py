@@ -138,7 +138,7 @@ def exams_text(days=240) -> str:
     try: items += [(d, n) for d, n, t in _gcal_events(dt.date.today(), dt.date.today() + dt.timedelta(days=days)) if EXAM.search(n)]
     except Exception: pass
     items = sorted(set(items))
-    if not items: return "Aktuell ist in EduPage und im Kalender keine Probe und kein Test eingetragen, Boss. Sobald eine eingetragen wird, sage ich dir Bescheid."
+    if not items: return "Aktuell ist in EduPage und im Kalender keine Probe und kein Test eingetragen, Chef. Sobald eine eingetragen wird, sage ich dir Bescheid."
     return "Das steht an: " + "; ".join(f"{spoken_date(d)}: {n}" for d, n in items[:6]) + "."
 
 def appointments_text(a: dt.date, b: dt.date) -> str:
@@ -147,13 +147,13 @@ def appointments_text(a: dt.date, b: dt.date) -> str:
     except Exception: pass
     items = sorted(set(items), key=lambda x: (x[0], x[2] or dt.time.min))
     label = spoken_date(a) if a == b else f"vom {a.day}. {MON[a.month-1]} bis {b.day}. {MON[b.month-1]}"
-    if not items: return f"Für {label} stehen keine Termine an, Boss."
+    if not items: return f"Für {label} stehen keine Termine an, Chef."
     return (label[0].upper() + label[1:] if a != b else label) + ": " + "; ".join(f"{spoken_date(d) if a != b else ''}{' ' if a != b else ''}{(spoken_time(t) + ' ') if t else ''}{n}".strip() for d, n, t in items[:8]) + "."
 
 def homework_text() -> str:
     from jarvis.integrations.schoolhelp import homework_items
     items = homework_items()
-    if not items: return "Es sind keine offenen Hausaufgaben eingetragen, Boss."
+    if not items: return "Es sind keine offenen Hausaufgaben eingetragen, Chef."
     return "Offene Hausaufgaben: " + "; ".join(f"bis {spoken_date(d)}: {t}" for d, t in items[:6]) + "."
 
 

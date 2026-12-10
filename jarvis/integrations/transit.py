@@ -52,7 +52,7 @@ def home_station(want: str = "SBAHN") -> dict | None:
 def departures_text(stop: str = "", kind: str = "", n: int = 4) -> str:
     want = {"s-bahn": "SBAHN", "sbahn": "SBAHN", "bus": "BUS", "zug": "SBAHN", "bahn": "SBAHN", "u-bahn": "UBAHN", "tram": "TRAM"}.get(kind, "")
     st = find_station(stop, want) if stop else home_station(want or "SBAHN")
-    if not st: return "Ich finde die Haltestelle nicht, Boss."
+    if not st: return "Ich finde die Haltestelle nicht, Chef."
     deps = _get("/departures", globalId=st["globalId"], limit=20)
     if want: deps = [d for d in deps if d.get("transportType") == want or (want == "BUS" and d.get("transportType") == "REGIONAL_BUS")]
     now = time.time() * 1000
@@ -113,19 +113,19 @@ def _describe(c: dict, a_label: str, b_label: str) -> tuple[str, dt.datetime, dt
 
 def route_text(dest: str, origin: str = "zuhause", at: dt.datetime | None = None, arrive: bool = False) -> str:
     a, b = _point(origin), _point(dest)
-    if not a: return "Ich weiß gerade nicht, wo du losfährst, Boss."
-    if not b: return f"Ich finde „{dest}“ nicht, Boss."
+    if not a: return "Ich weiß gerade nicht, wo du losfährst, Chef."
+    if not b: return f"Ich finde „{dest}“ nicht, Chef."
     c = _route(a, b, at or dt.datetime.now(TZ), arrive)
-    if not c: return f"Ich finde keine Verbindung nach {b['label']}, Boss."
+    if not c: return f"Ich finde keine Verbindung nach {b['label']}, Chef."
     steps, start, end = _describe(c, a["label"], b["label"]); dur = round((end - start).total_seconds() / 60)
     return f"Nach {b['label']}: los um {start.hour}:{start.minute:02d}, an um {end.hour}:{end.minute:02d} ({dur} Minuten). {steps}."
 
 def leave_time(dest: str, arrive_at: dt.datetime, origin: str = "zuhause"):
     """-> (losgehzeit, text) fuer eine Ankunft bis arrive_at."""
     a, b = _point(origin), _point(dest)
-    if not a or not b: return None, f"Ich finde „{dest}“ nicht, Boss."
+    if not a or not b: return None, f"Ich finde „{dest}“ nicht, Chef."
     c = _route(a, b, arrive_at, True)
-    if not c: return None, f"Ich finde keine Verbindung nach {b['label']}, Boss."
+    if not c: return None, f"Ich finde keine Verbindung nach {b['label']}, Chef."
     steps, start, end = _describe(c, a["label"], b["label"])
     return start, f"Um rechtzeitig um {arrive_at.hour}:{arrive_at.minute:02d} bei {b['label']} zu sein, musst du um {start.hour}:{start.minute:02d} los (an {end.hour}:{end.minute:02d}). {steps}."
 

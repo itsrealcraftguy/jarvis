@@ -27,16 +27,16 @@ def _free(d: dt.date, H, P) -> bool:
 
 def holidays_text(t: str) -> str:
     H = holidays(); P = _fetch("PublicHolidays"); today = dt.date.today()
-    if not H: return "Ich finde gerade keine Ferientermine, Boss."
+    if not H: return "Ich finde gerade keine Ferientermine, Chef."
     now = next((h for h in H if h["start"] <= today.isoformat() <= h["end"]), None)
     want = None
     for k in ("weihnacht", "winter", "fasching", "ostern", "oster", "pfingst", "sommer", "herbst"):
         if k in t:
             want = next((h for h in H if k[:5] in h["name"].lower() and h["end"] >= today.isoformat() and h["end"] > h["start"]), None); break
     if now and not want:
-        end = dt.date.fromisoformat(now["end"]); return f"Du hast gerade {now['name']}, Boss, noch bis {_d(end)}. Genieß es."
+        end = dt.date.fromisoformat(now["end"]); return f"Du hast gerade {now['name']}, Chef, noch bis {_d(end)}. Genieß es."
     h = want or next((x for x in H if x["start"] > today.isoformat() and x["end"] > x["start"]), None)   # echte Ferien (mehrtaegig)
-    if not h: return "Keine Ferien in Sicht, Boss."
+    if not h: return "Keine Ferien in Sicht, Chef."
     start = dt.date.fromisoformat(h["start"]); end = dt.date.fromisoformat(h["end"])
     days = (start - today).days
     school = sum(1 for i in range(days) if not _free(today + dt.timedelta(days=i), H, P) and i > 0) + (0 if _free(today, H, P) else 1)
@@ -132,4 +132,4 @@ async def learn_end(minutes: int, subj: str):
         if app.CLIENTS.get("pc"): await app.pc_call("spotify", {"cmd": "pause"})
     except Exception: pass
     done = sum(x["min"] for x in (state.get("study", []) or []) if dt.datetime.fromtimestamp(x["ts"], TZ).date() == dt.date.today())
-    await scheduler.ANNOUNCE(f"⏰ {minutes} Minuten {subj + ' ' if subj else ''}geschafft, Boss! Heute schon {done} Minuten gelernt. Mach 5 Minuten Pause, steh auf, trink was. Sag „Lernmodus“, wenn's weitergeht.")
+    await scheduler.ANNOUNCE(f"⏰ {minutes} Minuten {subj + ' ' if subj else ''}geschafft, Chef! Heute schon {done} Minuten gelernt. Mach 5 Minuten Pause, steh auf, trink was. Sag „Lernmodus“, wenn's weitergeht.")

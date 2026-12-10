@@ -1,4 +1,4 @@
-"""Musikverlauf: was der Boss am PC (Spotify) hoert, alle 2 Minuten mitgeschrieben (nur Kuenstler + Titel + Zeit)."""
+"""Musikverlauf: was der Chef am PC (Spotify) hoert, alle 2 Minuten mitgeschrieben (nur Kuenstler + Titel + Zeit)."""
 import collections, time, datetime as dt
 from jarvis.core import state
 

@@ -31,7 +31,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Stufe | Inhalt | Hängt ab von | Status |
 |---|---|---|---|
 | 1 | Bestandsaufnahme, Sicherung, Testfehler, Stabilität | – | ✅ |
-| 2 | Gedächtnis (Suchen/Bearbeiten/Zeitleiste), Aufgaben, Berechtigungen, ehrliche Erfolgsmeldungen | 1 | ⚪ |
+| 2 | Gedächtnis (Suchen/Bearbeiten/Zeitleiste), Aufgaben, Berechtigungen, ehrliche Erfolgsmeldungen | 1 | 🔵 |
 | 3 | OmniRoute + Dual-Core (Cloud/Lokal) | 1, Freigabe Download + Login | ⛔ Freigabe |
 | 4 | Persönlichkeit „Chef“/Sie, Telefon, Mail Center, Benachrichtigungen | 2 | ⚪ |
 | 5 | Coding Supervisor (Codex-Rückfragen, Limits) | 2 | 🟡 |
@@ -49,9 +49,9 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 |---|---|---|
 | Schnelle lokale Befehle ohne KI | 🟢 | `router.py`, viele Intents; Messung fehlt |
 | Langzeitgedächtnis über Neustarts | 🟡 | `knowledge.py` (Markdown + SQLite-FTS5), `state.json` mit Backups |
-| Erinnerungen suchen/bearbeiten/löschen | 🟡 | Suchen über KI-Werkzeug; Bearbeiten/Löschen per Sprache fehlt |
-| Gedächtnis-Zeitleiste | 🟡 | `transcript.py` (Chat-Export), keine Zeitleiste |
-| Widersprüche erkennen | ⚪ | |
+| Erinnerungen suchen/bearbeiten/löschen | ✅ | „korrigiere <Stichwort>: <neu>“, „vergiss das mit <Stichwort>“ (einzelner Eintrag), „vergiss alles über <Thema>“; `knowledge.update_fact/forget_fact`, Tests `test_memory.py` |
+| Gedächtnis-Zeitleiste | ✅ | „Gedächtnis-Zeitleiste“ / „was hast du dir zuletzt gemerkt“, echte Zeitpunkte aus der git-Historie der Wissensbasis |
+| Widersprüche erkennen | ✅ | beim Merken: ≥60 % gleiche Wörter im selben Bereich, aber andere Angabe → alter Eintrag wird ersetzt und genannt (bleibt in git) |
 | Ungenaue Befehle verstehen | 🟡 | Tippfehler-Korrektur, unscharfe Terminsuche |
 | Langzeitaufträge / Hintergrund | 🟢 | `tasks.py`: Warteschlange, max. 2 parallel, Fortsetzen nach Neustart |
 | Nie „erledigt“ ohne Erfolg | 🟡 | Systemprompt-Regel; PC-Programme öffnen prüft echt; Rest nicht systematisch |
@@ -91,7 +91,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 ### 7. Kommunikation und Persönlichkeit
 | Funktion | Status | Notiz |
 |---|---|---|
-| Anrede „Chef“ + Sie-Form | ⚪ | heute „Boss“ + du (Prompt + ~250 feste Sätze) |
+| Anrede „Chef“ + Sie-Form | 🟡 | ✅ Systemprompt (Butler, Sie, trocken), ✅ „Boss“→„Chef“ in 418 festen Sätzen, Konfig `anrede: Chef`, Gedächtnis angepasst; offen: feste Sätze duzen noch („dein Termin“) → schrittweise auf Sie umstellen |
 | Unterbrechen, Weiterreden ohne Wakeword | 🟡 | Gesprächsmodus in der App; PC: Sprechtaste |
 | TTS-Ausfall → Ersatzstimme | 🟢 | ElevenLabs → Gemini → Edge |
 | Doppelte Meldungen verhindern | 🟡 | Call Guard gebündelt, `notice_context.py` |
@@ -197,4 +197,5 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: Sicherung erledigt (Snapshot + Archiv), Codex-Stand committet, Roadmap erstellt.
 - 10.12.: Stufe 1 erledigt: Codex-Tests aus der PC-Kopie übernommen (kein Gemini im Notbetrieb, Telefon-Dialog mit Zustimmungsschritt); `tests/test_wakecheck.py` → `tools/wakecheck_probe.py`. Fehler der letzten 4 Tage: fast nur Internet-/DNS-Ausfälle (8.12.).
 - Regel für alle: Codex arbeitet teils direkt auf der VM und teils in `~/Projekte/Jarvis/server` auf dem PC. Vor dem Überschreiben immer beide vergleichen.
-- Als Nächstes: Stufe 2 – Gedächtnis (Suchen/Bearbeiten/Löschen per Sprache, Zeitleiste), Erfolgsprüfung.
+- 10.12.: Gedächtnis 2.0 (korrigieren, einzeln vergessen, Widersprüche, Zeitleiste) + Persönlichkeit Chef/Sie (Prompt, Konfig, feste Sätze Boss→Chef). Live geprüft: „Hallo“ → „Chef. Was steht an?“.
+- Als Nächstes: feste Sätze von du auf Sie (router.py, app.py zuerst); Memory-API für den Memory Explorer (/api/memory list/edit/delete); dann Stufe 3 (OmniRoute, sobald freigegeben).

@@ -1,4 +1,4 @@
-"""Eigene Playlists des Boss: einmal den Spotify-Link schicken, Name kommt automatisch (oEmbed, ohne Schluessel).
+"""Eigene Playlists des Chefs: einmal den Spotify-Link schicken, Name kommt automatisch (oEmbed, ohne Schluessel).
 Danach "spiel meine Playlist <Name>" - auch wenn der Name etwas verhoert wird (unscharfer Abgleich)."""
 import re
 import httpx

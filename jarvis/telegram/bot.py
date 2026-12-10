@@ -17,7 +17,7 @@ async def answer(text: str, reply_to: int | None = None) -> str:
             r = await c.post("http://127.0.0.1:8080/api/ask", json={"text": text, "device": "telegram", "reply_to": reply_to}, headers={"Authorization": "Bearer " + os.environ["INTERNAL_TOKEN"]})
             r.raise_for_status(); return r.json()["reply"]
     except Exception as e:
-        log.error("core: %s", e); return "Mein Kern antwortet gerade nicht, Boss."
+        log.error("core: %s", e); return "Mein Kern antwortet gerade nicht, Chef."
 
 async def reply(update: Update, text: str, as_voice: bool):
     import asyncio as _a
@@ -59,7 +59,7 @@ async def on_voice(update, ctx):
     except Exception: text = None
     if text is None: text = await asyncio.to_thread(stt.transcribe, p)
     os.remove(p)
-    if not text: return await update.message.reply_text("Da war nichts zu verstehen, Boss.")
+    if not text: return await update.message.reply_text("Da war nichts zu verstehen, Chef.")
     await update.message.reply_text(f"🎤 {text}")
     quoted = update.message.reply_to_message
     await reply(update, await answer(text, quoted.message_id if quoted else None), True)
@@ -77,11 +77,11 @@ async def cmd_status(update, ctx):
 async def cmd_mute(update, ctx):
     mins = int(ctx.args[0]) if ctx.args and ctx.args[0].isdigit() else None
     state.put("mute_until", time.time() + mins * 60 if mins else -1)
-    await update.message.reply_text(f"Stumm{' für %d Minuten' % mins if mins else ''}, Boss.")
+    await update.message.reply_text(f"Stumm{' für %d Minuten' % mins if mins else ''}, Chef.")
 
 @owner_only
 async def cmd_unmute(update, ctx):
-    state.put("mute_until", 0); await update.message.reply_text("Ich höre wieder zu, Boss.")
+    state.put("mute_until", 0); await update.message.reply_text("Ich höre wieder zu, Chef.")
 
 @owner_only
 async def cmd_stimme(update, ctx):

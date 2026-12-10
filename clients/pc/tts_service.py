@@ -10,7 +10,7 @@ LEX = [(r"\bJarvis\b", "Dscharwis"), (r"\bEduPage\b", "Edjupädsch"), (r"\bMinec
        (r"\bDiscord\b", "Diskord"), (r"\bFirefox\b", "Feierfox"), (r"\bGoogle\b", "Guhgel"), (r"\bCodex\b", "Kohdex"), (r"\bWLAN\b", "Wehlahn"), (r"\bHUD\b", "Hatt Juh Di"), (r"\bPC\b", "Peh Zeh")]
 def normalize(t: str) -> str:
     for pat, rep in LEX: t = re.sub(pat, rep, t)
-    t = re.sub(r",\s+(Boss)\b", r" \1", t)
+    t = re.sub(r",\s+(Chef)\b", r" \1", t)
     t = re.sub(r"(\d+)\s*Uhr\s*(\d+)", lambda m: f"{num2words(int(m.group(1)), lang='de')} Uhr {num2words(int(m.group(2)), lang='de')}", t)
     t = re.sub(r"(\d+)\s*Uhr", lambda m: f"{num2words(int(m.group(1)), lang='de')} Uhr", t)
     t = re.sub(r"(\d+)\s*%", lambda m: f"{num2words(int(m.group(1)), lang='de')} Prozent", t)
@@ -49,7 +49,7 @@ async def main():
     global M
     print("lade Qwen3-TTS ...", flush=True)
     M = Qwen3TTSModel.from_pretrained("Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", device_map="cuda:0", dtype=torch.bfloat16)
-    for t in ("Okay, Boss.", "Es ist zehn Uhr dreißig, Boss. Das ist ein kurzer Aufwärmtest."): synth(t)
+    for t in ("Okay, Chef.", "Es ist zehn Uhr dreißig, Chef. Das ist ein kurzer Aufwärmtest."): synth(t)
     srv = await asyncio.start_server(handle, "127.0.0.1", 8765); print("TTS bereit", flush=True)
     async with srv: await srv.serve_forever()
 if __name__ == "__main__": asyncio.run(main())

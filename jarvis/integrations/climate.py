@@ -35,7 +35,7 @@ def _num(x): return (f"{x:.1f}").replace(".", ",").replace(",0", "")
 def describe(text: str) -> str:
     t = " " + text.lower() + " "
     try: R = rooms()
-    except Exception: return "Die Homematic-Zentrale antwortet gerade nicht, Boss."
+    except Exception: return "Die Homematic-Zentrale antwortet gerade nicht, Chef."
     want = None
     for a, r in ALIAS.items():
         if a in t: want = r
@@ -44,14 +44,14 @@ def describe(text: str) -> str:
     hum = re.search(r"feucht", t)
     if want:
         v = read(want)
-        if not v: return f"Für {want} habe ich keinen Fühler, Boss."
-        return f"{where(want)} sind es {_num(v[0])} Grad bei {v[1]} Prozent Luftfeuchte, Boss."
+        if not v: return f"Für {want} habe ich keinen Fühler, Chef."
+        return f"{where(want)} sind es {_num(v[0])} Grad bei {v[1]} Prozent Luftfeuchte, Chef."
     vals = {r: read(r) for r in R}
     vals = {r: v for r, v in vals.items() if v}
-    if not vals: return "Ich bekomme gerade keine Werte, Boss."
+    if not vals: return "Ich bekomme gerade keine Werte, Chef."
     warm = max(vals, key=lambda r: vals[r][0]); cold = min(vals, key=lambda r: vals[r][0])
     avg = sum(v[0] for v in vals.values()) / len(vals)
-    s = f"Im Schnitt {_num(avg)} Grad, Boss. Am wärmsten: {warm.capitalize()} mit {_num(vals[warm][0])}, am kühlsten: {cold.capitalize()} mit {_num(vals[cold][0])} Grad."
+    s = f"Im Schnitt {_num(avg)} Grad, Chef. Am wärmsten: {warm.capitalize()} mit {_num(vals[warm][0])}, am kühlsten: {cold.capitalize()} mit {_num(vals[cold][0])} Grad."
     wet = [r for r, v in vals.items() if v[1] >= 65]
     if hum: s += f" Luftfeuchte im Schnitt {round(sum(v[1] for v in vals.values()) / len(vals))} Prozent."
     if hum or wet: s += (" Ziemlich feucht ist es in: " + ", ".join(w.capitalize() for w in wet) + ", da lohnt sich Lüften.") if wet else " Die Luftfeuchte ist überall im grünen Bereich."

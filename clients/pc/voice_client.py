@@ -70,7 +70,7 @@ def warmup():
         for _ in range(2): list(m.transcribe(noise, language="de", beam_size=1, vad_filter=False, word_timestamps=True)[0])
 def stt_cmd(pcm: bytes) -> str:
     segs, _ = whisper_c().transcribe(f32(pcm), language="de", beam_size=2, vad_filter=True, condition_on_previous_text=False,
-                                     initial_prompt="Jarvis, Boss, Minecraft, EduPage, Kalender, Termin, Timer, Desktop, Firefox, Spotify, Discord.")
+                                     initial_prompt="Jarvis, Chef, Minecraft, EduPage, Kalender, Termin, Timer, Desktop, Firefox, Spotify, Discord.")
     return " ".join(s.text.strip() for s in segs).strip()
 
 # ---------------- Audio ----------------

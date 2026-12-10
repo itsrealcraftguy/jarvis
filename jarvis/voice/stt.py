@@ -33,7 +33,7 @@ def transcribe_phone(pcm16: bytes, prompt=None) -> str:
     return t
 
 def transcribe_auto(pcm16: bytes) -> tuple[str, str]:
-    """Sprache selbst erkennen (Dolmetscher, Antworten in der Sprache des Boss). -> (text, sprachcode).
+    """Sprache selbst erkennen (Dolmetscher, Antworten in der Sprache des Chefs). -> (text, sprachcode).
     Schnell: kleines Modell erkennt nur die Sprache (~0,1 s); Deutsch laeuft dann ueber die normale Erkennung."""
     import numpy as np
     a = np.frombuffer(pcm16, dtype=np.int16).astype(np.float32) / 32768.0

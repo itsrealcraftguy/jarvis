@@ -46,10 +46,10 @@ def speak_events(evs: list[dict]) -> str:
     return ", ".join(parts)
 def create_event(title: str, start: dt.datetime, minutes=60) -> str:
     cal().events().insert(calendarId="primary", body={"summary": title, "start": {"dateTime": start.isoformat(), "timeZone": "Europe/Berlin"}, "end": {"dateTime": (start + dt.timedelta(minutes=minutes)).isoformat(), "timeZone": "Europe/Berlin"}}).execute()
-    _changed(); return f"Eingetragen, Boss: {title}."
+    _changed(); return f"Eingetragen, Chef: {title}."
 def create_allday(title: str, day: dt.date) -> str:
     cal().events().insert(calendarId="primary", body={"summary": title, "start": {"date": day.isoformat()}, "end": {"date": (day + dt.timedelta(days=1)).isoformat()}}).execute()
-    _changed(); return f"Eingetragen, Boss: {title}."
+    _changed(); return f"Eingetragen, Chef: {title}."
 _EV_STOP = {"den", "die", "das", "der", "dem", "termin", "termine", "kalender", "bitte", "mal", "um", "uhr", "am", "beim", "bei", "mit",
             "von", "vom", "zum", "zur", "mein", "meinen", "meine", "ähm", "äh", "ab", "weg", "raus", "aus", "dem", "heute", "morgen",
             "übermorgen", "streichen", "löschen", "lösche", "entfernen", "absagen", "jetzt", "doch", "einfach", "eintrag", "the"}
@@ -87,7 +87,7 @@ def find_event(query: str) -> dict | None:
 def upcoming_events(days: int = 3) -> list[dict]:
     now = dt.datetime.now(TZ); return events(now, now + dt.timedelta(days=days))
 def delete_event(eid: str) -> str:
-    cal().events().delete(calendarId="primary", eventId=eid).execute(); _changed(); return "Gelöscht, Boss."
+    cal().events().delete(calendarId="primary", eventId=eid).execute(); _changed(); return "Gelöscht, Chef."
 
 # ---- Gmail
 def unread_overview(max_n=8) -> list[dict]:
@@ -147,7 +147,7 @@ def find_draft(query: str = "") -> dict | None:
         if not q or q in item["subject"].lower() or q in item["to"].lower() or ("test" in (query or "").lower() and "test" in item["subject"].lower()): return item
     return best if not q else None
 def send_draft(draft_id: str) -> str:
-    gm().users().drafts().send(userId="me", body={"id": draft_id}).execute(); return "Gesendet, Boss."
+    gm().users().drafts().send(userId="me", body={"id": draft_id}).execute(); return "Gesendet, Chef."
 
 def _hdr(d, name): return next((h["value"] for h in d["payload"]["headers"] if h["name"].lower() == name.lower()), "")
 def _body_text(d) -> str:

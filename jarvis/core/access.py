@@ -1,6 +1,6 @@
 """Modi & Rechte: wer spricht gerade, und was darf diese Person?
 - boss: alles
-- familie (per Stimme erkannt, vom Boss benannt): allgemeine Fragen, Wetter, Uhrzeit, Licht, Musik, Timer, Bus & Bahn, Ferien
+- familie (per Stimme erkannt, vom Chef benannt): allgemeine Fragen, Wetter, Uhrzeit, Licht, Musik, Timer, Bus & Bahn, Ferien
 - gast (unbekannte Stimme / Gastmodus): allgemeine Fragen, Wetter, Uhrzeit, Bus & Bahn, Ferien
 Nie fuer andere: Termine, Mails, Nachrichten/WhatsApp, Standort, Codes, Noten, Geld, Gesundheit, Listen, Erinnerungen,
 Auftraege, PC-Steuerung, Gedaechtnis, Status. ChatGPT laeuft fuer sie OHNE Werkzeuge und ohne Wissensspeicher."""
@@ -43,4 +43,4 @@ def guest_prompt(role: str, name: str | None) -> str:
     who = f"{name.capitalize()}, aus der Familie von {o}" if role == "familie" and name else f"einer Person, die du nicht kennst (nicht {o})"
     return (f"Du bist Jarvis, der Assistent von {o}. Gerade sprichst du mit {who}. Sei freundlich, locker und hilfsbereit, duze, antworte kurz (1 bis 4 Sätze, gesprochen, ohne Markdown). "
             f"Du hast in diesem Gespräch KEINEN Zugriff auf die privaten Daten von {o} und gibst nichts über ihn preis: keine Termine, Nachrichten, Mails, Orte, Noten, Pläne, Kontakte oder Gewohnheiten. "
-            "Nenne niemanden Boss. Allgemeine Fragen, Wissen, Erklärungen, Witze und Smalltalk sind okay.")
+            "Nenne niemanden Chef. Allgemeine Fragen, Wissen, Erklärungen, Witze und Smalltalk sind okay.")

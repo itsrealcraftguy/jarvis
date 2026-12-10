@@ -1,5 +1,5 @@
 """Jarvis-Werkzeuge fuer ChatGPT (lokaler MCP-Server, stdio): Kalender, Schule, Gmail lesen/Entwurf.
-Bewusst KEIN Senden und KEIN Loeschen - das laeuft nur ueber Jarvis mit Bestaetigung des Boss."""
+Bewusst KEIN Senden und KEIN Loeschen - das laeuft nur ueber Jarvis mit Bestaetigung des Chefs."""
 import datetime as dt, re, zoneinfo
 from mcp.server.fastmcp import FastMCP
 TZ = zoneinfo.ZoneInfo("Europe/Berlin")
@@ -14,7 +14,7 @@ def _d(s: str) -> dt.date:
 
 @mcp.tool()
 def kalender_termine(von: str, bis: str) -> str:
-    """Termine aus allen Google-Kalendern des Boss zwischen zwei Tagen (ISO 2026-11-28 oder 'morgen', 'Freitag', '20.1.27')."""
+    """Termine aus allen Google-Kalendern des Chefs zwischen zwei Tagen (ISO 2026-11-28 oder 'morgen', 'Freitag', '20.1.27')."""
     from jarvis.integrations import schedule
     a, b = _d(von), _d(bis)
     if b < a: a, b = b, a
@@ -23,7 +23,7 @@ def kalender_termine(von: str, bis: str) -> str:
 
 @mcp.tool()
 def kalender_eintragen(titel: str, datum: str, uhrzeit: str = "", dauer_minuten: int = 60) -> str:
-    """Termin im Google-Kalender anlegen. Nur nutzen, wenn der Boss es ausdruecklich will. Ohne uhrzeit = ganztaegig. uhrzeit z. B. '14:30'."""
+    """Termin im Google-Kalender anlegen. Nur nutzen, wenn der Chef es ausdruecklich will. Ohne uhrzeit = ganztaegig. uhrzeit z. B. '14:30'."""
     from jarvis.integrations import google
     d = _d(datum)
     if not uhrzeit.strip(): return google.create_allday(titel, d)
@@ -33,7 +33,7 @@ def kalender_eintragen(titel: str, datum: str, uhrzeit: str = "", dauer_minuten:
 
 @mcp.tool()
 def stundenplan(datum: str) -> str:
-    """Stundenplan des Boss (EduPage) fuer einen Tag, inkl. Ausfall/Vertretung."""
+    """Stundenplan des Chefs (EduPage) fuer einen Tag, inkl. Ausfall/Vertretung."""
     from jarvis.integrations import schedule
     return schedule.timetable_text(_d(datum))
 
@@ -55,7 +55,7 @@ def _mask(t: str) -> str:
 
 @mcp.tool()
 def gmail_suchen(suche: str = "newer_than:7d", anzahl: int = 10) -> str:
-    """Mails des Boss suchen (Gmail-Suchsyntax, z. B. 'from:schule newer_than:30d'). Gibt id, Absender, Betreff, Datum, Vorschau."""
+    """Mails des Chefs suchen (Gmail-Suchsyntax, z. B. 'from:schule newer_than:30d'). Gibt id, Absender, Betreff, Datum, Vorschau."""
     from jarvis.integrations import google
     u = google.gm().users(); out = []
     for m in u.messages().list(userId="me", q=suche, maxResults=max(1, min(anzahl, 25))).execute().get("messages", []):
@@ -73,20 +73,20 @@ def gmail_lesen(nachricht_id: str) -> str:
 
 @mcp.tool()
 def gmail_entwurf(an: str, betreff: str, text: str) -> str:
-    """Mail-ENTWURF anlegen (wird NICHT gesendet). Senden macht nur Jarvis nach Bestaetigung des Boss."""
+    """Mail-ENTWURF anlegen (wird NICHT gesendet). Senden macht nur Jarvis nach Bestaetigung des Chefs."""
     from jarvis.integrations import google
     google.draft(an, betreff, text); return "Entwurf in Gmail angelegt, nicht gesendet."
 
 @mcp.tool()
 def whatsapp_vorschlagen(an: str, text: str) -> str:
-    """WhatsApp-Nachricht im Namen des Boss VORSCHLAGEN (an = Name oder Nummer). Sie wird erst gesendet, wenn der Boss mit "Ja" bestaetigt. Gib die zurueckgegebene Frage woertlich an den Boss weiter."""
+    """WhatsApp-Nachricht im Namen des Chefs VORSCHLAGEN (an = Name oder Nummer). Sie wird erst gesendet, wenn der Chef mit "Ja" bestaetigt. Gib die zurueckgegebene Frage woertlich an den Chef weiter."""
     import os, httpx
     r = httpx.post("http://127.0.0.1:8080/api/wa/propose", json={"an": an, "text": text}, headers={"Authorization": "Bearer " + os.environ.get("INTERNAL_TOKEN", "")}, timeout=30)
     return r.json().get("reply", "Fehler")
 
 @mcp.tool()
 def whatsapp_sprachnachricht_vorschlagen(an: str, text: str) -> str:
-    """WhatsApp-SPRACHNACHRICHT im Namen des Boss vorschlagen (Jarvis-Stimme, beginnt immer mit "Hier ist Jarvis ..."). Vorschau geht per Telegram an den Boss, gesendet wird erst nach seinem Ja. Gib die Rueckgabe woertlich weiter."""
+    """WhatsApp-SPRACHNACHRICHT im Namen des Chefs vorschlagen (Jarvis-Stimme, beginnt immer mit "Hier ist Jarvis ..."). Vorschau geht per Telegram an den Chef, gesendet wird erst nach seinem Ja. Gib die Rueckgabe woertlich weiter."""
     import os, httpx
     r = httpx.post("http://127.0.0.1:8080/api/wa/propose", json={"an": an, "text": text, "voice": True}, headers={"Authorization": "Bearer " + os.environ.get("INTERNAL_TOKEN", "")}, timeout=90)
     return r.json().get("reply", "Fehler")
@@ -109,7 +109,7 @@ def _r(res: dict) -> str: return str(res.get("result")) if res.get("ok") else "F
 
 @mcp.tool()
 def pc_status() -> str:
-    """Zustand des PCs des Boss (Arch Linux, KDE, RTX 5070): CPU/GPU-Temperatur und Auslastung, RAM, Grafikspeicher, SSD-Gesundheit und -Temperatur, freier Speicher, Internet-Ping, groesste Prozesse."""
+    """Zustand des PCs des Chefs (Arch Linux, KDE, RTX 5070): CPU/GPU-Temperatur und Auslastung, RAM, Grafikspeicher, SSD-Gesundheit und -Temperatur, freier Speicher, Internet-Ping, groesste Prozesse."""
     res = _pc("sysinfo", timeout=30)
     if not res.get("ok"): return "Fehler: " + str(res.get("error"))
     from jarvis.integrations import pcmon
@@ -119,7 +119,7 @@ def pc_status() -> str:
 from mcp.server.fastmcp import Image as _Img
 @mcp.tool()
 def pc_bildschirm(monitor: int = 1) -> list:
-    """Bildschirmfoto eines Monitors am PC des Boss (1 = links, 2 = rechts), verkleinert auf 1456 Pixel Breite.
+    """Bildschirmfoto eines Monitors am PC des Chefs (1 = links, 2 = rechts), verkleinert auf 1456 Pixel Breite.
     Alle Koordinaten fuer pc_klicken beziehen sich auf genau dieses Bild (x nach rechts, y nach unten) und denselben Monitor."""
     res = _pc("screen", {"monitor": monitor}, timeout=40)
     if not res.get("ok"): return ["Fehler: " + str(res.get("error"))]
@@ -156,7 +156,7 @@ def pc_oeffnen(app_oder_url: str) -> str:
 
 @mcp.tool()
 def musik_verlauf(tage: int = 30) -> str:
-    """Was der Boss in letzter Zeit gehoert hat (Spotify am PC): Top-Kuenstler, Top-Songs, Uhrzeiten, zuletzt gehoert.
+    """Was der Chef in letzter Zeit gehoert hat (Spotify am PC): Top-Kuenstler, Top-Songs, Uhrzeiten, zuletzt gehoert.
     Nutze das IMMER bei Fragen zu seinem Musikgeschmack, Lieblingskuenstlern oder Musikempfehlungen, statt nur den aktuellen Song zu nehmen."""
     from jarvis.integrations import musiclog
     return musiclog.summary(int(tage))

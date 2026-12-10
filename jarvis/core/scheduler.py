@@ -15,7 +15,7 @@ def start(announce):
     sched.start()
 
 async def fire(text: str, kind: str):
-    msg = {"timer": f"Der Timer ist abgelaufen, Boss.", "wecker": "Guten Morgen Boss. Der Wecker klingelt.", "erinnerung": f"Erinnerung, Boss: {text}"}[kind]
+    msg = {"timer": f"Der Timer ist abgelaufen, Chef.", "wecker": "Guten Morgen Chef. Der Wecker klingelt.", "erinnerung": f"Erinnerung, Chef: {text}"}[kind]
     log.info("feuer %s %r", kind, text)
     try:
         from jarvis.core import flows; flows.emit("r:kalender", "r:ich", msg, "in")
@@ -32,25 +32,25 @@ def parse(text: str):
     if m and _n(m.group(1)):
         n = _n(m.group(1)); u = m.group(2)[:3]; secs = n * {"sek": 1, "min": 60, "stu": 3600}[u]
         sched.add_job(fire, "date", run_date=dt.datetime.now(TZ) + dt.timedelta(seconds=secs), args=["", "timer"])
-        return f"Timer läuft, Boss: {n} {m.group(2).capitalize()}."
+        return f"Timer läuft, Chef: {n} {m.group(2).capitalize()}."
     m = re.search(r"\b(wecker|weck mich|erinner\w* mich)\b", t)
     if m:
         kind = "wecker" if m.group(1) in ("wecker", "weck mich") or "wecker" in t else "erinnerung"
         tt = re.sub(r"(\d{1,2}) uhr (\d{1,2})", r"\1:\2", t); tt = re.sub(r"(\d{1,2}) uhr", r"\1:00", tt)
         mt = re.search(r"((?:heute|morgen|übermorgen|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\s+)?(?:um\s+)?(\d{1,2}:\d{2})", tt)
-        if not mt: return "Wann genau, Boss?"
+        if not mt: return "Wann genau, Chef?"
         when = dateparser.parse((mt.group(1) or "") + mt.group(2), languages=["de"], settings={"PREFER_DATES_FROM": "future", "TIMEZONE": "Europe/Berlin", "RETURN_AS_TIMEZONE_AWARE": True})
-        if not when: return "Wann genau, Boss?"
+        if not when: return "Wann genau, Chef?"
         if when <= dt.datetime.now(TZ): when += dt.timedelta(days=1)
         what = tt.split(" an ", 1)[1] if " an " in tt and kind == "erinnerung" else ""
         sched.add_job(fire, "date", run_date=when, args=[what, kind])
         tag = ["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"][when.weekday()]
-        return f"Notiert, Boss. {tag} um {when.strftime('%H:%M')}."
+        return f"Notiert, Chef. {tag} um {when.strftime('%H:%M')}."
     return None
 
 def list_jobs() -> str:
     jobs = [j for j in sched.get_jobs() if j.func is fire]
-    if not jobs: return "Es läuft nichts, Boss."
+    if not jobs: return "Es läuft nichts, Chef."
     out = []
     for j in sorted(jobs, key=lambda x: x.next_run_time):
         kind = j.args[1]; w = j.next_run_time.astimezone(TZ); mins = int((w - dt.datetime.now(TZ)).total_seconds() // 60)

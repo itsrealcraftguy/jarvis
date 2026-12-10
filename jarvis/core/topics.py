@@ -11,7 +11,7 @@ def handle(t: str):
     """Sprach-/Textbefehl -> Antwort oder None."""
     t = t.lower().strip(" .!?")
     if re.search(r"(was|welche themen).*(ignorierst|meldest du nicht|stumm)", t):
-        m = state.get("muted_topics", []); return "Ich melde nichts wegen " + ", ".join(TOPICS[x][0] for x in m) + "." if m else "Ich melde zu allem, Boss."
+        m = state.get("muted_topics", []); return "Ich melde nichts wegen " + ", ".join(TOPICS[x][0] for x in m) + "." if m else "Ich melde zu allem, Chef."
     wieder = re.search(r"(wieder|doch)\b", t) and re.search(r"(melde|meld|sag|schreib|informier)", t)
     nichts = re.search(r"(melde|meld|sag|schreib|informier|nerv|spamm)\w*.*(nichts|nicht|kein\w*|nie)\b.*(mehr|wegen|zu|über|von|bei)?", t) or re.search(r"(ignorier\w*|ist mir egal|egal)\b", t) or re.search(r"(hör auf|hoer auf).*(echo|pc|minecraft|charon|telefon|schule)", t)
     k = _find(t)
@@ -19,6 +19,6 @@ def handle(t: str):
     m = state.get("muted_topics", []); name = TOPICS[k][0]
     if wieder:
         if k in m: m.remove(k)
-        state.put("muted_topics", m); return f"Alles klar, Boss. Ich melde mich wieder wegen {name}."
+        state.put("muted_topics", m); return f"Alles klar, Chef. Ich melde mich wieder wegen {name}."
     if k not in m: m.append(k)
-    state.put("muted_topics", m); return f"Alles klar, Boss. Ich melde nichts mehr wegen {name}."
+    state.put("muted_topics", m); return f"Alles klar, Chef. Ich melde nichts mehr wegen {name}."

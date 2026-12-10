@@ -20,7 +20,7 @@ def add(text: str, mode: str = "night") -> str:
     L.append({"id": tid, "t": text, "mode": mode, "status": "wartet", "created": time.time()}); _save(L)
     if mode == "now":
         asyncio.get_event_loop().create_task(_run_one(tid)) if _loop_ok() else None
-        return f"📝 Auftrag {tid} läuft im Hintergrund, Boss: {text.strip()[:80]}. Ich melde mich, wenn er fertig ist. Status mit „was machst du gerade“."
+        return f"📝 Auftrag {tid} läuft im Hintergrund, Chef: {text.strip()[:80]}. Ich melde mich, wenn er fertig ist. Status mit „was machst du gerade“."
     when = "morgen früh um 7" if dt.date.today().weekday() < 4 or dt.date.today().weekday() == 6 else "morgen um halb 10"
     return f"🌙 Notiert als Nachtauftrag {tid}: {text.strip()[:80]}. Den Bericht bekommst du {when}."
 
@@ -30,7 +30,7 @@ def _loop_ok() -> bool:
 
 def status_text() -> str:
     L = [x for x in _all() if x["status"] in ("wartet", "läuft") or (x["status"] in ("fertig", "fehler") and time.time() - x.get("finished", 0) < 12 * 3600)]
-    if not L: return "Gerade keine Aufträge, Boss. Gib mir einen mit „Auftrag: …“ oder „Heute Nacht: …“."
+    if not L: return "Gerade keine Aufträge, Chef. Gib mir einen mit „Auftrag: …“ oder „Heute Nacht: …“."
     def line(x):
         s = x["status"]
         if s == "läuft": s = f"läuft seit {int((time.time() - x.get('started', time.time())) / 60)} Min"
@@ -40,7 +40,7 @@ def status_text() -> str:
 
 def cancel(ref: str) -> str:
     L = _all(); hit = [x for x in L if str(x["id"]) == ref.strip() and x["status"] in ("wartet", "läuft")]
-    if not hit: return "Den Auftrag finde ich nicht (oder er ist schon fertig), Boss."
+    if not hit: return "Den Auftrag finde ich nicht (oder er ist schon fertig), Chef."
     for x in hit:
         x["status"] = "abgebrochen"; t = _running.pop(x["id"], None)
         if t: t.cancel()
@@ -55,7 +55,7 @@ async def _run_one(tid: int):
         _upd(tid, status="läuft", started=time.time())
         _running[tid] = asyncio.current_task()
         from jarvis.brain import codex_bridge
-        prompt = ("[Hintergrund-Auftrag des Boss. Recherchiere gründlich im Web, vergleiche mehrere Quellen und prüfe die Fakten, bevor du antwortest. "
+        prompt = ("[Hintergrund-Auftrag des Chefs. Recherchiere gründlich im Web, vergleiche mehrere Quellen und prüfe die Fakten, bevor du antwortest. "
                   "Schreib einen gut lesbaren Bericht auf Deutsch: zuerst 2-3 Sätze Fazit, dann die Details (gern mit kurzen Zwischenüberschriften und Spiegelstrichen), am Ende „Quellen:“ mit den wichtigsten Links. Höchstens ca. 500 Wörter.] "
                   + x["t"])
         try:

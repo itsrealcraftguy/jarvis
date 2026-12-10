@@ -9,7 +9,7 @@ COOLDOWN = 3 * 3600
 
 def _n(x): return str(x).replace(".", ",").removesuffix(",0")
 def summary(i: dict, short: bool = False) -> str:
-    if not i: return "Vom PC kommen gerade keine Werte, Boss."
+    if not i: return "Vom PC kommen gerade keine Werte, Chef."
     p = []
     g = i.get("gpu") or {}
     if "cpu_temp" in i: p.append(f"CPU {i['cpu_temp']} Grad bei {i.get('cpu_pct', 0)} Prozent")

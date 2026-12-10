@@ -8,7 +8,7 @@ STATE = DATA / "tts_state.json"
 
 def prep(text: str) -> str:
     t = re.sub(r"[*_#`]", "", text)
-    t = re.sub(r",\s+(Boss)\b", r" \1", t)          # keine Pause vor der Anrede
+    t = re.sub(r",\s+(Chef)\b", r" \1", t)          # keine Pause vor der Anrede
     return t.strip()
 
 def _state():
@@ -29,7 +29,7 @@ def _mark_model_limited(model: str):
     st = _state(); st.setdefault("limited_models", {})[model] = _reset_ts(); STATE.write_text(json.dumps(st))
     if not _free_models() and time.time() - st.get("notified", 0) > 3600:
         st["notified"] = time.time(); STATE.write_text(json.dumps(st))
-        try: notify.text("Das Gemini-Tageskontingent für Charon ist aufgebraucht, Boss. Ich nutze bis morgen früh um neun die Ersatzstimme.")
+        try: notify.text("Das Gemini-Tageskontingent für Charon ist aufgebraucht, Chef. Ich nutze bis morgen früh um neun die Ersatzstimme.")
         except Exception: pass
 
 def _gemini(text: str, timeout: float, spare: bool = False) -> bytes:

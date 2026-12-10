@@ -1,4 +1,4 @@
-"""Termine aus eingehenden WhatsApp-Nachrichten erkennen und dem Boss zum Eintragen vorschlagen (nur nach seinem Ja)."""
+"""Termine aus eingehenden WhatsApp-Nachrichten erkennen und dem Chef zum Eintragen vorschlagen (nur nach seinem Ja)."""
 import datetime as dt, json, logging, re, time, zoneinfo
 from jarvis.core import state
 log = logging.getLogger("jarvis.msgevents"); TZ = zoneinfo.ZoneInfo("Europe/Berlin")
@@ -14,8 +14,8 @@ def extract(sender: str, group: str | None, text: str) -> dict | None:
     from jarvis.brain import codex_bridge
     now = dt.datetime.now(TZ)
     prompt = (f"Heute ist {['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'][now.weekday()]}, {now:%d.%m.%Y}, {now:%H:%M} Uhr. "
-              f"Eine WhatsApp-Nachricht an den Boss von {sender}" + (f" in der Gruppe „{group}“" if group else "") + f": „{text}“\n"
-              "Ist das ein konkreter Termin-Vorschlag oder eine Verabredung, die der Boss in den Kalender eintragen könnte (mit erkennbarem Tag)? "
+              f"Eine WhatsApp-Nachricht an den Chef von {sender}" + (f" in der Gruppe „{group}“" if group else "") + f": „{text}“\n"
+              "Ist das ein konkreter Termin-Vorschlag oder eine Verabredung, die der Chef in den Kalender eintragen könnte (mit erkennbarem Tag)? "
               "Antworte NUR mit JSON: {\"termin\": true/false, \"titel\": \"kurz, z. B. Zocken mit Max\", \"datum\": \"YYYY-MM-DD\", \"uhrzeit\": \"HH:MM oder null\", \"sicher\": 0-100}. "
               "Allgemeines Gerede, Vergangenes oder vage Ideen ohne Tag: termin false.")
     try:
@@ -42,7 +42,7 @@ def already_in_calendar(ev: dict) -> bool:
     return False
 
 def handle(msg: dict):
-    """Aus dem WhatsApp-Posteingang (Konto des Boss) aufgerufen."""
+    """Aus dem WhatsApp-Posteingang (Konto des Chefs) aufgerufen."""
     text = (msg.get("text") or "").strip(); chat = msg.get("chat", "")
     if not candidate(text): return
     asked = state.get("msgev_asked", {}) or {}
@@ -57,4 +57,4 @@ def handle(msg: dict):
         if ev["time"]: return google.create_event(ev["title"], dt.datetime.combine(ev["date"], ev["time"], TZ))
         return google.create_allday(ev["title"], ev["date"])
     q = confirm.request(f"📅 {msg.get('name') or 'Jemand'}" + (f" ({msg['group']})" if msg.get("group") else "") + f" schreibt: „{text[:140]}“\nSoll ich „{ev['title']}“ am {when} eintragen?", do, ttl=6 * 3600)
-    notify.text(q.replace(" Soll ich das tun, Boss?", ""))
+    notify.text(q.replace(" Soll ich das tun, Chef?", ""))

@@ -37,7 +37,7 @@ def prompt_context(channel: str, reply_to=None) -> str:
     rows = state.get(f"notice_context_{channel}", [])
     if reply_to is not None:
         selected = [row for row in rows if row["id"] == str(reply_to) and now - row["t"] < RETENTION][-1:]
-        intro = "Der Boss antwortet direkt auf diese von dir verschickte automatische Meldung."
+        intro = "Der Chef antwortet direkt auf diese von dir verschickte automatische Meldung."
     else:
         selected = [row for row in rows if now - row["t"] < RECENT][-3:]
         intro = ("Diese automatischen Meldungen hast du bereits in diesem Chat verschickt. "

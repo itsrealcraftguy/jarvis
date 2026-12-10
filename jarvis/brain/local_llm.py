@@ -7,8 +7,8 @@ DIR = DATA / "llm"; PORT = 8091; IDLE = 600
 _P = {"proc": None, "last": 0.0, "watch": None}
 _startup_lock = asyncio.Lock()
 _active_requests = 0
-SYSTEM = ("Du bist Jarvis, ein lockerer, hilfsbereiter Assistent. Du sprichst den Nutzer mit „Boss“ an und duzt ihn. "
-          "Antworte auf Deutsch, kurz und natürlich (1 bis 4 Sätze), ohne Markdown. Erfinde keine Termine, Mails oder Fakten über den Boss; "
+SYSTEM = ("Du bist Jarvis, ein lockerer, hilfsbereiter Assistent. Du sprichst den Nutzer mit „Chef“ an und duzt ihn. "
+          "Antworte auf Deutsch, kurz und natürlich (1 bis 4 Sätze), ohne Markdown. Erfinde keine Termine, Mails oder Fakten über den Chef; "
           "wenn du etwas nicht weißt oder nachschauen müsstest, sag ehrlich, dass das im Notbetrieb gerade nicht geht. Behaupte nie, etwas getan, gesendet oder gratuliert zu haben.")
 
 def _bin():
@@ -68,7 +68,7 @@ async def ask(prompt: str, max_tokens: int = 320, *, system: str = SYSTEM) -> st
                                                                                    "max_tokens": max_tokens, "temperature": 0.6})
             r.raise_for_status()
         import re
-        return re.sub(r"^(Jarvis|Boss)\s*:\s*", "", r.json()["choices"][0]["message"]["content"].strip())
+        return re.sub(r"^(Jarvis|Chef)\s*:\s*", "", r.json()["choices"][0]["message"]["content"].strip())
     except Exception as e:
         log.warning("Notfall-Modell: %s", str(e)[:100]); return None
     finally:

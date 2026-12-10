@@ -56,9 +56,9 @@ async def find(query: str, n: int = 1) -> list[tuple[bytes, str]]:
     pool = [(c, im) for c, im in zip(cands, imgs) if im]
     if not pool: return []
     # ChatGPT schaut sich alle an und waehlt aus (passend, gute Qualitaet, nichts Unpassendes)
-    prompt = (f"Der Boss möchte {n} Bild(er) zu: „{query}“. Hier sind {len(pool)} Kandidaten (Bild 1 bis {len(pool)} in dieser Reihenfolge, Titel: "
+    prompt = (f"Der Chef möchte {n} Bild(er) zu: „{query}“. Hier sind {len(pool)} Kandidaten (Bild 1 bis {len(pool)} in dieser Reihenfolge, Titel: "
               + "; ".join(f"{i+1}: {c['title'][:60]}" for i, (c, _) in enumerate(pool))
-              + f"). Wähle die {n} besten: wirklich zum Wunsch passend, gut erkennbar, schön, nichts Anstößiges. Bevorzuge ECHTE Fotos des Motivs selbst (z. B. ein lebendes Tier, das echte Gebäude) statt Statuen, Zeichnungen, Wappen, Karten, Diagramme oder Briefmarken, außer der Boss will genau das. "
+              + f"). Wähle die {n} besten: wirklich zum Wunsch passend, gut erkennbar, schön, nichts Anstößiges. Bevorzuge ECHTE Fotos des Motivs selbst (z. B. ein lebendes Tier, das echte Gebäude) statt Statuen, Zeichnungen, Wappen, Karten, Diagramme oder Briefmarken, außer der Chef will genau das. "
               "Antworte NUR mit JSON: {\"wahl\": [Nummern, beste zuerst]}. Wenn keins passt: {\"wahl\": []}.")
     try:
         out, _ = await codex_bridge.ask(prompt, context="", effort="low", images=[("image/jpeg", base64.b64encode(im).decode()) for _, im in pool])

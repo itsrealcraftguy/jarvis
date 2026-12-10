@@ -1,4 +1,4 @@
-"""Gehirn-Graph: alles, was Jarvis ueber den Boss weiss, als Knoten + Verbindungen fuer die 3D-Ansicht (/brain). Keine Geheimnisse (Tokens/Passwoerter) - nur Wissen, Plaene, Gespraeche, Zustand."""
+"""Gehirn-Graph: alles, was Jarvis ueber den Chef weiss, als Knoten + Verbindungen fuer die 3D-Ansicht (/brain). Keine Geheimnisse (Tokens/Passwoerter) - nur Wissen, Plaene, Gespraeche, Zustand."""
 import datetime as dt, json, re, time, logging, zoneinfo
 from pathlib import Path
 from jarvis.core import state
@@ -35,7 +35,7 @@ def _knowledge(nodes):
 def _persona(nodes):
     sp = (Path(__file__).parent.parent / "brain" / "system_prompt.md").read_text(errors="ignore")
     _node(nodes, "p:persona", "Persönlichkeit", "ich", sp, 1.4, "Systemprompt: so denke und spreche ich")
-    _node(nodes, "p:anrede", "Anrede: " + str(CFG.get("anrede", "Boss")), "ich", f"Ich spreche dich mit „{CFG.get('anrede', 'Boss')}“ an, duze dich, antworte kurz und ehrlich.", 0.9)
+    _node(nodes, "p:anrede", "Anrede: " + str(CFG.get("anrede", "Chef")), "ich", f"Ich spreche dich mit „{CFG.get('anrede', 'Chef')}“ an, duze dich, antworte kurz und ehrlich.", 0.9)
     ort = CFG.get("ort", {}); _node(nodes, "p:ort", "Wohnort", "ich", f"Wetter und Zeit richten sich nach: {ort.get('name', '?')} (Zeitzone {CFG.get('timezone', 'Europe/Berlin')}).", 0.9)
     mt = state.get("muted_topics", [])
     _node(nodes, "p:stumm", "Themen stumm", "ich", ("Ich melde nichts wegen: " + ", ".join(mt) + ".") if mt else "Ich melde zu allen Themen.", 0.8, "„Melde nichts mehr wegen …“")

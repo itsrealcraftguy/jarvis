@@ -154,7 +154,7 @@ def _match(name: str, who: str) -> bool:
     return bool(a and b) and (b in a or a.split()[0] == b.split()[0])
 
 def on_message(item: dict):
-    """Neue Nachricht an den Boss: erledigte Follow-ups entfernen."""
+    """Neue Nachricht an den Chef: erledigte Follow-ups entfernen."""
     L = state.get("followups", []) or []
     if not L: return
     nm = item.get("name") or ""; keep = []
