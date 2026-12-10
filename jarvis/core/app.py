@@ -924,6 +924,13 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None,
                 await _answer("spiel lofi beats zum lernen", "pc"); music = " Lofi läuft am PC."
             except Exception: pass
         return f"Lernmodus an{': ' + subj if subj else ''}, {mins} Minuten. Handy weg, ich sag Bescheid, wenn Pause ist.{music}"
+    if isinstance(r, tuple) and r[0] == "webaccess":
+        from jarvis.core import websession
+        if r[1] == "revoke":
+            n = websession.revoke_all(); return f"Erledigt, Chef. {n} Web-Sitzung(en) beendet, offene Codes ungültig." if n else "Es war keine Web-Sitzung offen, Chef. Offene Codes sind jetzt ungültig."
+        if device not in ("whatsapp", "telegram"): return "Den Web-Code schicke ich nur per WhatsApp oder Telegram, Chef."
+        code = websession.request_code()
+        return f"🌐 Ihr Web-Code: {code}\nGültig 5 Minuten, nur einmal. Öffnen Sie {websession.base_url()}/w und geben Sie ihn ein. Die Sitzung endet nach 2 Stunden oder wenn Sie den Tab schließen."
     if isinstance(r, tuple) and r[0] == "gctts_key":
         from jarvis.voice import gctts
         ok = await gctts.save_key(r[1])
@@ -1459,7 +1466,7 @@ async def api_app_project_image(request: Request, image_id: str):
 @app.post("/api/app/talk")
 async def api_app_talk(request: Request):
     """Jarvis-App: {pcm_b64 (16 kHz s16le) | text, img_b64?, speak} -> {heard, reply, audio_b64, mime}"""
-    if not _dash_ok(request): raise HTTPException(401)
+    if not (_dash_ok(request) or _web_ok(request)): raise HTTPException(401)
     import base64
     body = await request.json(); text = (body.get("text") or "").strip()
     ident = None
@@ -1631,6 +1638,10 @@ async def ws_brain(ws: WebSocket):
     except Exception: pass
     finally: flows.CLIENTS.discard(ws)
 
+def _web_ok(request: Request) -> bool:
+    from jarvis.core import websession
+    return websession.valid(request.headers.get("x-web-session", ""))
+
 def _dash_ok(request: Request) -> bool:
     k = os.environ.get("DASH_KEY", "")
     return bool(k) and hmac.compare_digest(request.headers.get("x-dash-key", ""), k)
@@ -1691,9 +1702,31 @@ async def api_devices(request: Request):
 
 @app.get("/api/palette")
 async def api_palette(request: Request):
-    if not _dash_ok(request): raise HTTPException(401)
+    if not (_dash_ok(request) or _web_ok(request)): raise HTTPException(401)
     from jarvis.core import palette
     return {"items": palette.items()}
+
+@app.get("/w")
+async def web_page():
+    from fastapi.responses import FileResponse
+    from pathlib import Path
+    return FileResponse(Path(__file__).parent.parent / "hud" / "web.html", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY"})
+
+@app.post("/api/web/login")
+async def api_web_login(body: dict):
+    from jarvis.core import websession
+    tok = websession.login(str(body.get("code", ""))[:12])
+    if not tok:
+        await asyncio.sleep(1.5)                       # Ausprobieren bremsen
+        raise HTTPException(401)
+    try: await asyncio.to_thread(notify.text, "🌐 Eine Web-Sitzung wurde gerade mit Ihrem Code geöffnet, Chef. Waren Sie das nicht: „Web-Sitzungen beenden“.")
+    except Exception: pass
+    return {"token": tok, "expires_in": websession.SESSION_TTL}
+
+@app.post("/api/web/logout")
+async def api_web_logout(request: Request):
+    from jarvis.core import websession
+    websession.logout(request.headers.get("x-web-session", "")); return {"ok": True}
 
 @app.get("/mission")
 async def mission_page():
