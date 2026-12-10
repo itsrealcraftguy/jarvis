@@ -88,7 +88,8 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Command Center | 🟡 | `/control` (Systeme, Aufgaben, Listen, Protokoll) |
 | Red Alert | ✅ | Wächter (`ops/watchdog.py`) meldet kritische Probleme (Kern, Telefon, WhatsApp, Internet, Festplatte; 2× hintereinander) an `/api/redalert` → alle Oberflächen (`hud/lib/modeswitch.js`): roter pulsierender Rand, Kern rot, Glas-Banner mit Ursache, Dauer, Lösungsweg; Entwarnung automatisch. ChatGPT-Limit ist bewusst nicht kritisch |
 | Device Radar | ✅ | `/radar` (Link im Kontrollzentrum): Glas-Radar mit Sweep, alle Geräte/Dienste mit echtem Status (Server, PC mit CPU/RAM/GPU/VRAM, Handy über WLAN/OwnTracks-Akku, Echo, Telefon, beide WhatsApp, ChatGPT-Limit, OmniRoute, lokale Stimme, Uhr = einzurichten), alle 10 s, `/api/devices` (Dash-Schlüssel), `core/devices.py`. Im Browser geprüft |
-| Dynamic HUD, Floating Intelligence, Reactive Core, Cinematic Boot, File Portal, Predictive Interface, Device Handoff, Visual Problem Solver, Live Network Map, Interactive Artifacts, Timeline, Command Palette, Presentation Mode | ⚪ | Reactive Core teilweise (tanzender Glas-Tropfen in der App) |
+| Universal Command Palette | ✅ | Strg+K in allen Oberflächen (`hud/lib/modeswitch.js`): ~60 Befehle + Seiten aus `core/palette.py` (`/api/palette`), unscharfe Suche, Eingabe ergänzen („Timer …“), freier Text, Ja/Nein-Knöpfe bei Rückfragen, Ausführung über `/api/app/talk`. Test prüft: jeder Direkt-Befehl hat einen festen Router-Weg. Im Browser geprüft (Wetter) |
+| Dynamic HUD, Floating Intelligence, Reactive Core, Cinematic Boot, File Portal, Predictive Interface, Device Handoff, Visual Problem Solver, Live Network Map, Interactive Artifacts, Timeline, Presentation Mode | ⚪ | Reactive Core teilweise (tanzender Glas-Tropfen in der App) |
 
 ### 7. Kommunikation und Persönlichkeit
 | Funktion | Status | Notiz |
@@ -209,4 +210,5 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: PC-Steuerung ein/aus/neu/sperren gebaut, MAC gelernt.
 - 10.12.: Red Alert ✅.
 - 10.12.: Device Radar ✅.
-- Als Nächstes: Universal Command Palette; Wear-OS-App; Web Access (temporäre Sitzungen).
+- 10.12.: Command Palette ✅; Stimme: Google Chirp eingebaut (wartet auf Schlüssel/Karte), lokale GPU-Stimme gemessen und verworfen (4,4 GB VRAM dauerhaft oder 2 Min Ladezeit).
+- Als Nächstes: Web Access (temporäre Sitzungen), Wear-OS-App, Mission Control.

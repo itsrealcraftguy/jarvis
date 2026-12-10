@@ -117,6 +117,67 @@
       o.connect(g); g.connect(A.destination); o.start(t); o.stop(t + .42); setTimeout(() => A.close(), 800); } catch (e) {}
   }
   fetch("/health").then(r => r.json()).then(d => redAlert(d.red_alert)).catch(() => {});
+
+  /* ---------- Universal Command Palette (Strg+K) ---------- */
+  const pst = document.createElement("style"); pst.textContent = `
+  #jv-pal{position:fixed;inset:0;z-index:2147483100;display:none;align-items:flex-start;justify-content:center;padding-top:12vh;background:rgba(2,6,12,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  #jv-pal.on{display:flex}
+  #jv-pal .b{width:min(640px,calc(100vw - 32px));background:rgba(14,22,34,.78);border:1px solid rgba(200,230,255,.18);border-radius:18px;overflow:hidden;
+    backdrop-filter:blur(22px) saturate(1.3);-webkit-backdrop-filter:blur(22px) saturate(1.3);box-shadow:0 20px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);
+    color:#e8f1f8;font:14px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+  #jv-pal input{width:100%;border:0;outline:0;background:transparent;color:#fff;font:inherit;font-size:17px;padding:16px 18px;border-bottom:1px solid rgba(200,230,255,.12)}
+  #jv-pal ul{list-style:none;margin:0;padding:6px;max-height:46vh;overflow:auto}
+  #jv-pal li{display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:11px;cursor:pointer}
+  #jv-pal li.sel{background:rgba(127,214,255,.14)}
+  #jv-pal li small{margin-left:auto;opacity:.55;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+  #jv-pal .out{padding:12px 18px 14px;border-top:1px solid rgba(200,230,255,.12);white-space:pre-wrap;display:none}
+  #jv-pal .out.on{display:block}
+  #jv-pal .out button{margin:10px 8px 0 0;font:inherit;font-size:13px;color:#fff;background:rgba(255,255,255,.07);border:1px solid rgba(200,230,255,.2);border-radius:10px;padding:6px 14px;cursor:pointer}
+  #jv-pal .hint{padding:8px 18px;opacity:.5;font-size:12px}`;
+  document.head.appendChild(pst);
+  const pal = document.createElement("div"); pal.id = "jv-pal"; pal.setAttribute("role", "dialog"); pal.setAttribute("aria-label", "Jarvis Befehle");
+  pal.innerHTML = '<div class="b"><input placeholder="Befehl suchen oder einfach schreiben …" aria-label="Befehl"><ul role="listbox"></ul><div class="out" aria-live="polite"></div><div class="hint">↑↓ wählen · Enter ausführen · Esc schließen</div></div>';
+  const mountPal = () => document.body && !pal.isConnected && document.body.appendChild(pal);
+  mountPal(); document.addEventListener("DOMContentLoaded", mountPal);
+  const pin = pal.querySelector("input"), pul = pal.querySelector("ul"), pout = pal.querySelector(".out");
+  let ITEMS = [], vis = [], sel = 0;
+  const key = () => { try { return localStorage.getItem("dashKey") || ""; } catch (e) { return ""; } };
+  const norm = t => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  function score(it, q) { const h = norm(it.title + " " + it.cat + " " + (it.say || "")); if (!q) return 1; let s = 0;
+    for (const w of norm(q).split(/\s+/).filter(Boolean)) { if (!h.includes(w)) return 0; s += norm(it.title).startsWith(w) ? 3 : 1; } return s; }
+  function renderPal() { const q = pin.value.trim();
+    vis = ITEMS.map(it => [score(it, q), it]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, 9).map(x => x[1]);
+    const exact = vis.find(it => it.ask && norm(q).startsWith(norm(it.say.trim())) && q.length > it.say.trim().length);
+    if (q && (!vis.length || exact)) vis = [{ title: `„${q}“ an Jarvis senden`, cat: "Ausführen", say: q, free: true }, ...vis.filter(it => it !== exact)];
+    sel = Math.min(sel, Math.max(0, vis.length - 1));
+    pul.innerHTML = vis.map((it, i) => `<li role="option" class="${i === sel ? "sel" : ""}" data-i="${i}">${esc(it.title)}<small>${esc(it.cat)}</small></li>`).join("");
+    pul.querySelectorAll("li").forEach(li => li.onclick = () => { sel = +li.dataset.i; runSel(); }); }
+  async function send(text) { pout.classList.add("on"); pout.textContent = "…";
+    if (!key()) { pout.textContent = "Ohne Zugangsschlüssel geht das nicht. Einmal im Kontrollzentrum anmelden."; return; }
+    try { const r = await fetch("/api/app/talk", { method: "POST", headers: { "X-Dash-Key": key(), "Content-Type": "application/json" }, body: JSON.stringify({ text, speak: false }) });
+      if (r.status === 401) { pout.textContent = "Schlüssel ungültig. Bitte im Kontrollzentrum neu anmelden."; return; }
+      const d = await r.json(); const rep = d.reply || "(keine Antwort)"; pout.textContent = rep;
+      if (/(soll ich das tun|soll ich das so ausführen|jetzt senden\?|antworten sie mit ja)/i.test(rep)) {
+        const y = document.createElement("button"); y.textContent = "Ja"; y.onclick = () => send("ja");
+        const n = document.createElement("button"); n.textContent = "Nein"; n.onclick = () => send("nein"); pout.append(document.createElement("br"), y, n); y.focus(); }
+    } catch (e) { pout.textContent = "Jarvis ist gerade nicht erreichbar."; } }
+  function runSel() { const it = vis[sel]; if (!it) return;
+    if (it.open) { location.href = it.open; return; }
+    if (it.ask && !it.free) { pin.value = it.say; pin.focus(); sel = 0; renderPal(); return; }   // Eingabe ergaenzen lassen
+    send(it.say); }
+  function openPal() { mountPal(); pal.classList.add("on"); pin.value = ""; pout.classList.remove("on"); sel = 0;
+    if (!ITEMS.length && key()) fetch("/api/palette", { headers: { "X-Dash-Key": key() } }).then(r => r.ok ? r.json() : { items: [] }).then(d => { ITEMS = d.items || []; renderPal(); }).catch(() => {});
+    renderPal(); pin.focus(); setTimeout(() => pin.focus(), 0); }
+  const closePal = () => pal.classList.remove("on");
+  pin.addEventListener("input", () => { sel = 0; renderPal(); });
+  pin.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown") { sel = Math.min(vis.length - 1, sel + 1); renderPal(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { sel = Math.max(0, sel - 1); renderPal(); e.preventDefault(); }
+    else if (e.key === "Enter") { if (vis.length) runSel(); else if (pin.value.trim()) send(pin.value.trim()); e.preventDefault(); }
+    else if (e.key === "Escape") closePal(); });
+  pal.addEventListener("click", e => { if (e.target === pal) closePal(); });
+  document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); pal.classList.contains("on") ? closePal() : openPal(); } });
+  window.jarvisPalette = openPal;
   const _handle = handle;
   window.jarvisCoreSwitch = m => { if (m.type === "red_alert") redAlert(m.items); else _handle(m); };            // fuer Seiten, die schon eine eigene /ws/brain-Verbindung haben
   (function connect() {

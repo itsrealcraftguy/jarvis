@@ -1689,6 +1689,12 @@ async def api_devices(request: Request):
         if res.get("ok") and isinstance(res.get("result"), dict): state.put("pc_last", {"ts": time.time(), "i": res["result"]})
     return {"devices": await asyncio.to_thread(devices.collect, dict(CLIENTS)), "t": time.time()}
 
+@app.get("/api/palette")
+async def api_palette(request: Request):
+    if not _dash_ok(request): raise HTTPException(401)
+    from jarvis.core import palette
+    return {"items": palette.items()}
+
 @app.get("/memory")
 async def memory_page():
     from fastapi.responses import FileResponse
