@@ -935,6 +935,7 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None,
                 if first: state.put("llm_note_day", time.strftime("%F"))
                 return loc + ("\n\n(Notbetrieb: ChatGPT ist gerade nicht erreichbar, ich denke lokal. Kalender, Mails und Websuche gehen so nicht.)" if first else "")
         except Exception as ex: log.warning("notbetrieb: %s", str(ex)[:100])
+        if "local_mode" in str(e): return "Mein lokales Gehirn ist gerade nicht erreichbar, Chef. Ihr PC ist aus oder die Grafikkarte ist belegt. Einfaches erledige ich trotzdem."
         if "chatgpt_limit" in str(e):
             lt = codex_bridge.limit_text()
             return "Mein Denkkontingent ist aufgebraucht, Chef" + (f" ({lt})" if lt else "") + ". Einfaches erledige ich weiter."

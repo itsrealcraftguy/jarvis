@@ -1,0 +1,21 @@
+[Unit]
+Description=Jarvis OmniRoute (KI-Gateway, nur 127.0.0.1)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=jarvis
+Group=jarvis
+WorkingDirectory=/home/jarvis/.local/omniroute
+EnvironmentFile=/home/jarvis/.config/jarvis/omniroute.env
+Environment=PATH=/home/jarvis/.local/node24/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/home/jarvis/.local/omniroute/node_modules/.bin/omniroute serve --no-open --no-tray
+Restart=on-failure
+RestartSec=10
+MemoryMax=1536M
+CPUQuota=200%
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

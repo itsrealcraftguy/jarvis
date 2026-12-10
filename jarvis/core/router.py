@@ -162,6 +162,22 @@ def route(text: str, device: str = 'pc'):
         hit = _pl.match(mp.group(1))
         if hit: return ("music", "play", {"query": hit[0], "uri": hit[1]}, "")
         if re.search(r"\bmeine\b", t): return f"Die Playlist „{mp.group(1)}“ kenne ich noch nicht, Chef. Schick mir in Spotify Teilen → Link kopieren, dann merk ich sie mir. " + (_pl.listing() if _pl._all() else "")
+    mo = re.search(r"omniroute[- ]?(?:schlüssel|key|api[- ]?key)\s*:?\s*(\S{16,})", raw, re.I)
+    if mo:
+        from jarvis.brain import omniroute as _om
+        return ("✅ OmniRoute ist verbunden, Chef. Fällt ChatGPT aus, weiche ich ab jetzt über Ihre OmniRoute-Anbieter aus. Die Nachricht mit dem Schlüssel können Sie jetzt löschen."
+                if _om.save_key(mo.group(1)) else "Den Schlüssel nimmt OmniRoute nicht an, Chef. Bitte im Dashboard unter API Keys einen neuen anlegen.")
+    if re.search(r"\b(wechsel\w*|schalt\w*|geh\w*|umschalt\w*)\b.{0,12}\b(auf|in den|zu)\b.{0,6}\b(lokal\w*|local|offline)\b", t) or re.fullmatch(r"(lokaler modus|local mode|lokal modus)( an| ein)?", t):
+        __import__("jarvis.core.state", fromlist=["x"]).put("brain_mode", "local")
+        return "Endlich darf ich auch mal selbst rechnen, Chef. Die Cloud hat jetzt Feierabend. Ab sofort denke ich nur noch auf Ihrer Grafikkarte und dem Server."
+    if re.search(r"\b(wechsel\w*|schalt\w*|geh\w*|umschalt\w*)\b.{0,12}\b(auf|in den|zu|zurück)\b.{0,6}\b(cloud|online|chatgpt)\b", t) or re.fullmatch(r"(cloud modus|cloud mode)( an| ein)?", t):
+        __import__("jarvis.core.state", fromlist=["x"]).put("brain_mode", "cloud")
+        return "Zurück in der Cloud, Chef. Die Rechenzentren hatten mich schon vermisst."
+    if re.fullmatch(r"(welcher|in welchem) (modus|kern)( bist du| läuft)?( gerade)?|bist du (lokal|in der cloud)", t):
+        from jarvis.brain import omniroute as _om, codex_bridge as _cb
+        if _om.brain_mode() == "local": return "Lokaler Modus, Chef. Keine Cloud-KI, nur Grafikkarte und Server."
+        lt = _cb.limit_text()
+        return "Cloud-Modus, Chef. " + (f"ChatGPT ist gerade gesperrt ({lt})" + (", ich weiche über OmniRoute aus." if _om.usable() else ", ich denke deshalb lokal.") if lt else "ChatGPT antwortet normal.")
     m = re.search(r"spotify[- ]?(schlüssel|key|zugang\w*)\s*:?\s*([a-f0-9]{32})\s+([a-f0-9]{32})", raw, re.I)
     if m:
         from jarvis.integrations import spotapi as _sa

@@ -329,14 +329,47 @@ async def ask(prompt, context=None, effort="medium", images=None, on_tool=None, 
     return text, None
 
 
+async def _via_omniroute(prompt, system, images, on_sentence, timeout):
+    """Cloud-Ausweichweg ueber OmniRoute (nur im Cloud-Modus, nur wenn eingerichtet). '' wenn nicht moeglich."""
+    from jarvis.brain import omniroute
+    if not omniroute.usable():
+        return ""
+    txt = await omniroute.ask(prompt, system=system + "\n(Hinweis: Du laeufst gerade ueber einen Ausweich-Anbieter ohne Kalender-, Mail- und PC-Werkzeuge. Sag das kurz, wenn eine Frage diese Werkzeuge braucht.)",
+                              images=images, timeout=min(timeout, 45))
+    if txt and on_sentence:
+        for part in re.split(r"(?<=[.!?])\s+", txt):
+            if part.strip():
+                await on_sentence(part.strip())
+    return txt
+
+
 async def ask_stream(prompt, context=None, effort="low", on_sentence=None, on_tool=None, images=None, *, timeout=120):
+    from jarvis.brain import omniroute
+    if omniroute.brain_mode() == "local":
+        raise RuntimeError("local_mode")                 # strikter Lokal-Modus: keine Cloud-KI
     system = PROMPT
     if on_sentence:
         system += "\nDas ist eine Live-Sprachantwort. Halte die Antwort bei höchstens fünf kurzen Sätzen."
-    return await _answer(_with_context(prompt, context), system=system, owner_tools=context is None,
-                         effort=effort, images=images, on_sentence=on_sentence, on_tool=on_tool, timeout=timeout)
+    full = _with_context(prompt, context)
+    try:
+        return await _answer(full, system=system, owner_tools=context is None,
+                             effort=effort, images=images, on_sentence=on_sentence, on_tool=on_tool, timeout=timeout)
+    except RuntimeError:
+        txt = await _via_omniroute(full, system, images, on_sentence, timeout)
+        if txt:
+            return txt
+        raise
 
 
 async def ask_guest(prompt, system, timeout=90, *, web_search=True):
-    return await _answer(prompt, system=system, owner_tools=False, effort="low", images=None,
-                         on_sentence=None, on_tool=None, timeout=timeout, web_search=web_search)
+    from jarvis.brain import omniroute
+    if omniroute.brain_mode() == "local":
+        raise RuntimeError("local_mode")
+    try:
+        return await _answer(prompt, system=system, owner_tools=False, effort="low", images=None,
+                             on_sentence=None, on_tool=None, timeout=timeout, web_search=web_search)
+    except RuntimeError:
+        txt = await _via_omniroute(prompt, system, None, None, timeout)
+        if txt:
+            return txt
+        raise

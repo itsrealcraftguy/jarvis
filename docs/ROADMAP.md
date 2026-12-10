@@ -32,7 +32,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 |---|---|---|---|
 | 1 | Bestandsaufnahme, Sicherung, Testfehler, Stabilität | – | ✅ |
 | 2 | Gedächtnis (Suchen/Bearbeiten/Zeitleiste), Aufgaben, Berechtigungen, ehrliche Erfolgsmeldungen | 1 | 🔵 |
-| 3 | OmniRoute + Dual-Core (Cloud/Lokal) | 1, Freigabe Download + Login | ⛔ Freigabe |
+| 3 | OmniRoute + Dual-Core (Cloud/Lokal) | 1 | 🔵 Backend fertig; Anbieter-Login durch Chef offen; Animation offen |
 | 4 | Persönlichkeit „Chef“/Sie, Telefon, Mail Center, Benachrichtigungen | 2 | ⚪ |
 | 5 | Coding Supervisor (Codex-Rückfragen, Limits) | 2 | 🟡 |
 | 6 | Multi-Agenten + Mission Control | 2, 3, 5 | ⚪ |
@@ -61,9 +61,9 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Funktion | Status | Notiz |
 |---|---|---|
 | ChatGPT als Hauptmodell | 🟢 | über Codex App Server mit ChatGPT-Login |
-| OmniRoute-Gateway | ⛔ | Installation (npm `omniroute`) braucht Freigabe; Anbieter-Logins macht der Chef selbst im OmniRoute-Dashboard |
-| Fallbacks | 🟢 | Kette: ChatGPT → Qwen3-8B (PC) → Qwen2.5-3B (VM); später über OmniRoute |
-| Lokaler Modus, strikt ohne Cloud | ⚪ | Bausteine da (llama.cpp auf PC), Modus-Schalter + Sperre fehlen |
+| OmniRoute-Gateway | ✅ | v3.8.54 (älteste ≥2 Wochen), Dienst `jarvis-omniroute` (Vorlage `deploy/jarvis-omniroute.service`), Node 24.23 nur dafür in `~/.local/node24`, nur 127.0.0.1:20128, API-Schlüssel Pflicht, MemoryMax 1,5 GB, Wächter überwacht ihn. Geheimnisse in `~/.config/jarvis/omniroute.env` (600). Jarvis-Schlüssel: Chef schickt „OmniRoute-Schlüssel: …“ → `secrets/omniroute_key` (wird vorher gegen /v1/models geprüft) |
+| Fallbacks | ✅ | Cloud-Modus: ChatGPT → OmniRoute `auto` (zentral in `codex_bridge.ask_stream/ask_guest`, ohne Werkzeuge) → Qwen3-8B (PC) → Qwen2.5-3B (VM). Tests `test_dualcore.py` |
+| Lokaler Modus, strikt ohne Cloud | 🟡 | ✅ „wechsel auf lokal/cloud“, „welcher Modus“ (`state.brain_mode`); im Lokal-Modus wirft die ChatGPT-Anbindung sofort `local_mode`, OmniRoute ist gesperrt. Offen: andere Cloud-Dienste (Google, ElevenLabs, Websuche) im Lokal-Modus ebenfalls abschalten; Modellwahl durch den Chef |
 | Umschaltanimation, grünes Terminal | ⚪ | |
 | Anzeige Modell/VRAM/Tokens pro s | ⚪ | |
 
@@ -188,7 +188,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Zentraler Berechtigungsmanager pro Agent/Gerät | ⚪ | |
 
 ## Entscheidungen, die der Chef treffen muss
-1. **OmniRoute installieren** (npm-Paket `omniroute` auf der VM, ~Downloads aus npm) – ja/nein. Anbieter-Logins macht er danach selbst im Dashboard.
+1. ✅ OmniRoute installiert (10.12.). **Offen:** Chef meldet im Dashboard Anbieter an, legt einen API-Schlüssel an und schickt ihn Jarvis („OmniRoute-Schlüssel: …“).
 2. **Arbeits-VM:** RAM aufrüsten oder andere VMs verkleinern.
 3. **Wear-OS-App:** Entwicklermodus/ADB über WLAN an der Uhr aktivieren (zum Installieren).
 
@@ -200,4 +200,5 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - Regel für alle: Codex arbeitet teils direkt auf der VM und teils in `~/Projekte/Jarvis/server` auf dem PC. Vor dem Überschreiben immer beide vergleichen.
 - 10.12.: Gedächtnis 2.0 (korrigieren, einzeln vergessen, Widersprüche, Zeitleiste) + Persönlichkeit Chef/Sie (Prompt, Konfig, feste Sätze Boss→Chef). Live geprüft: „Hallo“ → „Chef. Was steht an?“.
 - 10.12. 13:45: **ChatGPT-Wochenlimit (Plus) zu 100 % verbraucht, frei ab Fr 11.12. 15:11** – Jarvis läuft bis dahin im Notbetrieb (Qwen3-8B auf PC-GPU). Jarvis und Codex-Coding teilen sich dasselbe Konto. Früher meldete der Wächter nach 5 Min fälschlich „läuft wieder“ – behoben (echte Rücksetzzeit).
+- 10.12. abends: OmniRoute installiert + eingebunden, Dual-Core-Schalter (lokal/cloud). Live: „welcher Modus“ → „Cloud-Modus … ChatGPT gesperrt (Wochenlimit …), ich denke deshalb lokal“.
 - Als Nächstes: feste Sätze von du auf Sie (router.py, app.py zuerst); Memory-API für den Memory Explorer (/api/memory list/edit/delete); dann Stufe 3 (OmniRoute, sobald freigegeben).
