@@ -86,7 +86,8 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 |---|---|---|
 | Liquid-Glass-App + Panel | 🟢 | Android-App 1.5, `/app?mini=1` |
 | Command Center | 🟡 | `/control` (Systeme, Aufgaben, Listen, Protokoll) |
-| Dynamic HUD, Floating Intelligence, Reactive Core, Cinematic Boot, Red Alert, Device Radar, File Portal, Predictive Interface, Device Handoff, Visual Problem Solver, Live Network Map, Interactive Artifacts, Timeline, Command Palette, Presentation Mode | ⚪ | Reactive Core teilweise (tanzender Glas-Tropfen in der App) |
+| Red Alert | ✅ | Wächter (`ops/watchdog.py`) meldet kritische Probleme (Kern, Telefon, WhatsApp, Internet, Festplatte; 2× hintereinander) an `/api/redalert` → alle Oberflächen (`hud/lib/modeswitch.js`): roter pulsierender Rand, Kern rot, Glas-Banner mit Ursache, Dauer, Lösungsweg; Entwarnung automatisch. ChatGPT-Limit ist bewusst nicht kritisch |
+| Dynamic HUD, Floating Intelligence, Reactive Core, Cinematic Boot, Device Radar, File Portal, Predictive Interface, Device Handoff, Visual Problem Solver, Live Network Map, Interactive Artifacts, Timeline, Command Palette, Presentation Mode | ⚪ | Reactive Core teilweise (tanzender Glas-Tropfen in der App) |
 
 ### 7. Kommunikation und Persönlichkeit
 | Funktion | Status | Notiz |
@@ -204,4 +205,5 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12. nachmittags: Sie-Form ✅, Memory Explorer ✅, Coding Supervisor ✅ (PC-Dateien in `~/Projekte/Jarvis/pc/app` = laufende Fassung, jetzt mit Repo `clients/pc` abgeglichen).
 - 10.12.: Mail Center gebaut (Vorschau läuft live; Ausführen wartet auf neue Google-Berechtigung).
 - 10.12.: PC-Steuerung ein/aus/neu/sperren gebaut, MAC gelernt.
-- Als Nächstes: Red Alert im HUD; Gerätestatus (Device Radar).
+- 10.12.: Red Alert ✅.
+- Als Nächstes: Device Radar (Geräte mit Status/Akku/Auslastung), dann Universal Command Palette.

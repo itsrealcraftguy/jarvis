@@ -335,7 +335,7 @@ def wav_of(pcm: bytes, rate=16000) -> str:
 
 @app.get("/health")
 def health():
-    return {"ok": True, "muted": state.muted(), "clients": list(CLIENTS), "chatgpt_limited": time.time() < codex_bridge.limited_until(), "chatgpt_configured": codex_bridge.configured(), "gemini": tts.gemini_available(), "brain_mode": state.get("brain_mode", "cloud")}
+    return {"ok": True, "muted": state.muted(), "clients": list(CLIENTS), "chatgpt_limited": time.time() < codex_bridge.limited_until(), "chatgpt_configured": codex_bridge.configured(), "gemini": tts.gemini_available(), "brain_mode": state.get("brain_mode", "cloud"), "red_alert": state.get("red_alert") or []}
 
 ECHO_Q: dict = {"items": [], "idx": 0}
 async def play_next(ws):
@@ -1905,6 +1905,16 @@ async def api_brain(request: Request, fresh: int = 0):
 @app.get("/hud", response_class=HTMLResponse)
 def hud_page():
     from pathlib import Path; return (Path(__file__).parent.parent / "hud" / "index.html").read_text()
+
+@app.post("/api/redalert")
+async def api_redalert(body: dict, authorization: str = Header("")):
+    """Vom Waechter: aktuelle kritische Probleme (leere Liste = Entwarnung). Live an alle Oberflaechen."""
+    if not hmac.compare_digest(authorization.removeprefix("Bearer "), os.environ.get("INTERNAL_TOKEN", "x")): raise HTTPException(401)
+    items = [{k: str(i.get(k, ""))[:240] if k != "since" else float(i.get("since") or 0) for k in ("name", "err", "fix", "since")} for i in (body.get("items") or [])][:10]
+    state.put("red_alert", items)
+    from jarvis.core import flows
+    await flows.send({"type": "red_alert", "items": items})
+    return {"ok": True}
 
 @app.post("/api/coding/event")
 async def api_coding_event(body: dict, authorization: str = Header("")):

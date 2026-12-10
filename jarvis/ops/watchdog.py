@@ -74,6 +74,26 @@ def checks(st) -> dict:
     except Exception: pass
     return out
 
+CRITICAL = {"Mein Kern", "Das Telefon", "WhatsApp (dein Konto)", "Mein WhatsApp", "Das Internet", "Die Festplatte"}
+FIX = {
+    "Mein Kern": "Ich starte den Kern automatisch neu. Bleibt er weg: in Proxmox die VM 110 prüfen.",
+    "Das Telefon": "Ich starte den Telefondienst neu. Bleibt es: in der FRITZ!Box das IP-Telefon „Jarvis“ prüfen.",
+    "WhatsApp (dein Konto)": "Ich verbinde neu. Bleibt es getrennt: „WhatsApp koppeln“.",
+    "Mein WhatsApp": "Ich verbinde neu. Bleibt es getrennt: „WhatsApp koppeln“ für die Jarvis-Nummer.",
+    "Das Internet": "Router und Leitung prüfen. Lokales läuft weiter (Licht, Timer, Notbetrieb-KI auf der Grafikkarte).",
+    "Die Festplatte": "Alte Backups und Logs auf der Jarvis-VM aufräumen oder die Platte in Proxmox vergrößern.",
+}
+
+def _red_alert(st, now):
+    """Kritische Probleme (2x hintereinander) an den Kern melden, nur bei Aenderung. Der Kern zeigt sie als Red Alert im HUD."""
+    items = [{"name": n, "err": b["err"], "since": b["since"], "fix": FIX.get(n, "")} for n, b in st["bad"].items() if n in CRITICAL and b.get("n", 0) >= 2]
+    sig = "|".join(sorted(f"{i['name']}:{i['err']}" for i in items))
+    if sig == st.get("red_sig"): return
+    try:
+        r = httpx.post("http://127.0.0.1:8080/api/redalert", json={"items": items}, headers={"Authorization": "Bearer " + os.environ.get("INTERNAL_TOKEN", "")}, timeout=5)
+        if r.status_code == 200: st["red_sig"] = sig
+    except Exception: pass
+
 def _ago(sec):
     m = int(sec // 60); return f"{m} Min" if m < 90 else f"{m // 60} Std"
 
@@ -96,5 +116,6 @@ def main():
                 try: notify.text(f"✅ {name} läuft wieder (war {_ago(now - b['since'])} weg).")
                 except Exception: pass
             st["bad"].pop(name, None); st["alerted"].pop(name, None)
+    _red_alert(st, now)
     F.write_text(json.dumps(st))
 if __name__ == "__main__": main()

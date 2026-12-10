@@ -23,7 +23,21 @@
   #jv-sw .cur{display:inline-block;width:.6em;height:1em;background:currentColor;vertical-align:-2px;animation:jvb 1s steps(1) infinite}
   @keyframes jvb{50%{opacity:0}}
   #jv-sw canvas.rain{position:absolute;inset:0;width:100%;height:100%;opacity:.18;filter:none!important}
-  @media (prefers-reduced-motion:reduce){#jv-sw,#jv-sw .t{transition:none}}`;
+  @media (prefers-reduced-motion:reduce){#jv-sw,#jv-sw .t{transition:none}}
+  #jv-red{position:fixed;inset:0;pointer-events:none;z-index:2147482990;box-shadow:inset 0 0 0 2px rgba(255,60,80,.7),inset 0 0 90px rgba(255,30,60,.35);opacity:0;transition:opacity .6s}
+  #jv-red.on{opacity:1;animation:jvred 2.4s ease-in-out infinite}
+  @keyframes jvred{50%{box-shadow:inset 0 0 0 2px rgba(255,60,80,.95),inset 0 0 140px rgba(255,30,60,.5)}}
+  #jv-redbox{position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%) translateY(-20px);z-index:2147482995;width:min(560px,calc(100vw - 32px));
+    background:rgba(40,4,10,.72);border:1px solid rgba(255,90,110,.55);border-radius:16px;padding:12px 14px 10px;color:#ffe3e7;
+    font:13px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);
+    box-shadow:0 0 40px rgba(255,40,70,.35);opacity:0;pointer-events:none;transition:opacity .5s,transform .5s}
+  #jv-redbox.on{opacity:1;transform:translateX(-50%);pointer-events:auto}
+  #jv-redbox h3{font-size:11px;letter-spacing:.32em;text-transform:uppercase;color:#ff8a9a;margin:0 0 6px;display:flex;align-items:center;gap:8px}
+  #jv-redbox h3 button{margin-left:auto;background:none;border:0;color:#ffb3bd;font-size:16px;cursor:pointer;line-height:1}
+  #jv-redbox .it{padding:6px 0;border-top:1px solid rgba(255,120,140,.18)}
+  #jv-redbox .it:first-of-type{border-top:0}
+  #jv-redbox .f{opacity:.8;font-size:12px;margin-top:2px}
+  html.jv-alert canvas{filter:hue-rotate(150deg) saturate(1.4)!important}`;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
   const box = document.createElement("div"); box.id = "jv-sw";
   box.innerHTML = '<canvas class="rain"></canvas><div class="t"><div class="h"></div><div class="b"></div><span class="cur"></span></div>';
@@ -82,11 +96,33 @@
     else if (m.phase === "step") { if (!box.classList.contains("on")) start(m.to); typeLine((m.ok === false ? "✗ " : "✓ ") + m.text, m.ok === false ? "bad" : ""); }
     else if (m.phase === "done") finish(m.to, m.say);
   }
-  window.jarvisCoreSwitch = handle;            // fuer Seiten, die schon eine eigene /ws/brain-Verbindung haben
+  const red = document.createElement("div"); red.id = "jv-red";
+  const rbox = document.createElement("div"); rbox.id = "jv-redbox"; rbox.setAttribute("role", "alert");
+  const mountRed = () => { if (document.body) { if (!red.isConnected) document.body.appendChild(red); if (!rbox.isConnected) document.body.appendChild(rbox); } };
+  mountRed(); document.addEventListener("DOMContentLoaded", mountRed);
+  let redSig = "", dismissed = "";
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+  function redAlert(items) {
+    mountRed(); items = items || []; redSig = items.map(i => i.name + ":" + i.err).sort().join("|");
+    const on = items.length > 0;
+    document.documentElement.classList.toggle("jv-alert", on); red.classList.toggle("on", on);
+    if (!on) { rbox.classList.remove("on"); dismissed = ""; return; }
+    const ago = s => { const m = Math.max(1, Math.round((Date.now() / 1000 - s) / 60)); return m < 90 ? m + " Min" : Math.round(m / 60) + " Std"; };
+    rbox.innerHTML = '<h3>⚠ Red Alert<button aria-label="Ausblenden" title="Ausblenden">×</button></h3>' +
+      items.map(i => `<div class="it"><b>${esc(i.name)}</b> ${esc(i.err)} <span style="opacity:.6">· seit ${ago(i.since)}</span><div class="f">${esc(i.fix || "")}</div></div>`).join("");
+    rbox.querySelector("button").onclick = () => { dismissed = redSig; rbox.classList.remove("on"); };
+    rbox.classList.toggle("on", dismissed !== redSig);
+    if (dismissed !== redSig) try { const A = new (window.AudioContext || window.webkitAudioContext)(), t = A.currentTime, o = A.createOscillator(), g = A.createGain();
+      o.type = "square"; o.frequency.setValueAtTime(660, t); o.frequency.setValueAtTime(440, t + .18); g.gain.setValueAtTime(.05, t); g.gain.exponentialRampToValueAtTime(.0001, t + .4);
+      o.connect(g); g.connect(A.destination); o.start(t); o.stop(t + .42); setTimeout(() => A.close(), 800); } catch (e) {}
+  }
+  fetch("/health").then(r => r.json()).then(d => redAlert(d.red_alert)).catch(() => {});
+  const _handle = handle;
+  window.jarvisCoreSwitch = m => { if (m.type === "red_alert") redAlert(m.items); else _handle(m); };            // fuer Seiten, die schon eine eigene /ws/brain-Verbindung haben
   (function connect() {
     try {
       const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/brain");
-      ws.onmessage = ev => { try { handle(JSON.parse(ev.data)); } catch (e) {} };
+      ws.onmessage = ev => { try { window.jarvisCoreSwitch(JSON.parse(ev.data)); } catch (e) {} };
       ws.onclose = () => setTimeout(connect, 4000);
     } catch (e) {}
   })();
