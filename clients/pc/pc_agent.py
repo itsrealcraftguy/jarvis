@@ -392,7 +392,28 @@ def netinfo(a: dict):
     dev = dev if dev in wired else (wired[0] if wired else dev)
     mac = open(f"/sys/class/net/{dev}/address").read().strip() if dev else ""
     return {"dev": dev, "mac": mac}
-ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]), "codex_resume": codex_resume, "codex_limits": codex_limits, "power": power, "netinfo": netinfo,
+def boot_entries(a: dict = None):
+    """UEFI-Booteintraege (efibootmgr, ohne Root lesbar) -> {name: nummer}. Windows = erster 'Windows Boot Manager'."""
+    out = {}
+    for line in sh("efibootmgr").stdout.splitlines():
+        m = re.match(r"Boot([0-9A-F]{4})\*?\s+(.+?)\t", line + "\t")
+        if m and m.group(2) not in out: out[m.group(2).strip()] = m.group(1)
+    return out
+def boot_os(a: dict):
+    """Naechsten Start auf ein anderes System setzen (OpenCore liest BootNext) und nach kurzer Zeit neu starten.
+    Braucht genau eine sudo-Regel: efibootmgr --bootnext <Nummer> (vom Chef eingerichtet)."""
+    target = str(a.get("os", "")).lower()
+    ent = boot_entries()
+    num = next((n for name, n in ent.items() if "windows" in target and name.lower().startswith("windows boot manager")), None)
+    if not num: return {"ok": False, "error": "kein passender Booteintrag", "entries": list(ent)}
+    r = subprocess.run(["sudo", "-n", "/usr/bin/efibootmgr", "--bootnext", num], capture_output=True, text=True)
+    if r.returncode != 0: return {"ok": False, "error": "sudo-Regel fehlt" if "password" in (r.stderr or "").lower() or "sudo" in (r.stderr or "").lower() else (r.stderr or "")[:200]}
+    if "BootNext: " + num not in sh("efibootmgr").stdout: return {"ok": False, "error": "BootNext nicht gesetzt"}
+    if a.get("reboot", True):
+        import threading
+        threading.Timer(int(a.get("delay", 8)), lambda: subprocess.Popen(["systemctl", "reboot"])).start()
+    return {"ok": True, "bootnext": num}
+ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]), "codex_resume": codex_resume, "codex_limits": codex_limits, "power": power, "netinfo": netinfo, "boot_os": boot_os, "boot_entries": boot_entries,
            "open_url": lambda a: open_url(a["url"]), "screenshot": lambda a: screenshot(a.get("mode", "full")), "volume": lambda a: volume(a.get("pct"), a.get("delta"), a.get("mute")),
            "media": lambda a: media(a["cmd"]), "type": lambda a: type_text(a["text"]), "key": lambda a: key(a["combo"]), "shell_ro": lambda a: run_readonly(a["cmd"])}
 def do(action: str, args: dict):

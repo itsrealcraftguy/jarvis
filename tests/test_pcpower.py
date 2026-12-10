@@ -47,12 +47,13 @@ class PcPower(unittest.TestCase):
         with mock.patch.dict(A.CLIENTS, {"pc": object()}):
             self.assertIn("läuft schon", asyncio.run(A.pc_power("wake")))
         with mock.patch.dict(A.CLIENTS, {}, clear=True):
-            self.assertIn("noch nicht", asyncio.run(A.pc_power("wake")))
+            self.assertIn("Arch oder Windows", asyncio.run(A.pc_power("wake")))
+            self.assertIn("noch nicht", asyncio.run(A.pc_power("wake_os", "arch")))
             state.put("pc_net", {"mac": "aa:bb:cc:dd:ee:ff"})
             sock = mock.MagicMock()
             async def run():
                 with mock.patch.object(pcpower.socket, "socket", return_value=sock), mock.patch.object(A, "_watch_wake", mock.AsyncMock()):
-                    return await A.pc_power("wake")
+                    return await A.pc_power("wake_os", "arch")
             out = asyncio.run(run())
         self.assertIn("Weckruf gesendet", out)
         self.assertTrue(sock.__enter__.return_value.sendto.called)

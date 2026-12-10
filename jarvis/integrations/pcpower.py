@@ -41,8 +41,20 @@ LOCK = re.compile(r"(sperr\w*|lock\w*)\s+(den |meinen |mein )?(pc|rechner|comput
 CANCEL = re.compile(r"(herunterfahren|ausschalten|neustart|shutdown)\s+abbrechen|(pc|rechner)\s+doch nicht\s+(aus|runter|ausschalten|neu)")
 
 
+OS_WIN = re.compile(r"\bwindows\b|\bwin ?11\b")
+OS_ARCH = re.compile(r"\b(arch|linux|kde)\b")
+SWITCH = re.compile(r"(start\w*|boot\w*|wechsel\w*|geh\w*|fahr\w*)\s+(\w+\s+){0,3}(in|zu|auf|nach|ins)?\s*(windows|win ?11)\b|\b(windows|win ?11)\s+(starten|booten|hochfahren)\b")
+
+
+def os_of(t: str):
+    if OS_WIN.search(t): return "windows"
+    if OS_ARCH.search(t): return "arch"
+    return None
+
+
 def parse(t: str):
     if CANCEL.search(t): return "cancel"
+    if SWITCH.search(t) and not WAKE.search(t) and not SHUT.search(t): return "switch_windows"
     if REBOOT.search(t): return "reboot"
     if SHUT.search(t): return "shutdown"
     if WAKE.search(t): return "wake"

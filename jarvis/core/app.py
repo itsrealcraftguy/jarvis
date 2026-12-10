@@ -507,11 +507,39 @@ async def _watch_wake(t0: float):
             await asyncio.to_thread(notify.text, f"🖥️ Ihr PC ist wach und mit mir verbunden, Chef ({int(time.time() - t0)} s)."); return
     await asyncio.to_thread(notify.text, "🖥️ Ihr PC hat sich nach dem Weckruf nicht gemeldet, Chef. Wahrscheinlich ist Wake-on-LAN im BIOS oder in der Netzwerkverbindung noch aus.")
 
-async def pc_power(cmd: str) -> str:
+OS_NAME = {"windows": "Windows 11", "arch": "Arch"}
+
+async def _boot_target_on_connect():
+    """Nach dem Weckruf mit Ziel Windows: sobald Arch verbunden ist, naechsten Start auf Windows setzen und neu starten."""
+    tg = state.get("pc_boot_target") or {}
+    if not tg or time.time() - float(tg.get("t", 0)) > 900: return
+    state.put("pc_boot_target", {})
+    res = await pc_call("boot_os", {"os": tg["os"], "delay": 8}, timeout=20)
+    r = res.get("result") if res.get("ok") else {}
+    if isinstance(r, dict) and r.get("ok"):
+        await asyncio.to_thread(notify.text, f"🔁 Arch ist hoch, ich starte jetzt in {OS_NAME.get(tg['os'], tg['os'])} um, Chef. Von dort aus kann ich mich nicht mehr melden.")
+    else:
+        err = (r or {}).get("error", "") if isinstance(r, dict) else ""
+        await asyncio.to_thread(notify.text, "⚠️ Ihr PC ist mit Arch hochgefahren, aber den Wechsel zu Windows durfte ich nicht setzen, Chef. "
+                                + ("Die sudo-Regel für efibootmgr fehlt noch." if "sudo" in err else f"Grund: {err or 'unbekannt'}."))
+
+async def pc_power(cmd: str, os_=None) -> str:
     """PC sperren/herunterfahren/neu starten/aufwecken. Aus/Neustart nur nach Ja, mit Hinweis auf laufende Arbeit und 60 s zum Abbrechen."""
     from jarvis.integrations import pcpower
     from jarvis.core import confirm
     online = bool(CLIENTS.get("pc"))
+    if cmd == "wake" and os_ is None and not online:
+        state.put("pc_wake_ask", time.time())
+        return "Welches System soll starten, Chef: Arch oder Windows 11?"
+    if cmd == "wake_os":
+        state.put("pc_wake_ask", 0); cmd = "wake"
+    if cmd == "wake" and os_ == "windows" and online:
+        cmd = "switch_windows"
+    if cmd == "wake" and os_ == "windows" and not online:
+        if not pcpower.wake(): return "Ich kenne die Netzwerkadresse Ihres PCs noch nicht, Chef."
+        state.put("pc_boot_target", {"os": "windows", "t": time.time()})
+        asyncio.create_task(_watch_wake(time.time()))
+        return "Weckruf gesendet, Chef. Arch fährt zuerst kurz hoch, dann starte ich direkt in Windows 11 um. Ich melde mich, sobald Arch da ist."
     if cmd == "wake":
         if online: return "Ihr PC läuft schon, Chef."
         if not pcpower.wake(): return "Ich kenne die Netzwerkadresse Ihres PCs noch nicht, Chef. Sobald er einmal mit mir verbunden ist, merke ich sie mir."
@@ -531,6 +559,17 @@ async def pc_power(cmd: str) -> str:
         what = "herunterfahren" if cmd == "shutdown" else "neu starten"
         desc = f"Ich würde Ihren PC in 60 Sekunden {what}." + (f" Achtung, gerade offen: {', '.join(busy)}." if busy else " Ich sehe keine laufende Arbeit.")
         return confirm.request(desc, lambda: ("pcpower", "exec_" + cmd), ttl=120)
+    if cmd == "switch_windows":
+        res = await pc_call("power", {"cmd": "busy"}, timeout=10)
+        busy = (res.get("result") or {}).get("busy") or []
+        return confirm.request("Ich würde Ihren PC jetzt in Windows 11 neu starten." + (f" Achtung, gerade offen: {', '.join(busy)}." if busy else " Ich sehe keine laufende Arbeit."),
+                               lambda: ("pcpower", "exec_windows"), ttl=120)
+    if cmd == "exec_windows":
+        res = await pc_call("boot_os", {"os": "windows", "delay": 8}, timeout=20)
+        r = res.get("result") if res.get("ok") else {}
+        if isinstance(r, dict) and r.get("ok"): return "Alles klar, Chef. Ihr PC startet in wenigen Sekunden in Windows 11."
+        err = (r or {}).get("error", "") if isinstance(r, dict) else ""
+        return "Den Wechsel zu Windows darf ich noch nicht setzen, Chef. Die sudo-Regel für efibootmgr fehlt." if "sudo" in err else f"Das hat nicht geklappt, Chef ({err or 'unbekannt'})."
     if cmd in ("exec_shutdown", "exec_reboot"):
         c = cmd[5:]
         res = await pc_call("power", {"cmd": c, "delay": 60}, timeout=10)
@@ -874,7 +913,7 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None,
             except Exception: pass
         return f"Lernmodus an{': ' + subj if subj else ''}, {mins} Minuten. Handy weg, ich sag Bescheid, wenn Pause ist.{music}"
     if isinstance(r, tuple) and r[0] == "pcpower":
-        return await pc_power(r[1])
+        return await pc_power(r[1], *(r[2:3]))
     if isinstance(r, tuple) and r[0] == "codexanswer":
         return await codex_answer(r[1], r[2])
     if isinstance(r, tuple) and r[0] == "coreswitch":
@@ -2086,7 +2125,9 @@ async def ws_voice(ws: WebSocket, device: str = "pc", protocol: int | None = Non
         await ws.close(code=4409, reason="Ein Desktop ist bereits verbunden.")
         return
     CLIENTS[device] = ws; log.info("client %s verbunden", device)
-    if device == "pc": asyncio.get_running_loop().call_later(5, lambda: asyncio.ensure_future(_remember_pc_net()))
+    if device == "pc":
+        asyncio.get_running_loop().call_later(5, lambda: asyncio.ensure_future(_remember_pc_net()))
+        asyncio.get_running_loop().call_later(6, lambda: asyncio.ensure_future(_boot_target_on_connect()))
     await ws.send_json({"type": "mute", "value": state.muted()})
     pending = None; last_snip = None
     try:

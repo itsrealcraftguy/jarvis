@@ -144,6 +144,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 |---|---|---|
 | Bildschirm, Klicken, Tippen, Programme öffnen (geprüft) | 🟢 | `pc_agent.py` |
 | PC ein/aus/neu/sperren, Wake-on-LAN | 🟡 | ✅ „sperr den PC“, „fahr den PC runter“, „starte den PC neu“ (nur nach Ja, nennt laufende Arbeit: Codex, Spiele, Editoren; 60 s Vorlauf, „Herunterfahren abbrechen“), „schalte den PC an“ (Magic Packet vom Server, MAC lernt Jarvis vom PC, Erfolg nur bei echter Verbindung). ✅ NetworkManager `802-3-ethernet.wake-on-lan magic` gesetzt + angewendet (10.12., OK des Chefs), Karte meldet `wakeup enabled`. **Offen:** BIOS „Wake on LAN/Power On By PCI-E“ (Chef), danach echter Test aus dem ausgeschalteten Zustand |
+| Systemwahl beim Einschalten (OpenCore) | 🟡 | „Mach den PC an“ → Jarvis fragt „Arch oder Windows 11?“. Windows: Weckruf → Arch fährt hoch → `pc_agent.boot_os` setzt `efibootmgr --bootnext <Windows Boot Manager>` (OpenCore mit RequestBootVarRouting übernimmt BootNext) → Neustart. Läuft der PC schon: „starte Windows“ nach Ja. Wake-on-LAN mit Arch vom Chef bestätigt (10.12.). **Offen:** sudo-Regel `efibootmgr --bootnext 0000` am PC (Chef), danach echter Windows-Test |
 
 ### 16.–17. eigenes Betriebssystem und Jarvis Everywhere
 | Funktion | Status | Notiz |
