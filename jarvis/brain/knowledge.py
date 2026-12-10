@@ -71,12 +71,12 @@ def about_me(spoken: bool = True) -> str:
         if not body: continue
         first = re.split(r"(?<=[.!?])\s", " ".join(body))[0]
         items.setdefault(f.parent.name, []).append((f.stem.replace("-", " "), first))
-    if not items: return "Ich habe noch nichts Dauerhaftes über dich gespeichert, Chef."
+    if not items: return "Ich habe noch nichts Dauerhaftes über Sie gespeichert, Chef."
     n = sum(len(v) for v in items.values())
     if spoken:
         parts = [f"{AREA.get(a, a)}: " + ", ".join(t for t, _ in v[:4]) for a, v in items.items()]
-        return f"Ich habe {n} Einträge über dich, Chef. " + ". ".join(parts) + ". Frag nach einem Thema für Details, oder sag „vergiss …“."
-    out = [f"Das weiß ich über dich, Chef ({n} Einträge):"]
+        return f"Ich habe {n} Einträge über Sie, Chef. " + ". ".join(parts) + ". Fragen Sie nach einem Thema für Details, oder sagen Sie „vergiss …“."
+    out = [f"Das weiß ich über Sie, Chef ({n} Einträge):"]
     for a, v in items.items():
         out.append(f"\n{AREA.get(a, a)}")
         out += [f"• {t}: {x}" for t, x in v]

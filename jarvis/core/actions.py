@@ -12,7 +12,7 @@ def halted() -> bool: return bool(state.get("halt", False))
 def halt(on: bool) -> str:
     state.put("halt", bool(on)); log("Not-Aus", "an" if on else "aus")
     return ("🛑 Not-Aus an, Chef. Ich mache nichts mehr von mir aus: keine Meldungen, keine geplanten Nachrichten, keine Anrufe, kein Status. "
-            "Auf deine Befehle höre ich weiter. Sag „Not-Aus aus“, wenn ich wieder loslegen soll.") if on else "✅ Not-Aus aufgehoben, Chef. Ich bin wieder voll da."
+            "Auf Ihre Befehle höre ich weiter. Sagen Sie „Not-Aus aus“, wenn ich wieder loslegen soll.") if on else "✅ Not-Aus aufgehoben, Chef. Ich bin wieder voll da."
 
 def log(kind: str, desc: str):
     try:

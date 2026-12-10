@@ -16,7 +16,7 @@ _MOBILE = r"(?:15[0-9]{9}|160[0-8][0-9]{6}|1609[0-9]{7}|16[23][0-9]{7}|176[0-9]{
 MAX_MESSAGE = 350
 PHONE_API = "http://127.0.0.1:8081/call_message"
 RESULT = {
-    "tariff": "Handyanrufe bleiben aus, bis die Handy-Flatrate eures FRITZ!Box-Anschlusses bestätigt ist. Als Alternative kannst du mir einen Auftrag für eine WhatsApp-Sprachnachricht geben.",
+    "tariff": "Handyanrufe bleiben aus, bis die Handy-Flatrate eures FRITZ!Box-Anschlusses bestätigt ist. Als Alternative können Sie mir einen Auftrag für eine WhatsApp-Sprachnachricht geben.",
     "contact": "Für diesen Kontakt ist keine Handynummer für Anrufe freigegeben.",
     "example": "Sag zum Beispiel: „Ruf meinen Papa an und sag ihm, ich komme etwas später nach Hause.“",
     "message": f"Die Ansage darf höchstens {MAX_MESSAGE} Zeichen lang sein.",

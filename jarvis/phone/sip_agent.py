@@ -33,10 +33,10 @@ def say_pcm(text) -> bytes:
     a, _ = _to16(a * g); a = _softclip(a)
     log.info("Telefon-Ausgabe: Pegel RMS %.0f, Spitze %.0f (gain %.2f)", float(np.sqrt(np.mean(a ** 2))), float(np.abs(a).max()), g)
     return a.astype(np.int16).tobytes()
-HINT_PHRASE = {"r:kalender": "Moment, Chef, ich schaue kurz in deinen Kalender.", "r:schule": "Sekunde, ich schaue kurz in EduPage nach.", "r:mails": "Ich sehe kurz in deine Mails, Chef.",
+HINT_PHRASE = {"r:kalender": "Moment, Chef, ich sehe kurz in Ihren Kalender.", "r:schule": "Sekunde, ich schaue kurz in EduPage nach.", "r:mails": "Ich sehe kurz in Ihre Mails, Chef.",
                "r:zuhause": "Einen Moment, Chef.", "r:system": "Ich prüfe das kurz, Chef.", "r:wissen": "Lass mich kurz nachdenken, Chef.", "r:gespraeche": "Gute Frage, Chef. Einen Moment."}
-TOOL_PHRASE = {"kalender_termine": "Ich schaue in deinen Kalender.", "kalender_eintragen": "Ich trage das gerade ein.", "stundenplan": "Ich schaue in deinen Stundenplan.", "proben_und_tests": "Ich schaue nach deinen Proben.",
-               "hausaufgaben": "Ich sehe bei den Hausaufgaben nach.", "gmail_suchen": "Ich durchsuche deine Mails.", "gmail_lesen": "Ich lese die Mail kurz.", "gmail_entwurf": "Ich schreibe den Entwurf.",
+TOOL_PHRASE = {"kalender_termine": "Ich sehe in Ihren Kalender.", "kalender_eintragen": "Ich trage das gerade ein.", "stundenplan": "Ich sehe in Ihren Stundenplan.", "proben_und_tests": "Ich sehe nach Ihren Proben.",
+               "hausaufgaben": "Ich sehe bei den Hausaufgaben nach.", "gmail_suchen": "Ich durchsuche Ihre Mails.", "gmail_lesen": "Ich lese die Mail kurz.", "gmail_entwurf": "Ich schreibe den Entwurf.",
                "whatsapp_vorschlagen": "Ich formuliere die Nachricht.", "whatsapp_sprachnachricht_vorschlagen": "Ich spreche die Nachricht ein.", "jarvis_befehl": "Ich kümmere mich drum.",
                "WebSearch": "Ich schaue kurz im Internet nach.", "web_search": "Ich schaue kurz im Internet nach.", "WebFetch": "Ich lese mir das kurz durch.", "web_fetch": "Ich lese mir das kurz durch."}
 GUARD_TEXT = "Hallo, hier ist Jarvis, der persönliche Assistent meines Besitzers. Ich spreche ausschließlich mit ihm. Bitte kontaktiere ihn direkt. Auf Wiederhören."
@@ -46,10 +46,10 @@ def filler_pcm(phrase: str) -> bytes:
     """Kurze Zwischensaetze, einmal erzeugt und dann sofort abspielbar."""
     if phrase not in _FILL: _FILL[phrase] = say_pcm(phrase)
     return _FILL[phrase]
-QUICK = [(r"^(hallo|hi|hey|hey jarvis|hallo jarvis|jarvis|servus|moin|na|yo|jo|guten (morgen|tag|abend))( jarvis)?$", ["Hey Chef, was geht?", "Jo, bin da. Was brauchst du?", "Hey, ich hör dich."]),
-         (r"^(danke|dankeschön|danke dir|danke jarvis|merci|thx)$", ["Kein Ding.", "Immer gern, Chef.", "Passt schon."]),
+QUICK = [(r"^(hallo|hi|hey|hey jarvis|hallo jarvis|jarvis|servus|moin|na|yo|jo|guten (morgen|tag|abend))( jarvis)?$", ["Chef. Was steht an?", "Bin da, Chef. Was brauchen Sie?", "Ich höre, Chef."]),
+         (r"^(danke|dankeschön|danke dir|danke jarvis|merci|thx)$", ["Dafür bin ich da.", "Jederzeit, Chef.", "Keine Ursache."]),
          (r"^(ok|okay|alles klar|gut|passt|super|cool|nice|geil)$", ["Alles klar.", "Läuft.", "Top."]),
-         (r"^(bist du (noch )?da|hörst du mich|hallo\?)$", ["Ja, bin da, Chef.", "Klar, ich hör dich."])]
+         (r"^(bist du (noch )?da|hörst du mich|hallo\?)$", ["Ja, bin da, Chef.", "Ich höre Sie, Chef."])]
 def quick_reply(text: str):
     import random
     t = re.sub(r"[^\wäöüß ?]", "", text.lower()).strip()
@@ -226,7 +226,7 @@ class Call(pj.Call):
                 self.business._report("Das Telefonat konnte ohne Audioverbindung nicht geführt werden.")
         except Exception as error:
             log.warning("Betriebsanruf abgebrochen: %s", type(error).__name__)
-            self.business._report("Das Telefonat ist abgebrochen. Falls du schon zugesagt hast, prüfe die Bestätigung beim Betrieb.")
+            self.business._report("Das Telefonat ist abgebrochen. Falls Sie schon zugesagt haben, prüfen Sie die Bestätigung beim Betrieb.")
         finally:
             if self.active:
                 self.hang()
@@ -329,8 +329,8 @@ class Call(pj.Call):
             e = seen.get(key) or {"t": now, "n": 0}; e["n"] += 1; first = now - e["t"] > 900 or e["n"] == 1
             if first: e = {"t": now, "n": 1}
             seen[key] = e; _st2.put("guard_seen", seen)
-            if first: txt = f"🛡️ Call Guard: {who} hat um {time.strftime('%H:%M')} angerufen. Ich habe nur kurz gesagt, dass ich ausschließlich mit dir spreche, und aufgelegt.{hint}"
-            elif e["n"] == 3: txt = f"🛡️ Call Guard: {who} ruft immer wieder an (schon 3× seit {time.strftime('%H:%M', time.localtime(e['t']))}). Ich lege jedes Mal auf und melde mich erst wieder, wenn es länger ruhig war. Schreib „sperr die Nummer“, dann nehme ich gar nicht mehr ab."
+            if first: txt = f"🛡️ Call Guard: {who} hat um {time.strftime('%H:%M')} angerufen. Ich habe nur kurz gesagt, dass ich ausschließlich mit Ihnen spreche, und aufgelegt.{hint}"
+            elif e["n"] == 3: txt = f"🛡️ Call Guard: {who} ruft immer wieder an (schon 3× seit {time.strftime('%H:%M', time.localtime(e['t']))}). Ich lege jedes Mal auf und melde mich erst wieder, wenn es länger ruhig war. Schreiben Sie „sperr die Nummer“, dann nehme ich gar nicht mehr ab."
             else: txt = ""
             if txt: threading.Thread(target=lambda: notify.text(txt), daemon=True).start()
     def _hear(self, max_s: float = 20, end_silence: int = 30, language: str = "de") -> str:

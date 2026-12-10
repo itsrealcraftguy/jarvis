@@ -30,7 +30,7 @@ def match(q: str, cutoff: int = 70):
 
 def listing() -> str:
     P = _all()
-    return ("Deine Playlists: " + ", ".join(P) + ".") if P else "Ich kenne noch keine deiner Playlists. Schick mir in Spotify Teilen → Link kopieren, dann merk ich sie mir."
+    return ("Deine Playlists: " + ", ".join(P) + ".") if P else "Ich kenne noch keine Ihrer Playlists. Schicken Sie mir in Spotify „Teilen → Link kopieren“, dann merke ich sie mir."
 
 def forget(q: str) -> str:
     m = match(q, 75)

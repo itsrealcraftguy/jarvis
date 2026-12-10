@@ -91,7 +91,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 ### 7. Kommunikation und Persönlichkeit
 | Funktion | Status | Notiz |
 |---|---|---|
-| Anrede „Chef“ + Sie-Form | 🟡 | ✅ Systemprompt (Butler, Sie, trocken), ✅ „Boss“→„Chef“ in 418 festen Sätzen, Konfig `anrede: Chef`, Gedächtnis angepasst; offen: feste Sätze duzen noch („dein Termin“) → schrittweise auf Sie umstellen |
+| Anrede „Chef“ + Sie-Form | ✅ | Systemprompt + Notfall-Modelle (Qwen PC/VM) siezen; „Boss“→„Chef“ (418 Stellen); ~150 feste Sätze von du auf Sie (Antworten, Meldungen, Telefon-Kurzantworten). Bewusst beim Du: KI-Anweisungen, Eingabe-Muster, Gäste am Telefon, Nachrichten an Freunde |
 | Unterbrechen, Weiterreden ohne Wakeword | 🟡 | Gesprächsmodus in der App; PC: Sprechtaste |
 | TTS-Ausfall → Ersatzstimme | 🟢 | ElevenLabs → Gemini → Edge |
 | Doppelte Meldungen verhindern | 🟡 | Call Guard gebündelt, `notice_context.py` |

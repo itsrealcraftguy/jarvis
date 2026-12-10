@@ -56,7 +56,7 @@ def at_shop(region: str):
     L = _all().get("einkauf", [])
     if not L or time.time() - float(state.get("shoplist_sent", 0) or 0) < 7200: return None
     state.put("shoplist_sent", time.time())
-    return f"🛒 Du bist bei {region}, Chef. Deine Einkaufsliste:\n" + "\n".join(f"☐ {x['t']}" for x in L) + "\n\nSchreib „hab Milch“ zum Abhaken oder „Einkauf erledigt“."
+    return f"🛒 Sie sind bei {region}, Chef. Ihre Einkaufsliste:\n" + "\n".join(f"☐ {x['t']}" for x in L) + "\n\nSchreiben Sie „hab Milch“ zum Abhaken oder „Einkauf erledigt“."
 
 def packlist(spec: str) -> str:
     """ChatGPT erstellt eine Packliste (Ziel, Dauer, Wetter, Anlass) und speichert sie."""

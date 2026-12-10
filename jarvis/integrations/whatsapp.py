@@ -47,8 +47,8 @@ def send(to: str, text: str) -> str:
         except Exception: pass
         _log_sent(to, text)
         return "Gesendet, Chef."
-    if r.status_code == 503: return "WhatsApp ist gerade nicht verbunden, Chef. Sag „WhatsApp koppeln“."
-    if r.status_code == 409: return "Da gibt es mehrere: " + ", ".join(o.get("name") or o.get("notify") or o["id"] for o in j.get("options", [])) + ". Wen meinst du, Chef?"
+    if r.status_code == 503: return "WhatsApp ist gerade nicht verbunden, Chef. Sagen Sie „WhatsApp koppeln“."
+    if r.status_code == 409: return "Da gibt es mehrere: " + ", ".join(o.get("name") or o.get("notify") or o["id"] for o in j.get("options", [])) + ". Wen meinen Sie, Chef?"
     if r.status_code == 404: return "Den Kontakt finde ich in WhatsApp nicht, Chef. Sag mir die Nummer."
     return "Das Senden hat nicht geklappt, Chef."
 def send_job(to: str, text: str):
@@ -83,7 +83,7 @@ def resolve_name(name: str):
         if len(exact) == 1: return _label(exact[0]), exact[0]["id"]
         persons = [c for c in (exact or m) if str(c.get("id", "")).endswith("@s.whatsapp.net")]
         if len(persons) == 1: return _label(persons[0]), persons[0]["id"]
-        return None, "Da gibt's mehrere: " + ", ".join(_label(c) for c in m[:5]) + ". Welchen meinst du, Chef?"
+        return None, "Da gibt's mehrere: " + ", ".join(_label(c) for c in m[:5]) + ". Welchen meinen Sie, Chef?"
     return name, name
 def propose(name: str, text: str, when: dt.datetime | None = None) -> str:
     """Nachricht vorschlagen; der Chef bestaetigt mit Ja (60 Min gueltig)."""
@@ -190,7 +190,7 @@ def propose_voice(name: str, text: str) -> str:
     p = tempfile.mktemp(suffix=".ogg"); open(p, "wb").write(ogg)
     try: notify.voice(p, caption=f"Vorschau: Sprachnachricht an {shown} ({sec:.0f} s)")
     finally: _os.remove(p)
-    return confirm.request(f"Soll ich {shown} diese Sprachnachricht schicken: „{full}“? Die Vorschau zum Anhören habe ich dir gerade geschickt.", lambda: send_voice(target, ogg, sec, wave, text), ttl=3600, meta={"kind": "wa", "name": name, "when": None, "voice": True}).replace(" Soll ich das tun, Chef?", "")
+    return confirm.request(f"Soll ich {shown} diese Sprachnachricht schicken: „{full}“? Die Vorschau zum Anhören habe ich Ihnen gerade geschickt.", lambda: send_voice(target, ogg, sec, wave, text), ttl=3600, meta={"kind": "wa", "name": name, "when": None, "voice": True}).replace(" Soll ich das tun, Chef?", "")
 
 # ---- Jarvis' eigenes WhatsApp-Konto (Bot): Chat mit dem Chef ----
 BOT = "http://127.0.0.1:8083"

@@ -71,7 +71,7 @@ def handle(action, args):
         return 'Die Rückrufplanung startet gerade.'
     if action == 'list':
         entries = [job for job in scheduler.sched.get_jobs() if job.id.startswith('callback-')]
-        return '\n'.join(f'{job.next_run_time.astimezone(scheduler.TZ):%d.%m.%Y %H:%M} · {job.args[0]} · {job.id[9:]}' for job in entries) or 'Du hast keine geplanten Rückrufe.'
+        return '\n'.join(f'{job.next_run_time.astimezone(scheduler.TZ):%d.%m.%Y %H:%M} · {job.args[0]} · {job.id[9:]}' for job in entries) or 'Sie haben keine geplanten Rückrufe.'
     if action == 'cancel':
         key = 'callback-' + args[0]
         if not scheduler.sched.get_job(key):
@@ -93,4 +93,4 @@ def handle(action, args):
     key = secrets.token_hex(3)
     scheduler.sched.add_job(remind, 'date', id='callback-' + key, run_date=when,
                             args=[contact, via_whatsapp], misfire_grace_time=3600)
-    return f'Ich erinnere dich am {when:%d.%m.%Y} um {when:%H:%M} an den Rückruf bei {contact}. Rückruf-Code: {key}.'
+    return f'Ich erinnere Sie am {when:%d.%m.%Y} um {when:%H:%M} an den Rückruf bei {contact}. Rückruf-Code: {key}.'

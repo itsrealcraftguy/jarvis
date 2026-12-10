@@ -22,9 +22,9 @@ async def status() -> dict:
     except Exception: return {"state": "starting", "ip": ip}
 
 def speak(s: dict) -> str:
-    if s["state"] == "offline": return "Dein Minecraft-Server ist aktuell offline, Chef."
+    if s["state"] == "offline": return "Ihr Minecraft-Server ist aktuell offline, Chef."
     if s["state"] == "starting": return "Der Container läuft, aber der Minecraft-Server antwortet noch nicht, Chef."
-    n = s["players"]; return f"Dein Minecraft-Server ist online, {'niemand ist' if n == 0 else '1 Spieler ist' if n == 1 else str(n) + ' Spieler sind'} drauf, Chef."
+    n = s["players"]; return f"Ihr Minecraft-Server ist online, {'niemand ist' if n == 0 else '1 Spieler ist' if n == 1 else str(n) + ' Spieler sind'} drauf, Chef."
 
 async def watch_once(notify_text):
     s = await status(); prev = state.get("mc_state"); state.put("mc_state", s["state"])

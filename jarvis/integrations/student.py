@@ -34,7 +34,7 @@ def holidays_text(t: str) -> str:
         if k in t:
             want = next((h for h in H if k[:5] in h["name"].lower() and h["end"] >= today.isoformat() and h["end"] > h["start"]), None); break
     if now and not want:
-        end = dt.date.fromisoformat(now["end"]); return f"Du hast gerade {now['name']}, Chef, noch bis {_d(end)}. Genieß es."
+        end = dt.date.fromisoformat(now["end"]); return f"Sie haben gerade {now['name']}, Chef, noch bis {_d(end)}. Genieß es."
     h = want or next((x for x in H if x["start"] > today.isoformat() and x["end"] > x["start"]), None)   # echte Ferien (mehrtaegig)
     if not h: return "Keine Ferien in Sicht, Chef."
     start = dt.date.fromisoformat(h["start"]); end = dt.date.fromisoformat(h["end"])
@@ -87,19 +87,19 @@ def grades(cmd) -> str:
         _, sub, g, kind = cmd; L.append({"ts": time.time(), "sub": sub, "g": g, "kind": kind}); state.put("grades", L)
         a = _avg([x for x in L if x["sub"] == sub])
         msg = {1: "Sauber, stark!", 2: "Gut gemacht!"}.get(int(g + 0.49), "Notiert." if g < 4 else "Abhaken, nächstes Mal wird's besser.")
-        return f"{msg} {sub}: {_n(g)} ({kind}). Dein Schnitt in {sub} ist jetzt {_n(a)}."
+        return f"{msg} {sub}: {_n(g)} ({kind}). Ihr Schnitt in {sub} ist jetzt {_n(a)}."
     if cmd[0] == "undo":
         if not L: return "Da ist keine Note zum Löschen."
         x = L.pop(); state.put("grades", L); return f"Gelöscht: {x['sub']} {_n(x['g'])}."
-    if not L: return "Ich hab noch keine Noten von dir. Sag einfach „hab in Mathe eine 2 geschrieben“, Schulaufgaben zählen doppelt."
+    if not L: return "Ich habe noch keine Noten von Ihnen. Sagen Sie einfach „hab in Mathe eine 2 geschrieben“, Schulaufgaben zählen doppelt."
     if cmd[0] == "subject":
         S = [x for x in L if x["sub"] == cmd[1]]
-        if not S: return f"In {cmd[1]} hab ich noch keine Noten von dir."
+        if not S: return f"In {cmd[1]} habe ich noch keine Noten von Ihnen."
         return f"{cmd[1]}: Schnitt {_n(_avg(S))} aus {len(S)} Noten (" + ", ".join(f"{_n(x['g'])}{' SA' if x['kind'] == 'Schulaufgabe' else ''}" for x in S) + ")."
     subs = sorted({x["sub"] for x in L}, key=lambda s: _avg([x for x in L if x["sub"] == s]))
     parts = [f"{s} {_n(_avg([x for x in L if x['sub'] == s]))}" for s in subs]
     allavg = round(sum(_avg([x for x in L if x["sub"] == s]) for s in subs) / len(subs), 2)
-    return f"Deine Schnitte: {', '.join(parts)}. Insgesamt etwa {_n(allavg)}." + (f" Am meisten Luft nach oben hast du in {subs[-1]}." if len(subs) > 1 and _avg([x for x in L if x['sub'] == subs[-1]]) >= 3 else "")
+    return f"Deine Schnitte: {', '.join(parts)}. Insgesamt etwa {_n(allavg)}." + (f" Am meisten Luft nach oben haben Sie in {subs[-1]}." if len(subs) > 1 and _avg([x for x in L if x['sub'] == subs[-1]]) >= 3 else "")
 
 # ---------------- Lernmodus ----------------
 def learn_parse(t: str):
@@ -115,11 +115,11 @@ def learn_log(minutes: int, subj: str):
 def _m(n: int) -> str: return f"{n} Minute" + ("" if n == 1 else "n")
 def learn_stats() -> str:
     L = [x for x in (state.get("study", []) or []) if x["ts"] > time.time() - 7 * 86400]
-    if not L: return "Diese Woche hab ich noch keine Lernzeit notiert. Sag „Lernmodus 25 Minuten Mathe“, dann zähl ich mit."
+    if not L: return "Diese Woche hab ich noch keine Lernzeit notiert. Sagen Sie „Lernmodus 25 Minuten Mathe“, dann zähl ich mit."
     tot = sum(x["min"] for x in L); by = {}
     for x in L: by[x["sub"] or "allgemein"] = by.get(x["sub"] or "allgemein", 0) + x["min"]
     today = sum(x["min"] for x in L if dt.datetime.fromtimestamp(x["ts"], TZ).date() == dt.date.today())
-    return f"Diese Woche hast du {_m(tot)} gelernt ({', '.join(f'{k} {v}' for k, v in sorted(by.items(), key=lambda kv: -kv[1]))}), heute {_m(today)}."
+    return f"Diese Woche haben Sie {_m(tot)} gelernt ({', '.join(f'{k} {v}' for k, v in sorted(by.items(), key=lambda kv: -kv[1]))}), heute {_m(today)}."
 
 async def learn_end(minutes: int, subj: str):
     """Ende einer Lerneinheit (vom Planer aufgerufen): Zeit notieren, Musik pausieren, Pause ansagen."""
@@ -132,4 +132,4 @@ async def learn_end(minutes: int, subj: str):
         if app.CLIENTS.get("pc"): await app.pc_call("spotify", {"cmd": "pause"})
     except Exception: pass
     done = sum(x["min"] for x in (state.get("study", []) or []) if dt.datetime.fromtimestamp(x["ts"], TZ).date() == dt.date.today())
-    await scheduler.ANNOUNCE(f"⏰ {minutes} Minuten {subj + ' ' if subj else ''}geschafft, Chef! Heute schon {done} Minuten gelernt. Mach 5 Minuten Pause, steh auf, trink was. Sag „Lernmodus“, wenn's weitergeht.")
+    await scheduler.ANNOUNCE(f"⏰ {minutes} Minuten {subj + ' ' if subj else ''}geschafft, Chef! Heute schon {done} Minuten gelernt. Mach 5 Minuten Pause, steh auf, trink was. Sagen Sie „Lernmodus“, wenn's weitergeht.")

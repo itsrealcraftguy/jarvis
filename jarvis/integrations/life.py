@@ -51,13 +51,13 @@ def money(cmd) -> str:
         if not L: return "Da ist nichts zum Löschen."
         x = L.pop(); state.put("money", L); return f"Gelöscht: {_eur(x['amt'])} {x['what']}."
     ms = _month_items(L, cmd[1]); name = "letzten Monat" if cmd[1] else "diesen Monat"
-    if not ms: return f"Für {name} hab ich noch keine Ausgaben notiert. Sag einfach „hab 5 Euro für Döner ausgegeben“."
+    if not ms: return f"Für {name} hab ich noch keine Ausgaben notiert. Sagen Sie einfach „hab 5 Euro für Döner ausgegeben“."
     out = -sum(x["amt"] for x in ms if x["amt"] < 0); inc = sum(x["amt"] for x in ms if x["amt"] > 0)
     by = {}
     for x in ms:
         if x["amt"] < 0: by[x["cat"]] = by.get(x["cat"], 0) - x["amt"]
     top = sorted(by.items(), key=lambda kv: -kv[1])[:4]
-    return f"{name[0].upper() + name[1:]} hast du {_eur(out)} ausgegeben" + (f" und {_eur(inc)} bekommen" if inc else "") + ". " + \
+    return f"{name[0].upper() + name[1:]} haben Sie {_eur(out)} ausgegeben" + (f" und {_eur(inc)} bekommen" if inc else "") + ". " + \
         ("Am meisten für " + ", ".join(f"{k} ({_eur(v)})" for k, v in top) + "." if top else "")
 
 def _month_items(L, off):
@@ -94,14 +94,14 @@ def health(cmd) -> str:
             return f"Stark, {what}{f' {v} Minuten' if v else ''} notiert. Diese Woche {wk} Minuten Sport." if True else ""
         return f"Notiert: {str(v).replace('.', ',')} Liter."
     W = _week(L)
-    if not W: return "Diese Woche hab ich noch nichts notiert. Sag z. B. „hab 8 Stunden geschlafen“ oder „war 30 Minuten joggen“."
+    if not W: return "Diese Woche hab ich noch nichts notiert. Sagen Sie z. B. „hab 8 Stunden geschlafen“ oder „war 30 Minuten joggen“."
     sl = [x["v"] for x in W if x["k"] == "schlaf" and x["v"]]; sp = [x for x in W if x["k"] == "sport"]
     p = []
     if sl: p.append(f"im Schnitt {str(round(sum(sl) / len(sl), 1)).replace('.', ',')} Stunden geschlafen ({len(sl)} {'Nacht' if len(sl) == 1 else 'Nächte'} notiert)")
     if sp: p.append(f"{len(sp)}-mal Sport, zusammen {sum(x['v'] for x in sp)} Minuten ({', '.join(sorted({x['what'] for x in sp if x['what']}))})")
     wa = [x["v"] for x in W if x["k"] == "wasser"]
     if wa: p.append(f"im Schnitt {str(round(sum(wa) / len(wa), 1)).replace('.', ',')} Liter getrunken")
-    return "Diese Woche hast du " + " und ".join(p) + "."
+    return "Diese Woche haben Sie " + " und ".join(p) + "."
 
 def _week(L): return [x for x in L if x["ts"] > time.time() - 7 * 86400]
 
@@ -145,9 +145,9 @@ def followup(cmd) -> str:
         except Exception: pass
         L.append({"who": who, "jid": jid, "deadline": dl.timestamp(), "since": time.time()}); state.put("followups", L)
         when = "morgen" if dl.date() == dt.date.today() + dt.timedelta(days=1) else "heute" if dl.date() == dt.date.today() else WD[dl.weekday()]
-        return f"Alles klar. Wenn {who} bis {when} {dl:%H:%M} Uhr nicht antwortet, sag ich dir Bescheid."
-    if not L: return "Du wartest gerade auf niemanden."
-    return "Du wartest auf: " + ", ".join(f"{x['who']} (bis {dt.datetime.fromtimestamp(x['deadline'], TZ):%d.%m. %H:%M})" for x in L) + "."
+        return f"Alles klar. Wenn {who} bis {when} {dl:%H:%M} Uhr nicht antwortet, sage ich Ihnen Bescheid."
+    if not L: return "Sie warten gerade auf niemanden."
+    return "Sie warten auf: " + ", ".join(f"{x['who']} (bis {dt.datetime.fromtimestamp(x['deadline'], TZ):%d.%m. %H:%M})" for x in L) + "."
 
 def _match(name: str, who: str) -> bool:
     a, b = name.lower(), who.lower()
@@ -173,7 +173,7 @@ def followup_job():
     for x in L:
         if time.time() >= x["deadline"]:
             if not actions.halted():
-                try: notify.text(f"⏰ {x['who']} hat dir immer noch nicht geantwortet. Willst du nochmal nachhaken? Sag z. B. „Schreib {x['who'].split()[0]}: …“")
+                try: notify.text(f"⏰ {x['who']} hat Ihnen immer noch nicht geantwortet. Wollen Sie nachhaken? Sagen Sie z. B. „Schreib {x['who'].split()[0]}: …“")
                 except Exception: pass
         else: keep.append(x)
     state.put("followups", keep)

@@ -32,7 +32,7 @@ def remove(ref: str) -> str:
 
 def describe() -> str:
     L = all_()
-    if not L: return "Ich beobachte gerade nichts für dich, Chef."
+    if not L: return "Ich beobachte gerade nichts für Sie, Chef."
     return "👀 Ich beobachte:\n" + "\n".join(f"{w['id']}. {w['label']}" + (f" (wenn: {w['cond']})" if w.get("cond") else "") for w in L)
 
 def _current(w) -> str:

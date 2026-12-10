@@ -66,9 +66,9 @@ def geocode(q: str):
 
 def save_here(name: str) -> str:
     last = state.get("loc_last")
-    if not last or time.time() - last[2] > 900: return "Ich hab gerade keine frische Position von dir, Chef. Öffne kurz OwnTracks, dann nochmal."
+    if not last or time.time() - last[2] > 900: return "Ich habe gerade keine frische Position von Ihnen, Chef. Öffnen Sie kurz OwnTracks, dann noch einmal."
     if last[3] and last[3] > 100: return f"Die Position ist gerade zu ungenau ({last[3]} Meter), Chef. Probier's draußen nochmal."
-    add_place(name, last[0], last[1]); return f"Gespeichert, Chef: „{name}“ ist hier. Ich merke ab jetzt, wenn du kommst oder gehst."
+    add_place(name, last[0], last[1]); return f"Gespeichert, Chef: „{name}“ ist hier. Ich merke ab jetzt, wenn Sie kommen oder gehen."
 
 def places_context() -> str:
     """Fuer ChatGPT: Orte mit Adresse und Luftlinie ab Zuhause (keine Koordinaten)."""
@@ -80,7 +80,7 @@ def places_context() -> str:
     return "; ".join(out)
 def list_places() -> str:
     r = regions()
-    return ("Deine Orte, Chef: " + ", ".join(r) + ".") if r else "Du hast noch keine Orte gespeichert, Chef."
+    return ("Deine Orte, Chef: " + ", ".join(r) + ".") if r else "Sie haben noch keine Orte gespeichert, Chef."
 
 def _enter(name: str, quiet: bool = False):
     cur = set(state.get("loc_in", []) or [])
@@ -92,14 +92,14 @@ def _enter(name: str, quiet: bool = False):
         from jarvis.core import notify; notify.text(shop)
     due = presence.take_region(name, "enter")
     if due:
-        from jarvis.core import notify; notify.text(f"📍 Du bist bei {name}, Chef. Du wolltest daran denken: " + "; ".join(x["text"] for x in due) + ".")
+        from jarvis.core import notify; notify.text(f"📍 Sie sind bei {name}, Chef. Sie wollten daran denken: " + "; ".join(x["text"] for x in due) + ".")
 
 def _leave(name: str):
     cur = set(state.get("loc_in", []) or []); cur.discard(name); state.put("loc_in", sorted(cur)); log.info("Ort verlassen: %s", name)
     from jarvis.integrations import presence
     due = presence.take_region(name, "leave")
     if due:
-        from jarvis.core import notify; notify.text(f"🚶 Du hast {name} verlassen, Chef. Du wolltest daran denken: " + "; ".join(x["text"] for x in due) + ".")
+        from jarvis.core import notify; notify.text(f"🚶 Du hast {name} verlassen, Chef. Sie wollten daran denken: " + "; ".join(x["text"] for x in due) + ".")
 
 def _ago(ts: int) -> str:
     m = int((time.time() - ts) / 60)
@@ -118,15 +118,15 @@ def eta_home():
 
 def describe(kind: str = "wo") -> str:
     last = state.get("loc_last")
-    if not last: return "Deinen Standort habe ich gerade nicht, Chef. Läuft OwnTracks mit VPN?"
+    if not last: return "Ihren Standort habe ich gerade nicht, Chef. Läuft OwnTracks mit VPN?"
     inr = state.get("loc_in", []) or []
     e = eta_home(); where = f"bei {', '.join(inr)}" if inr else "unterwegs"
     try:
         from jarvis.integrations import presence
-        if presence.is_home(): return "Du bist zu Hause, Chef."
+        if presence.is_home(): return "Sie sind zu Hause, Chef."
     except Exception: pass
     if not e: return f"Du bist {where}, Chef (Stand {_ago(last[2])}). Wo Zuhause ist, weiß ich noch nicht: leg in OwnTracks einen Ort „Zuhause“ an."
     d, mins = e; km = f"{d / 1000:.1f}".replace(".", ",") + " Kilometer" if d >= 1000 else f"{round(d, -1):.0f} Meter"
     if kind == "eta":
-        return (f"Wenn du so weitermachst, bist du in etwa {mins} Minuten zu Hause, Chef. Noch {km}." if mins else f"Du bist {km} von zu Hause weg und gerade nicht auf dem Heimweg, Chef (Stand {_ago(last[2])}).")
+        return (f"Wenn Sie so weitermachen, sind Sie in etwa {mins} Minuten zu Hause, Chef. Noch {km}." if mins else f"Du bist {km} von zu Hause weg und gerade nicht auf dem Heimweg, Chef (Stand {_ago(last[2])}).")
     return f"Du bist {where}, etwa {km} von zu Hause (Stand {_ago(last[2])})" + (f", in rund {mins} Minuten daheim." if mins else ".")

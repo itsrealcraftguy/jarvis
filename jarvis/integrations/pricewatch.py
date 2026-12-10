@@ -23,7 +23,7 @@ def add(item: str, maxp: float) -> str:
 
 def listing() -> str:
     L = _all()
-    if not L: return "Du hast keine Preis-Alarme. Sag z. B. „sag Bescheid, wenn GTA 6 unter 50 Euro kostet“."
+    if not L: return "Sie haben keine Preis-Alarme. Sagen Sie z. B. „sag Bescheid, wenn GTA 6 unter 50 Euro kostet“."
     return "💸 Preis-Alarme: " + "; ".join(f"{x['id']}. {x['item']} unter {x['max']:g} €" + (f" (zuletzt {x['last']:g} €)" if x.get("last") else "") for x in L) + "."
 
 def delete(ref: str) -> str:

@@ -138,7 +138,7 @@ def exams_text(days=240) -> str:
     try: items += [(d, n) for d, n, t in _gcal_events(dt.date.today(), dt.date.today() + dt.timedelta(days=days)) if EXAM.search(n)]
     except Exception: pass
     items = sorted(set(items))
-    if not items: return "Aktuell ist in EduPage und im Kalender keine Probe und kein Test eingetragen, Chef. Sobald eine eingetragen wird, sage ich dir Bescheid."
+    if not items: return "Aktuell ist in EduPage und im Kalender keine Probe und kein Test eingetragen, Chef. Sobald eine eingetragen wird, sage ich Ihnen Bescheid."
     return "Das steht an: " + "; ".join(f"{spoken_date(d)}: {n}" for d, n in items[:6]) + "."
 
 def appointments_text(a: dt.date, b: dt.date) -> str:

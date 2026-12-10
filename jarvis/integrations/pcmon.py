@@ -27,8 +27,8 @@ def summary(i: dict, short: bool = False) -> str:
 
 def problems(i: dict) -> list[tuple[str, str]]:
     out = []; g = i.get("gpu") or {}
-    if g.get("temp", 0) >= LIMITS["gpu_temp"]: out.append(("gpu_temp", f"Deine Grafikkarte ist {g['temp']} Grad heiß"))
-    if i.get("cpu_temp", 0) >= LIMITS["cpu_temp"]: out.append(("cpu_temp", f"Deine CPU ist {i['cpu_temp']} Grad heiß"))
+    if g.get("temp", 0) >= LIMITS["gpu_temp"]: out.append(("gpu_temp", f"Ihre Grafikkarte ist {g['temp']} Grad heiß"))
+    if i.get("cpu_temp", 0) >= LIMITS["cpu_temp"]: out.append(("cpu_temp", f"Ihre CPU ist {i['cpu_temp']} Grad heiß"))
     for s in i.get("ssd") or []:
         if (s.get("temp") or 0) >= LIMITS["ssd_temp"]: out.append(("ssd_temp", f"Die SSD ist {s['temp']} Grad heiß"))
         if s.get("wear_pct", 0) >= LIMITS["ssd_wear"]: out.append(("ssd_wear", f"Die SSD ist zu {s['wear_pct']} Prozent abgenutzt, Zeit für ein Backup und Ersatz"))

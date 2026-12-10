@@ -15,7 +15,7 @@ def _rain_hint(offset: int = 0) -> str:
         w = briefing.weather_day(offset); m = re.search(r"Regenwahrscheinlichkeit (\d+)", w)
         if m and int(m.group(1)) >= 50: return " Es soll regnen, nimm 'ne Jacke oder einen Schirm mit."
         t = re.search(r"zwischen (-?\d+)", w)
-        if t and int(t.group(1)) <= 2: return " Draußen ist es richtig kalt, zieh dich warm an."
+        if t and int(t.group(1)) <= 2: return " Draußen ist es richtig kalt, ziehen Sie sich warm an."
     except Exception: pass
     return ""
 
@@ -52,7 +52,7 @@ def leave_check() -> list[str]:
         mins = (leave - now).total_seconds() / 60; key = ev["id"] + start.isoformat(); stage = done.get(key, 0)
         steps = txt.split(". ", 1)[1] if ". " in txt else ""
         if stage < 1 and 0 < mins <= 17:
-            out.append(f"🚶 In {round(mins)} Minuten musst du los zu „{ev['title']}“ (los um {_hm(leave)}). {steps}{_rain_hint()}"); done[key] = 1
+            out.append(f"🚶 In {round(mins)} Minuten müssen Sie los zu „{ev['title']}“ (los um {_hm(leave)}). {steps}{_rain_hint()}"); done[key] = 1
         elif stage < 2 and -3 <= mins <= 1:
             out.append(f"🚶 Jetzt los zu „{ev['title']}“! {steps}"); done[key] = 2
     state.put("leave_notified", {k: v for k, v in list(done.items())[-60:]})
@@ -84,7 +84,7 @@ def evening_preview() -> str:
     try:
         from jarvis.core import scheduler
         al = [j.next_run_time for j in scheduler.sched.get_jobs() if j.func is scheduler.fire and j.args[1] == "wecker" and j.next_run_time.date() == tm]
-        p.append(f"Dein Wecker klingelt um {_hm(min(al))}." if al else "Für morgen ist kein Wecker gestellt.")
+        p.append(f"Ihr Wecker klingelt um {_hm(min(al))}." if al else "Für morgen ist kein Wecker gestellt.")
     except Exception: pass
     return " ".join(p)
 

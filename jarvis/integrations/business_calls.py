@@ -147,7 +147,7 @@ async def reply(action: str, pin: str, text: str | None) -> str:
         except httpx.HTTPError:
             return "Ich konnte nicht prüfen, ob der Anruf gestartet wurde."
         return {
-            "": f"Anruf bei {plan['name']} gestartet. Rückfragen schicke ich dir in den Chat.",
+            "": f"Anruf bei {plan['name']} gestartet. Rückfragen schicke ich Ihnen in den Chat.",
             "tariff": "Für diesen Festnetzanschluss ist der Tarif noch nicht freigegeben.",
             "busy": "Die Telefonleitung ist gerade belegt.",
         }.get(status.get("error"), "Ich konnte den Anruf gerade nicht starten.")
@@ -158,4 +158,4 @@ async def reply(action: str, pin: str, text: str | None) -> str:
         status = await phone_post("/business_reply", {"action": action, "pin": pin, "text": (text or "")[:350]})
     except httpx.HTTPError:
         return "Der Telefondienst ist gerade nicht erreichbar."
-    return "An den laufenden Anruf übergeben." if status.get("ok") else "Zu diesem Code wartet gerade kein Anruf auf deine Antwort."
+    return "An den laufenden Anruf übergeben." if status.get("ok") else "Zu diesem Code wartet gerade kein Anruf auf Ihre Antwort."

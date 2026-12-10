@@ -7,8 +7,8 @@ from jarvis.voice import tts
 log = logging.getLogger("jarvis.phrasebank")
 D = DATA / "phrasebank"; D.mkdir(exist_ok=True)
 FIXED = ["Einen Moment, Chef.", "Ja, Chef?", "Ich höre, Chef.", "Bis später, Chef.", "Ich lege dann mal auf, Chef.", "Jarvis hier, Chef.", "Erledigt, Chef.", "Bitte, Chef.", "Okay, Chef.", "Verstanden, Chef. Ich höre nicht mehr zu.", "Pausiert.", "Weiter geht's.", "Lauter.", "Leiser.", "Nächster Titel.", "Screenshot gemacht, Chef.",
-         "Getippt, Chef.", "Gestensteuerung ist an.", "Gestensteuerung ist aus.", "Dein Minecraft-Server ist aktuell offline, Chef.", "Abgebrochen, Chef.", "Gelöscht, Chef.", "Das HUD ist offen, Chef.",
-         "Dein PC ist gerade nicht verbunden.", "Die Echo ist gerade nicht verbunden, Chef.", "Gemerkt, Chef."] + [f"Desktop {n}, Chef." for n in range(1, 9)] + [f"Lautstärke {n}." for n in (10, 20, 30, 40, 50, 60, 70, 80, 90, 100)]
+         "Getippt, Chef.", "Gestensteuerung ist an.", "Gestensteuerung ist aus.", "Ihr Minecraft-Server ist aktuell offline, Chef.", "Abgebrochen, Chef.", "Gelöscht, Chef.", "Das HUD ist offen, Chef.",
+         "Ihr PC ist gerade nicht verbunden.", "Die Echo ist gerade nicht verbunden, Chef.", "Gemerkt, Chef."] + [f"Desktop {n}, Chef." for n in range(1, 9)] + [f"Lautstärke {n}." for n in (10, 20, 30, 40, 50, 60, 70, 80, 90, 100)]
 def _w(n: int) -> str: return num2words(n, lang="de")
 def _keys():
     """key -> zu sprechender Text"""

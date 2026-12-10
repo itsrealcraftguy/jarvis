@@ -46,4 +46,4 @@ def schedule(when: dt.datetime) -> str:
     from jarvis.core import scheduler
     scheduler.sched.add_job(run, "date", run_date=when, id=f"wakecall-{when:%Y%m%d%H%M}", replace_existing=True)
     tag = "heute" if when.date() == dt.date.today() else "morgen" if when.date() == dt.date.today() + dt.timedelta(days=1) else when.strftime("am %d.%m.")
-    return f"Alles klar, Chef. Ich rufe dich {tag} um {when.hour} Uhr{(' ' + str(when.minute)) if when.minute else ''} an und sage dir, was ansteht."
+    return f"Alles klar, Chef. Ich rufe Sie {tag} um {when.hour} Uhr{(' ' + str(when.minute)) if when.minute else ''} an und sage Ihnen, was ansteht."

@@ -54,6 +54,6 @@ def call(msg: str, urgent: bool = False):
         log.warning("Anruf unterdrueckt (%s): %s", why, msg); text(f"📞 {msg}" + ("" if mob else " (Anruf nicht möglich: Handynummer fehlt)"), urgent=True); return
     try:
         httpx.post("http://127.0.0.1:8081/call", json={"number": mob, "message": f"Chef, {msg}"}, timeout=10)
-        state.put("call_log", recent + [time.time()]); text(f"📞 Ich rufe dich an: {msg}", urgent=True)
+        state.put("call_log", recent + [time.time()]); text(f"📞 Ich rufe Sie an: {msg}", urgent=True)
     except Exception as e:
         log.error("Anruf fehlgeschlagen: %s", e); text(f"📞 {msg} (Anruf fehlgeschlagen)", urgent=True)

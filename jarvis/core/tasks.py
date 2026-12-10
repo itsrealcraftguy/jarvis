@@ -22,7 +22,7 @@ def add(text: str, mode: str = "night") -> str:
         asyncio.get_event_loop().create_task(_run_one(tid)) if _loop_ok() else None
         return f"📝 Auftrag {tid} läuft im Hintergrund, Chef: {text.strip()[:80]}. Ich melde mich, wenn er fertig ist. Status mit „was machst du gerade“."
     when = "morgen früh um 7" if dt.date.today().weekday() < 4 or dt.date.today().weekday() == 6 else "morgen um halb 10"
-    return f"🌙 Notiert als Nachtauftrag {tid}: {text.strip()[:80]}. Den Bericht bekommst du {when}."
+    return f"🌙 Notiert als Nachtauftrag {tid}: {text.strip()[:80]}. Den Bericht bekommen Sie {when}."
 
 def _loop_ok() -> bool:
     try: asyncio.get_running_loop(); return True

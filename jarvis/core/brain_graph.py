@@ -35,7 +35,7 @@ def _knowledge(nodes):
 def _persona(nodes):
     sp = (Path(__file__).parent.parent / "brain" / "system_prompt.md").read_text(errors="ignore")
     _node(nodes, "p:persona", "Persönlichkeit", "ich", sp, 1.4, "Systemprompt: so denke und spreche ich")
-    _node(nodes, "p:anrede", "Anrede: " + str(CFG.get("anrede", "Chef")), "ich", f"Ich spreche dich mit „{CFG.get('anrede', 'Chef')}“ an, duze dich, antworte kurz und ehrlich.", 0.9)
+    _node(nodes, "p:anrede", "Anrede: " + str(CFG.get("anrede", "Chef")), "ich", f"Ich spreche Sie mit „{CFG.get('anrede', 'Chef')}“ an, sieze Sie, antworte kurz und ehrlich.", 0.9)
     ort = CFG.get("ort", {}); _node(nodes, "p:ort", "Wohnort", "ich", f"Wetter und Zeit richten sich nach: {ort.get('name', '?')} (Zeitzone {CFG.get('timezone', 'Europe/Berlin')}).", 0.9)
     mt = state.get("muted_topics", [])
     _node(nodes, "p:stumm", "Themen stumm", "ich", ("Ich melde nichts wegen: " + ", ".join(mt) + ".") if mt else "Ich melde zu allen Themen.", 0.8, "„Melde nichts mehr wegen …“")
@@ -110,7 +110,7 @@ def _mails(nodes):
 def _wa_state():
     try:
         from jarvis.integrations import whatsapp; st = whatsapp.status()
-        return "verbunden: ich schreibe in deinem Namen, aber nur nach deinem Ja" if st.get("connected") else "noch nicht gekoppelt – sag „WhatsApp koppeln“"
+        return "verbunden: ich schreibe in Ihrem Namen, aber nur nach Ihrem Ja" if st.get("connected") else "noch nicht gekoppelt – sag „WhatsApp koppeln“"
     except Exception: return "Dienst nicht erreichbar"
 
 def _system(nodes, ctx):
@@ -121,7 +121,7 @@ def _system(nodes, ctx):
     items = [("Telefon", f"SIP-Konto bei der FRITZ!Box: {ph.get('reg', 'unbekannt')}. Anruf bei mir und ich rufe bei Wichtigem an."),
              ("PC", "verbunden" if "pc" in cl else "nicht verbunden"), ("Echo Show", "verbunden" if "echo" in cl else "nicht verbunden (ausgesteckt)"),
              ("ChatGPT", "Denkkontingent aufgebraucht" if lim else "bereit" if ctx.get("chatgpt_configured") else "Anmeldung fehlt"), ("Stimme", "Charon verfügbar" if gem else "Charon für heute verbraucht – Google-Stimme springt ein"),
-             ("Google", f"angemeldet seit {age} Tagen (Produktion, kein Ablauf)" if age is not None else "nicht angemeldet"), ("Telegram", "nur dein Chat darf mit mir schreiben"), ("WhatsApp", _wa_state()),
+             ("Google", f"angemeldet seit {age} Tagen (Produktion, kein Ablauf)" if age is not None else "nicht angemeldet"), ("Telegram", "nur Ihr Chat darf mit mir schreiben"), ("WhatsApp", _wa_state()),
              ("EduPage", "Stundenplan, Vertretung, Proben, Hausaufgaben alle 15 Minuten"), ("Homematic", "Lampen über die CCU, unabhängig von Amazon")]
     for lab, txt in items: _node(nodes, f"y:{lab}", lab, "system", txt, 0.9, "Zustand jetzt")
 

@@ -38,7 +38,7 @@ def homework_reminder_text() -> str | None:
     if tom.weekday() >= 5: return None                       # Fr/Sa abend: morgen keine Schule
     due = [t for d, t in homework_items() if d == tom]
     if not due: return None
-    return "📚 Für morgen hast du noch Hausaufgaben, Chef:\n" + "\n".join(f"• {t}" for t in due[:6]) + "\n\nSchon erledigt? Wenn du Hilfe brauchst, schreib mir einfach."
+    return "📚 Für morgen haben Sie noch Hausaufgaben, Chef:\n" + "\n".join(f"• {t}" for t in due[:6]) + "\n\nSchon erledigt? Wenn Sie Hilfe brauchen, schreiben Sie mir einfach."
 
 def exam_nudge_text() -> str | None:
     done = state.get("exam_nudged", {}) or {}; new = []
@@ -51,7 +51,7 @@ def exam_nudge_text() -> str | None:
         k = (d - dt.date.today()).days
         return "morgen" if k == 1 else "heute" if k == 0 else f"am {WD[d.weekday()]}"
     lines = [f"• {n} – {when(d)}" for d, n in new]
-    return "📝 Probe-Alarm, Chef:\n" + "\n".join(lines) + "\n\nSoll ich dir einen kleinen Lernplan machen und dich abfragen? Schreib mir einfach, welche Themen drankommen, z. B. „frag mich ab zu Bruchrechnung“."
+    return "📝 Probe-Alarm, Chef:\n" + "\n".join(lines) + "\n\nSoll ich Ihnen einen kleinen Lernplan machen und Sie abfragen? Schreiben Sie mir einfach, welche Themen drankommen, z. B. „frag mich ab zu Bruchrechnung“."
 
 async def evening():
     if _away(): return

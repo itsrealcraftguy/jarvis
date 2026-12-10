@@ -31,7 +31,7 @@ class Everyday(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Test", await app._answer("Spill a meine Musik.", "pc"))
         spotify.assert_awaited_once_with("spotify", {"cmd": "play"})
         self.assertNotEqual(router.route("Spill a meine Musik nicht.", "pc"), ("music", "play", {}, ""))
-        self.assertIn("Meinst du", router.route("Spill a meine Musi.", "pc"))
+        self.assertIn("Meinen Sie", router.route("Spill a meine Musi.", "pc"))
 
     def test_focus_queues_only_normal_messages_and_keeps_real_delivery(self):
         focus.command("start", 25)

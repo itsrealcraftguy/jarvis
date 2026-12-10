@@ -18,7 +18,7 @@ def handle(text: str):
         _pending["fn"] = None; _pending["meta"] = None; return "Abgebrochen, Chef."
     if re.fullmatch(r"(nein|ne|nee|nö|no|nope|nein danke|anders)", t) and meta.get("kind") == "wa":
         _pending["fn"] = None; _pending["meta"] = dict(meta, edit_only=True); _pending["until"] = time.time() + 900
-        return "Okay, so nicht, Chef. Soll ich etwas anderes schreiben? Sag einfach „schreib lieber …“, oder „gar nicht“."
+        return "Okay, so nicht, Chef. Soll ich etwas anderes schreiben? Sagen Sie einfach „schreib lieber …“, oder „gar nicht“."
     return None
 
 def pending_text() -> str:

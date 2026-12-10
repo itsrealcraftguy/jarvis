@@ -44,7 +44,7 @@ def candidates():
                 body = "Hallo,\n\nich wollte kurz nachfragen, ob meine Nachricht angekommen ist und ob es dazu schon etwas Neues gibt.\n\nViele Grüße"
                 google.reply_draft({"from": m["to"], "subject": m["subject"], "msgid": m["msgid"], "thread": m["thread"]}, body)
                 return "Der Entwurf liegt in Gmail, Chef. Gesendet habe ich nichts."
-            c.append(("mail:" + m["thread"], f"Auf deine Mail an {who} mit dem Betreff {m['subject']} kam seit {m['days']} Tagen keine Antwort. Soll ich einen Nachfass-Entwurf schreiben?", fn))
+            c.append(("mail:" + m["thread"], f"Auf Ihre Mail an {who} mit dem Betreff {m['subject']} kam seit {m['days']} Tagen keine Antwort. Soll ich einen Nachfass-Entwurf schreiben?", fn))
     except Exception as e: log.warning("mails: %s", str(e)[:100])
     try:
         from jarvis.integrations import whatsapp
@@ -56,7 +56,7 @@ def candidates():
                 confirm._pending["fn"] = None
                 return f() if f else q
             when = "heute" if d == dt.date.today() else "morgen"
-            c.append((f"bday:{d}:{name}", f"{name} hat {when} Geburtstag, Chef. Soll ich {name} {'gleich' if when == 'heute' else 'morgen um neun'} in deinem Namen auf WhatsApp gratulieren? („{whatsapp.birthday_text(name)}“)", fnb))
+            c.append((f"bday:{d}:{name}", f"{name} hat {when} Geburtstag, Chef. Soll ich {name} {'gleich' if when == 'heute' else 'morgen um neun'} in Ihrem Namen auf WhatsApp gratulieren? („{whatsapp.birthday_text(name)}“)", fnb))
     except Exception as e: log.warning("bday: %s", str(e)[:100])
     try:
         today = dt.date.today(); end = today + dt.timedelta(days=3)
@@ -65,7 +65,7 @@ def candidates():
         for d, n in ex:
             if any(gd == d and (n.lower()[:8] in gn.lower() or schedule.EXAM.search(gn)) for gd, gn, _ in gc): continue
             def fn2(d=d, n=n): return google.create_event(n, dt.datetime.combine(d, dt.time(8, 0), TZ))
-            c.append((f"exam:{d}:{n}"[:80], f"Am {schedule.spoken_date(d)} steht {n} an, das steht aber nicht in deinem Kalender. Soll ich es eintragen?", fn2))
+            c.append((f"exam:{d}:{n}"[:80], f"Am {schedule.spoken_date(d)} steht {n} an, das steht aber nicht in Ihrem Kalender. Soll ich es eintragen?", fn2))
     except Exception as e: log.warning("exams: %s", str(e)[:100])
     return c
 
@@ -143,16 +143,16 @@ async def weekly_text() -> str:
     except Exception: pass
     try:
         un = await asyncio.to_thread(_unanswered_mails)
-        if un: p.append(f"{len(un)} deiner Mails warten seit Tagen auf Antwort.")
+        if un: p.append(f"{len(un)} Ihrer Mails warten seit Tagen auf Antwort.")
     except Exception: pass
     try:                                    # Gesundheit, Geld, offene Follow-ups (nur wenn etwas notiert ist)
         from jarvis.integrations import life
         if life._week(state.get("health", []) or []): p.append(life.health(("sum",)))
         if [x for x in (state.get("money", []) or []) if x["ts"] > time.time() - 7 * 86400]:
             wk = [x for x in state.get("money", []) if x["ts"] > time.time() - 7 * 86400 and x["amt"] < 0]
-            if wk: p.append(f"Diese Woche hast du {life._eur(-sum(x['amt'] for x in wk))} ausgegeben.")
+            if wk: p.append(f"Diese Woche haben Sie {life._eur(-sum(x['amt'] for x in wk))} ausgegeben.")
         fu = state.get("followups", []) or []
-        if fu: p.append("Du wartest noch auf Antwort von " + ", ".join(x["who"] for x in fu) + ".")
+        if fu: p.append("Sie warten noch auf Antwort von " + ", ".join(x["who"] for x in fu) + ".")
     except Exception as e: log.warning("weekly life: %s", str(e)[:80])
     try:                                    # Lernzeit + naechste Ferien
         from jarvis.integrations import student
@@ -161,7 +161,7 @@ async def weekly_text() -> str:
     except Exception as e: log.warning("weekly student: %s", str(e)[:80])
     try:                                    # PC: heissester Moment der Woche
         h = [x for x in (state.get("pc_hist", []) or []) if x.get("gpu") and x["ts"] > time.time() - 7 * 86400]
-        if h: p.append(f"Deine Grafikkarte war diese Woche höchstens {max(x['gpu'] for x in h)} Grad warm.")
+        if h: p.append(f"Ihre Grafikkarte war diese Woche höchstens {max(x['gpu'] for x in h)} Grad warm.")
     except Exception: pass
     state.put("stats", {})
     return " ".join(p)

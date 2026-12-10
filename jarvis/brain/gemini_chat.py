@@ -12,7 +12,7 @@ def available() -> bool: return bool(os.environ.get("GEMINI_API_KEY"))
 
 def _system() -> str:
     try: s = (Path(__file__).parent / "system_prompt.md").read_text()
-    except Exception: s = "Du bist Jarvis, ein lockerer Assistent. Du duzt den Nutzer und nennst ihn Chef."
+    except Exception: s = "Du bist Jarvis, ein lockerer Assistent. Du siezt den Nutzer und nennst ihn Chef."
     return s.split("\n\nWerkzeuge:")[0] + NOTE
 
 async def ask(prompt: str, images=None, timeout: float = 25) -> str | None:
