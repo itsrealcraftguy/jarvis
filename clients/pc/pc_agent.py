@@ -351,13 +351,12 @@ def codex_limits(a: dict):
         except Exception: pass
 _POWER = {"timer": None, "cmd": ""}
 def session_power(kind: str) -> bool:
-    """Neustart/Ausschalten ueber die KDE-Sitzung (wie im Startmenue): ohne Root, KDE bittet offene Programme vorher ums Speichern.
-    Ein Hintergrunddienst bekommt per systemctl sonst 'Access denied' (Polkit). systemctl bleibt nur als Ersatz."""
-    gui_env()
-    m = "org.kde.Shutdown.logoutAndReboot" if kind == "reboot" else "org.kde.Shutdown.logoutAndShutdown"
-    r = sh("qdbus6", "org.kde.Shutdown", "/Shutdown", m)
+    """Neustart/Ausschalten zuverlaessig: 'sudo -n systemctl reboot|poweroff' (enge sudo-Regel nur fuer diese zwei Befehle).
+    Vorher hat Jarvis schon nach Ja gefragt und offene Arbeit genannt. Ohne Regel: plain systemctl (geht nur in der aktiven Sitzung)."""
+    act = "reboot" if kind == "reboot" else "poweroff"
+    r = subprocess.run(["sudo", "-n", "/usr/bin/systemctl", act], capture_output=True, text=True)
     if r.returncode == 0: return True
-    return sh("systemctl", "reboot" if kind == "reboot" else "poweroff").returncode == 0
+    return subprocess.run(["systemctl", act], capture_output=True).returncode == 0
 def busy() -> list:
     """Was beim Ausschalten verloren gehen koennte: laufende Codex-Arbeit, Spiele, offene Editoren (echte Prozesse/Dateien)."""
     import glob
