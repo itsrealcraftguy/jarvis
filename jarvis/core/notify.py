@@ -16,15 +16,20 @@ def text(msg: str, *, urgent: bool = False):
         return True
     if _bot_on():
         from jarvis.integrations import whatsapp
-        if whatsapp.bot_text(msg): _flow("y:WhatsApp", msg); return True
+        if whatsapp.bot_text(msg):
+            from jarvis.core import transcript
+            transcript.append("whatsapp", None, msg)
+            _flow("y:WhatsApp", msg)
+            return True
     _flow("y:Telegram", msg)
     response = httpx.post(_api("sendMessage"), data={"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": msg}, timeout=20)
     if response.is_success:
         try: body = response.json()
         except ValueError: return
         if body.get("ok"):
-            from jarvis.core import notice_context
+            from jarvis.core import notice_context, transcript
             notice_context.record("telegram", msg, body.get("result", {}).get("message_id"))
+            transcript.append("telegram", None, msg)
             return True
     return False
 def voice(ogg_path: str, caption: str = ""):

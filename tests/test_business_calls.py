@@ -59,7 +59,7 @@ class BusinessDialogue(unittest.TestCase):
     def test_wait_resume_and_confirm_table(self):
         dialog = Dialog(PLAN)
         spoken = []
-        hear = Mock(side_effect=["Sì certo", "Dentro o fuori?", "Nessun costo e nessun deposito.", "È confermato."])
+        hear = Mock(side_effect=["Sì certo", "Sì certo", "Dentro o fuori?", "Nessun costo e nessun deposito.", "È confermato."])
         turn = Mock(side_effect=[
             ("ask", "Drinnen oder draußen?"),
             ("say", "Un tavolo fuori, per favore."),

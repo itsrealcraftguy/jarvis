@@ -19,6 +19,7 @@ LIMIT_FILE = DATA / "codex_limit.json"
 SENTENCE_END = re.compile(r"[.!?](?=\s)")
 ABBREVIATION = re.compile(r"\b(z|d|u|bzw|ca|Dr|Nr|usw|ggf)\.$")
 LIMIT_ERRORS = {"usageLimitExceeded", "rateLimitExceeded"}
+_retry_after = 0.0
 # Only the existing owner tools are authorized for the unattended voice flow.
 OWNER_TOOLS = (
     "kalender_termine", "kalender_eintragen", "stundenplan", "proben_und_tests",
@@ -45,6 +46,8 @@ def _check_turn(turn):
         return
     error = turn.get("error") or {}
     code = error.get("codexErrorInfo")
+    if isinstance(code, dict) and len(code) == 1:
+        code = next(iter(code))
     if isinstance(code, str) and code in LIMIT_ERRORS:
         try:
             LIMIT_FILE.write_text(json.dumps({"until": time.time() + 300}))
@@ -148,9 +151,13 @@ async def _stop(process):
 
 
 async def _answer(prompt, *, system, owner_tools, effort, images, on_sentence, on_tool, timeout, web_search=True):
+    global _retry_after
+    if time.monotonic() < _retry_after:
+        raise RuntimeError("chatgpt_unavailable")
     try:
         server = await _start(owner_tools, web_search)
     except OSError as error:
+        _retry_after = time.monotonic() + 30
         raise RuntimeError("Codex App Server konnte nicht gestartet werden.") from error
     try:
         async with asyncio.timeout(timeout):
@@ -167,6 +174,8 @@ async def _answer(prompt, *, system, owner_tools, effort, images, on_sentence, o
             await server.request("turn/start", {"threadId": thread, "input": inputs, "effort": effort})
             return await _read_turn(server, on_sentence, on_tool)
     except (OSError, TimeoutError) as error:
+        if timeout >= 20:
+            _retry_after = time.monotonic() + 30
         raise RuntimeError("ChatGPT hat nicht rechtzeitig geantwortet oder die Verbindung beendet.") from error
     finally:
         await _stop(server.process)
@@ -221,17 +230,17 @@ def _with_context(prompt, context):
     return f"Kontext aus deinem Wissensspeicher:\n{context}\n\n{prompt}" if context else prompt
 
 
-async def ask(prompt, context=None, effort="medium", images=None, on_tool=None):
-    text = await ask_stream(prompt, context=context, effort=effort, images=images, on_tool=on_tool)
+async def ask(prompt, context=None, effort="medium", images=None, on_tool=None, *, timeout=120):
+    text = await ask_stream(prompt, context=context, effort=effort, images=images, on_tool=on_tool, timeout=timeout)
     return text, None
 
 
-async def ask_stream(prompt, context=None, effort="low", on_sentence=None, on_tool=None, images=None):
+async def ask_stream(prompt, context=None, effort="low", on_sentence=None, on_tool=None, images=None, *, timeout=120):
     system = PROMPT
     if on_sentence:
         system += "\nDas ist eine Live-Sprachantwort. Halte die Antwort bei höchstens fünf kurzen Sätzen."
     return await _answer(_with_context(prompt, context), system=system, owner_tools=context is None,
-                         effort=effort, images=images, on_sentence=on_sentence, on_tool=on_tool, timeout=120)
+                         effort=effort, images=images, on_sentence=on_sentence, on_tool=on_tool, timeout=timeout)
 
 
 async def ask_guest(prompt, system, timeout=90, *, web_search=True):

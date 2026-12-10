@@ -92,7 +92,7 @@ dialog .line{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 </style></head><body>
 <div id="mini"><div class="bd" id="mBd"></div><div class="card"><button id="orb" class="orb" type="button" aria-label="Mit Jarvis sprechen"><span class="orb-icon" aria-hidden="true"></span></button><div id="mHeard" role="status">Bereit</div><div id="mReply"></div></div></div>
 <video id="cam" playsinline muted autoplay></video>
-<header><h1>JARVIS</h1><button class="ib" id="camb">Kamera</button><button class="ib" id="flip" style="display:none">↺</button><button class="ib" id="mute">Ton an</button></header>
+<header><h1>JARVIS</h1><button class="ib" id="historyDownload" title="Gespeicherten Chatverlauf als Textdatei speichern">Verlauf</button><button class="ib" id="camb">Kamera</button><button class="ib" id="flip" style="display:none">↺</button><button class="ib" id="mute">Ton an</button></header>
 <div id="log"><div class="hint" id="hint">Tipp den Knopf und sprich (oder halten).<br>Mit „Kamera“ sieht Jarvis, was du ihm zeigst.</div></div>
 <footer><div id="st" role="status">Bereit</div><button id="talk" aria-label="Mit Jarvis sprechen"><span class="orb-icon" aria-hidden="true"></span></button>
 <div class="quick"><button class="ib" id="school">Schule</button><button class="ib" id="focus">Fokus</button><button class="ib" id="projects">Ablage</button><button class="ib" id="reviewToggle" aria-pressed="false">Prüfen</button></div>
@@ -115,9 +115,29 @@ if(KEY){store("dk",KEY);history.replaceState(null,"",location.pathname)}else $("
 function saveKey(){KEY=$("#key").value.trim();store("dk",KEY);$("#login").style.display="none"}
 let speak=store("speak")!=="0";const setMute=()=>{$("#mute").textContent=speak?"Ton an":"Ton aus";$("#mute").classList.toggle("on",speak)};setMute();
 $("#mute").onclick=()=>{speak=!speak;store("speak",speak?"1":"0");setMute()};
-function add(cls,text,img){$("#hint")&&$("#hint").remove();const d=document.createElement("div");d.className="m "+cls;if(img){const i=new Image();i.src=img;d.appendChild(i)}d.appendChild(document.createTextNode(text));$("#log").appendChild(d);$("#log").scrollTop=1e9;return d}
+function add(cls,text,img){
+  $("#hint")?.remove();const d=document.createElement("div");d.className="m "+cls;
+  if(img){const i=new Image();i.src=img;d.appendChild(i)}
+  for(const part of text.split(/(https:\/\/wa\.me\/[1-9][0-9]{6,14}\b)/)){
+    if(/^https:\/\/wa\.me\/[1-9][0-9]{6,14}$/.test(part)){
+      const link=document.createElement("a");link.href=part;link.textContent=part;link.target="_blank";link.rel="noopener noreferrer";d.appendChild(link);
+    }else d.appendChild(document.createTextNode(part));
+  }
+  $("#log").appendChild(d);$("#log").scrollTop=1e9;return d
+}
 const st=t=>{$("#st").textContent=t||"Bereit";if(MINI&&t)$("#mHeard").textContent=t};
 const MINI=Q.get("mini")==="1";
+$("#historyDownload").onclick=async()=>{
+  const button=$("#historyDownload");button.disabled=true;
+  try{
+    const response=await fetch("/api/app/history.txt",{headers:{"x-dash-key":KEY},cache:"no-store"});
+    if(!response.ok)throw Error();
+    const url=URL.createObjectURL(await response.blob());
+    const link=document.createElement("a");link.href=url;link.download="Jarvis-Verlauf.txt";link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    st("Verlauf gespeichert");
+  }catch{st("Verlauf konnte nicht geladen werden")}finally{button.disabled=false}
+};
 let miniT=null;
 function miniState(c,t){
   const phase=c||"idle"; $("#talk").dataset.phase=phase; $("#orb").dataset.phase=phase;

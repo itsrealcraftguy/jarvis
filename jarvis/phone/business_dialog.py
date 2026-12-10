@@ -2,9 +2,12 @@
 import asyncio
 import json
 import logging
+import os
 import re
 import threading
 import time
+
+import httpx
 
 from jarvis.brain import codex_bridge
 from jarvis.core import notify
@@ -15,7 +18,8 @@ from jarvis.integrations.business_calls import COMMIT, SENSITIVE
 log = logging.getLogger(__name__)
 PHRASES = {
     "de": {
-        "intro": "Hallo, hier ist Jarvis, ein digitaler Assistent. Darf ich für diese Anfrage Ihre Antworten automatisch verarbeiten lassen?",
+        "intro": "Hallo, hier ist Jarvis, ein digitaler Assistent. Darf ich Ihre Antworten in Text umwandeln, für dieses Gespräch mit ChatGPT verarbeiten und bei Rückfragen meinem Auftraggeber zeigen?",
+        "summary": "Darf ich zusätzlich nach dem Gespräch eine kurze Zusammenfassung an meinen Auftraggeber schicken? Sagen Sie bitte nur Ja, wenn alle Beteiligten einverstanden sind. Sie können jederzeit sagen: keine Zusammenfassung.",
         "hold": "Einen Moment bitte, das kläre ich kurz.",
         "resume": "Danke fürs Warten.",
         "nonbinding": "Ich frage zunächst unverbindlich an. Bitte buchen Sie erst nach meiner ausdrücklichen Zusage.",
@@ -26,7 +30,8 @@ PHRASES = {
         "lang": "Deutsch",
     },
     "it": {
-        "intro": "Buongiorno, sono Jarvis, un assistente digitale. Posso elaborare automaticamente le sue risposte per questa richiesta?",
+        "intro": "Buongiorno, sono Jarvis, un assistente digitale. Posso trascrivere le sue risposte, elaborarle con ChatGPT e mostrarle al mio incaricante se necessario?",
+        "summary": "Posso anche inviare un breve riepilogo al mio incaricante? Dica sì solo se tutti i partecipanti sono d’accordo. In ogni momento può dire: niente riepilogo.",
         "hold": "Un momento per favore, devo verificare.",
         "resume": "Grazie per l’attesa.",
         "nonbinding": "Per ora chiedo solo informazioni. La prego di non prenotare senza la mia conferma esplicita.",
@@ -41,6 +46,7 @@ AGREEMENT = {
     "de": re.compile(r"(ja|ja gerne|ja natürlich|ja einverstanden|einverstanden|natürlich|gerne|ja das ist in ordnung|das ist in ordnung)"),
     "it": re.compile(r"(sì|si|sì certo|certo|sì va bene|va bene|acconsento|sono d accordo)"),
 }
+WITHDRAW = re.compile(r"\b(?:keine zusammenfassung|nicht zusammenfassen|widerrufe? (?:die |meine )?zustimmung|niente riepilogo|nessun riepilogo|non riassumere|revoco il consenso)\b", re.I)
 
 
 class Dialog:
@@ -131,14 +137,52 @@ Erfinde keine Angaben und verspreche nichts."""
 
     def run(self, speak, hear, active):
         phrases = PHRASES[self.plan["country"]]
-        deadline = time.monotonic() + 240
-        history = []
+        agreed = AGREEMENT[self.plan["country"]]
         speak(phrases["intro"])
         approval = re.sub(r"[^\w]+", " ", hear(8).casefold()).strip()
-        if not AGREEMENT[self.plan["country"]].fullmatch(approval):
+        if not agreed.fullmatch(approval):
             if active():
                 speak(phrases["bye"])
             self._report("Der Betrieb hat der automatischen Verarbeitung nicht eindeutig zugestimmt.")
+            return
+        speak(phrases["summary"])
+        approval = re.sub(r"[^\w]+", " ", hear(8).casefold()).strip()
+        collect = bool(agreed.fullmatch(approval))
+        notes = []
+
+        def listen(seconds):
+            nonlocal collect
+            text = hear(seconds)
+            if WITHDRAW.search(text):
+                collect = False
+                notes.clear()
+                return ""
+            if collect and len(notes) < 12 and text and not SENSITIVE.search(text):
+                notes.append(text[:500])
+            return text
+
+        self._converse(speak, listen, active, phrases)
+        if collect and notes:
+            threading.Thread(target=self._summarize, args=(notes,), daemon=True).start()
+
+    def _summarize(self, notes):
+        try:
+            response = httpx.post(
+                "http://127.0.0.1:8080/api/call-summary",
+                headers={"Authorization": "Bearer " + os.environ["INTERNAL_TOKEN"]},
+                json={"name": self.plan["name"], "notes": notes}, timeout=120,
+            )
+            response.raise_for_status()
+            text = response.json().get("summary")
+            if isinstance(text, str) and text and not SENSITIVE.search(text):
+                self._report("Gesprächszusammenfassung:\n" + text)
+        except (httpx.HTTPError, ValueError, KeyError) as error:
+            log.warning("Zusammenfassung fehlgeschlagen: %s", type(error).__name__)
+
+    def _converse(self, speak, hear, active, phrases):
+        deadline = time.monotonic() + 240
+        history = []
+        if not active():
             return
         speak(phrases["nonbinding"] + " " + self.plan["purpose"] + " " + self.plan["details"])
         missed = 0

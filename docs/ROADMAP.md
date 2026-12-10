@@ -1,0 +1,199 @@
+# Jarvis 2.0 – Roadmap und Status
+
+Stand: 10.12.2026. Diese Datei ist die **Übergabe-Datei** zwischen Claude Code und Codex.
+Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die nächste offene Stufe nehmen.
+
+**Status-Werte:** ✅ getestet · 🟢 vorhanden · 🟡 teilweise · 🔵 in Entwicklung · ⚪ fehlt · ⛔ blockiert (Grund steht dabei)
+
+„getestet“ heißt: in dieser Runde mit echtem Aufruf oder Unit-Test geprüft. „vorhanden“ heißt: Code existiert und lief früher, in dieser Runde aber nicht erneut geprüft.
+
+## Ausgangslage (geprüft am 10.12.2026)
+
+| Was | Befund |
+|---|---|
+| Laufende Installation | Jarvis-VM, `/opt/jarvis`, Dienste core/phone/whatsapp/wabot/telegram aktiv |
+| Codex-Arbeit (5.–10.12.) | lag **uncommittet** auf der VM (63 Dateien), jetzt gesichert als Commit `a50e1eb` |
+| GitHub | 2 Codex-Commits (5. und 7.12.); VM ist neuer (z. B. `transcript.py`, `callbacks.py`); `clients/desktop` lag nur auf GitHub, ist jetzt auch auf der VM |
+| KI-Backend | Codex hat von Claude CLI auf **ChatGPT über den Codex App Server** umgestellt (`jarvis/brain/codex_bridge.py`); Notbetrieb: Qwen3-8B auf PC-GPU → Gemini Flash → Qwen2.5-3B auf der VM |
+| Tests | vorher 98/101 ok; jetzt 100/100 ok (Wakeword-Probe ist ein Skript, liegt jetzt in tools/) |
+| Sicherung | Proxmox-Snapshot `vor_jarvis2_20261210` der Jarvis-VM + Komplett-Archiv auf der VM (`/var/tmp/vor-jarvis2.tar.zst`, 6,7 GB) |
+
+### Server-Hardware (Proxmox-Host)
+- CPU: Intel i7-12700T, 20 Threads
+- RAM: 15 GB gesamt, **nur ca. 3 GB frei** (Jarvis-VM 8 GB, Discord-VM 2 GB, LXC 101)
+- Speicher: LVM-thin ~290 GB frei, `local` ~33 GB frei
+- Keine GPU im Server → lokale KI läuft auf der RTX 5070 im PC (oder klein auf CPU)
+
+**Folge:** Eine Arch-Linux-Arbeits-VM mit KDE braucht realistisch 4–6 GB RAM. Ohne RAM-Aufrüstung (oder Verkleinern anderer VMs) ist Abschnitt 13 ⛔ blockiert.
+
+## Entwicklungsreihenfolge (an Abhängigkeiten angepasst)
+
+| Stufe | Inhalt | Hängt ab von | Status |
+|---|---|---|---|
+| 1 | Bestandsaufnahme, Sicherung, Testfehler, Stabilität | – | ✅ |
+| 2 | Gedächtnis (Suchen/Bearbeiten/Zeitleiste), Aufgaben, Berechtigungen, ehrliche Erfolgsmeldungen | 1 | ⚪ |
+| 3 | OmniRoute + Dual-Core (Cloud/Lokal) | 1, Freigabe Download + Login | ⛔ Freigabe |
+| 4 | Persönlichkeit „Chef“/Sie, Telefon, Mail Center, Benachrichtigungen | 2 | ⚪ |
+| 5 | Coding Supervisor (Codex-Rückfragen, Limits) | 2 | 🟡 |
+| 6 | Multi-Agenten + Mission Control | 2, 3, 5 | ⚪ |
+| 7 | 3D-Gehirn, Liquid Glass, HUD-Systeme | 2, 6 (echte Daten) | 🟡 |
+| 8 | Computer Use, Vision | 3 | 🟡 |
+| 9 | Web Access, Geräte, Watch-App, Health | 2 | ⚪ |
+| 10 | Arbeits-VM (Arch) | RAM | ⛔ RAM |
+| 11 | eigenes Betriebssystem-Adapter, weitere Module | 9 | 🟡 |
+
+## Status je Bereich
+
+### 2. Core und Intelligenz
+| Funktion | Status | Notiz |
+|---|---|---|
+| Schnelle lokale Befehle ohne KI | 🟢 | `router.py`, viele Intents; Messung fehlt |
+| Langzeitgedächtnis über Neustarts | 🟡 | `knowledge.py` (Markdown + SQLite-FTS5), `state.json` mit Backups |
+| Erinnerungen suchen/bearbeiten/löschen | 🟡 | Suchen über KI-Werkzeug; Bearbeiten/Löschen per Sprache fehlt |
+| Gedächtnis-Zeitleiste | 🟡 | `transcript.py` (Chat-Export), keine Zeitleiste |
+| Widersprüche erkennen | ⚪ | |
+| Ungenaue Befehle verstehen | 🟡 | Tippfehler-Korrektur, unscharfe Terminsuche |
+| Langzeitaufträge / Hintergrund | 🟢 | `tasks.py`: Warteschlange, max. 2 parallel, Fortsetzen nach Neustart |
+| Nie „erledigt“ ohne Erfolg | 🟡 | Systemprompt-Regel; PC-Programme öffnen prüft echt; Rest nicht systematisch |
+| Spezialisierte Agenten | ⚪ | |
+
+### 3. OmniRoute und Dual-Core
+| Funktion | Status | Notiz |
+|---|---|---|
+| ChatGPT als Hauptmodell | 🟢 | über Codex App Server mit ChatGPT-Login |
+| OmniRoute-Gateway | ⛔ | Installation (npm `omniroute`) braucht Freigabe; Anbieter-Logins macht der Chef selbst im OmniRoute-Dashboard |
+| Fallbacks | 🟢 | Kette: ChatGPT → Qwen3-8B (PC) → Gemini → Qwen2.5-3B (VM); später über OmniRoute |
+| Lokaler Modus, strikt ohne Cloud | ⚪ | Bausteine da (llama.cpp auf PC), Modus-Schalter + Sperre fehlen |
+| Umschaltanimation, grünes Terminal | ⚪ | |
+| Anzeige Modell/VRAM/Tokens pro s | ⚪ | |
+
+### 4. Neuronales 3D-Gehirn
+| Funktion | Status | Notiz |
+|---|---|---|
+| 3D-Gehirn, drehbar, Knoten anklickbar/suchbar | 🟢 | `/brain` (three.js), echte Daten aus `brain_graph.py` |
+| Echte Werkzeugaufrufe live | 🟡 | `flows.py` (Datenflüsse); Werkzeugaufrufe noch nicht durchgängig |
+| Memory Explorer (bearbeiten) | ⚪ | |
+| Agentenansichten | ⚪ | wartet auf Stufe 6 |
+
+### 5. Gestensteuerung
+| Funktion | Status | Notiz |
+|---|---|---|
+| Webcam-Gesten (Maus, Klick, Wischen) | 🟢 | `clients/pc/gestures.py`, Kamera nur bei „Gestensteuerung an“ |
+| Gehirn drehen/zoomen per Hand | ⚪ | |
+
+### 6. Design und HUD-Systeme
+| Funktion | Status | Notiz |
+|---|---|---|
+| Liquid-Glass-App + Panel | 🟢 | Android-App 1.5, `/app?mini=1` |
+| Command Center | 🟡 | `/control` (Systeme, Aufgaben, Listen, Protokoll) |
+| Dynamic HUD, Floating Intelligence, Reactive Core, Cinematic Boot, Red Alert, Device Radar, File Portal, Predictive Interface, Device Handoff, Visual Problem Solver, Live Network Map, Interactive Artifacts, Timeline, Command Palette, Presentation Mode | ⚪ | Reactive Core teilweise (tanzender Glas-Tropfen in der App) |
+
+### 7. Kommunikation und Persönlichkeit
+| Funktion | Status | Notiz |
+|---|---|---|
+| Anrede „Chef“ + Sie-Form | ⚪ | heute „Boss“ + du (Prompt + ~250 feste Sätze) |
+| Unterbrechen, Weiterreden ohne Wakeword | 🟡 | Gesprächsmodus in der App; PC: Sprechtaste |
+| TTS-Ausfall → Ersatzstimme | 🟢 | ElevenLabs → Gemini → Edge |
+| Doppelte Meldungen verhindern | 🟡 | Call Guard gebündelt, `notice_context.py` |
+
+### 8. Autonomous Core
+| Funktion | Status | Notiz |
+|---|---|---|
+| Proaktive Hinweise, Nachtschicht, Wochenrückblick | 🟢 | `proactive.py` |
+| Termine aus WhatsApp vorschlagen | 🟢 | `msgevents.py`, nur nach Ja |
+| Freigegebene Chats auf offene Pläne prüfen | ⚪ | braucht Freigabeliste pro Chat |
+| Reservierungen vorbereiten | 🟡 | `business_calls.py` (Betriebe anrufen, Codex) |
+| Fokus erkennen (Spiel/Coding) | 🟡 | `focus.py` (manuelle Pause) |
+
+### 9. Telefon
+| Funktion | Status | Notiz |
+|---|---|---|
+| Ein-/ausgehend, Call Guard, Gast-Freigabe, Aufnahme mit Zustimmung | 🟢 | `sip_agent.py` |
+| Interaktive Anrufe bei Betrieben | 🟡 | Codex, 7.12.; 1 Test schlägt fehl |
+| Mailbox erkennen, auf Piepton warten | ⚪ | |
+| Doppelte Anrufmeldungen | 🟡 | |
+
+### 10. Standort und Reisen
+| Funktion | Status | Notiz |
+|---|---|---|
+| OwnTracks-Standort, Orte, Einkaufsliste am Markt | 🟢 | |
+| MVV-Verbindungen, Losgeh-Warnung | 🟢 | |
+| Flugüberwachung | ⚪ | |
+
+### 11.–12. Multi-Agenten und Mission Control
+| Funktion | Status | Notiz |
+|---|---|---|
+| Agenten (Coding, Computer, Research, …) | ⚪ | |
+| Mission Control | 🟡 | `/control` zeigt Aufträge; Pausieren/Abhängigkeiten fehlen |
+
+### 13. Arbeits-VM (Arch Linux)
+⛔ RAM (siehe Hardware). Vorschlag: RAM-Aufrüstung auf 32 GB oder Discord-VM/LXC verkleinern.
+
+### 14. Coding Supervisor
+| Funktion | Status | Notiz |
+|---|---|---|
+| Codex starten, Ergebnis melden | 🟢 | `clients/pc/vc_runner.py` |
+| Rückfragen erfassen, weiterleiten, Antwort zurück | ⚪ | |
+| Limit-Status echt prüfen, einmal melden, danach fortsetzen | 🟡 | `codex_limit.json` + `usageLimitExceeded`; Fortsetzen fehlt |
+
+### 15. Computer Use
+| Funktion | Status | Notiz |
+|---|---|---|
+| Bildschirm, Klicken, Tippen, Programme öffnen (geprüft) | 🟢 | `pc_agent.py` |
+| PC ein/aus/neu/sperren, Wake-on-LAN | ⚪ | |
+
+### 16.–17. eigenes Betriebssystem und Jarvis Everywhere
+| Funktion | Status | Notiz |
+|---|---|---|
+| Plattformunabhängiges Client-Protokoll | 🟡 | `clients/desktop/protocol.py` (Codex) |
+| Geräte: PC, Android, Echo, WhatsApp, Telegram, Telefon | 🟢 | |
+| Windows-Client | 🟡 | `install.ps1` |
+| Gemeinsame Zwischenablage, Handoff | ⚪ | |
+
+### 18.–20. Web Access, Watch, Health
+| Funktion | Status | Notiz |
+|---|---|---|
+| Web-App (`/app`) im LAN/VPN | 🟢 | Zugriff per Token |
+| Temporäre Sitzungen auf fremden Computern | ⚪ | |
+| Wear-OS-App | ⚪ | |
+| Health | ⛔ | Samsung-Health-Daten nur über Health Connect am Handy; braucht Handy-App-Erweiterung |
+
+### 21. Mail Center
+| Funktion | Status | Notiz |
+|---|---|---|
+| Gmail lesen/Entwurf/senden mit Ja | 🟢 | |
+| Wirklich sortieren (Labels, Archiv, Rückgängig) | ⚪ | heute nur Zusammenfassung (`life.mail_prompt`) |
+| Mehrere Konten, IMAP (GMX, Web.de, Outlook) | ⚪ | Zugangsdaten trägt der Chef selbst ein |
+
+### 22.–30. Research, Vision, 3D, Gaming, Automatisierung, Night Shift, Server, Zuverlässigkeit, Time Machine
+| Funktion | Status | Notiz |
+|---|---|---|
+| Websuche über ChatGPT | 🟢 | |
+| GitHub-/Webseiten-/Preis-Überwachung | 🟢 | `watch.py`, `pricewatch.py` |
+| Bilder verstehen (WhatsApp, Kamera im Gespräch) | 🟢 | |
+| Minecraft-Wächter | 🟢 | |
+| Nachtschicht | 🟢 | `proactive.py` + `tasks.py` |
+| Watchdog, Ausfallmeldung, Dienst-Neustart | 🟢 | `ops/watchdog.py`, Proxmox-Wächter |
+| WhatsApp-Verbindungswächter | ✅ | 01.12. |
+| Tägliche Backups | 🟢 | holt der PC täglich |
+| Blender, Workflow-Editor, Plugin-Sandbox | ⚪ | |
+
+### 31. Datenschutz und Berechtigungen
+| Funktion | Status | Notiz |
+|---|---|---|
+| Rollen Boss/Familie/Gast per Stimme | 🟢 | `access.py`, `voiceid.py` |
+| Not-Aus, Aktionsprotokoll | 🟢 | `actions.py` |
+| Rückfrage vor Senden/Löschen | 🟢 | `confirm.py` |
+| Zentraler Berechtigungsmanager pro Agent/Gerät | ⚪ | |
+
+## Entscheidungen, die der Chef treffen muss
+1. **OmniRoute installieren** (npm-Paket `omniroute` auf der VM, ~Downloads aus npm) – ja/nein. Anbieter-Logins macht er danach selbst im Dashboard.
+2. **Arbeits-VM:** RAM aufrüsten oder andere VMs verkleinern.
+3. **Wear-OS-App:** Entwicklermodus/ADB über WLAN an der Uhr aktivieren (zum Installieren).
+
+## Aktueller Arbeitsstand
+*(wird nach jedem Schritt aktualisiert – hier weitermachen)*
+
+- 10.12.: Sicherung erledigt (Snapshot + Archiv), Codex-Stand committet, Roadmap erstellt.
+- 10.12.: Stufe 1 erledigt: Gemini-Notbetrieb wieder in der Kette (ChatGPT → PC-GPU → Gemini → VM), übersprungen bei `brain_mode=local`; Telefon-Dialog-Test an neuen Zustimmungsschritt angepasst; `tests/test_wakecheck.py` → `tools/wakecheck_probe.py`. Fehler der letzten 4 Tage: fast nur Internet-/DNS-Ausfälle (8.12.).
+- Als Nächstes: Stufe 2 – Gedächtnis (Suchen/Bearbeiten/Löschen per Sprache, Zeitleiste), Erfolgsprüfung.
