@@ -1,49 +1,72 @@
 #!/usr/bin/env python3
-"""Jarvis: naechsten Start EINMALIG auf ein festes System setzen (OpenCore liest BootNext; RequestBootVarRouting aktiv).
-Kennt nur diese festen Ziele und macht sonst nichts. Laeuft per sudo-Regel ohne Passwort, gehoert root (nicht aenderbar fuer Jarvis).
-macOS hat keinen eigenen UEFI-Eintrag: beim ersten Mal wird Boot0090 "macOS" aus dem von macOS gemerkten Startvolume
+"""Jarvis: naechsten Start EINMALIG auf ein festes System setzen.
+
+OpenCore (RequestBootVarRouting) liest den naechsten Start NICHT aus den normalen UEFI-Variablen (BootNext/Boot####),
+sondern aus eigenen: OCBtNext / OCBt#### im OpenCore-Namensraum 4D1FDA02-…. Unter Linux greift die Umleitung nicht,
+deshalb schreibt dieses Programm direkt dorthin und raeumt die normalen Variablen wieder auf.
+
+Kennt nur feste Ziele und macht sonst nichts. Gehoert root, laeuft per enger sudo-Regel ohne Passwort.
+macOS hat keinen eigenen Eintrag: OCBt0090 "macOS" wird einmalig aus dem von macOS gemerkten Startvolume
 (efi-boot-device-data) angelegt."""
 import os, struct, subprocess, sys
 
-TARGETS = {"arch": "0080", "windows": "0000", "xp": "0001", "macos": "0090"}
+TARGETS = {"arch": 0x0080, "windows": 0x0000, "xp": 0x0001, "macos": 0x0090}
 EV = "/sys/firmware/efi/efivars"
+OC = "4d1fda02-38c7-4a6a-9cc6-4bcca8b30102"
 APPLE = "7c436110-ab2a-4bbb-a880-fe41995c9f82"
 GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
-EFIBOOTMGR = "/usr/bin/efibootmgr"
+ATTR = struct.pack("<I", 7)                                   # NON_VOLATILE | BOOTSERVICE | RUNTIME
 
 
-def entries() -> str:
-    return subprocess.run([EFIBOOTMGR], capture_output=True, text=True).stdout
+def path(name: str, guid: str) -> str:
+    return f"{EV}/{name}-{guid}"
+
+
+def write_var(name: str, guid: str, data: bytes):
+    p = path(name, guid)
+    if os.path.exists(p):
+        subprocess.run(["chattr", "-i", p], capture_output=True)
+    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    try:
+        os.write(fd, ATTR + data)                             # efivarfs: genau ein write()
+    finally:
+        os.close(fd)
+
+
+def remove_var(name: str, guid: str):
+    p = path(name, guid)
+    if os.path.exists(p):
+        subprocess.run(["chattr", "-i", p], capture_output=True)
+        try: os.remove(p)
+        except OSError: pass
 
 
 def ensure_macos():
-    if "Boot0090" in entries():
+    if os.path.exists(path("OCBt0090", OC)):
         return
-    dp = open(f"{EV}/efi-boot-device-data-{APPLE}", "rb").read()[4:]
+    dp = open(path("efi-boot-device-data", APPLE), "rb").read()[4:]
     if not dp.endswith(b"\x7f\xff\x04\x00") or "boot.efi".encode("utf-16-le") not in dp:
         sys.exit("macOS-Startvolume unbekannt (efi-boot-device-data fehlt oder ist unvollstaendig)")
     desc = "macOS".encode("utf-16-le") + b"\x00\x00"
-    load_option = struct.pack("<IH", 1, len(dp)) + desc + dp            # LOAD_OPTION_ACTIVE, Pfadlaenge, Name, Geraetepfad
-    data = struct.pack("<I", 7) + load_option                           # NV | BS | RT
-    fd = os.open(f"{EV}/Boot0090-{GLOBAL}", os.O_WRONLY | os.O_CREAT, 0o644)
-    try:
-        os.write(fd, data)                                              # efivarfs: genau ein write()
-    finally:
-        os.close(fd)
-    if "Boot0090" not in entries():
-        sys.exit("macOS-Eintrag konnte nicht angelegt werden")
+    write_var("OCBt0090", OC, struct.pack("<IH", 1, len(dp)) + desc + dp)   # LOAD_OPTION_ACTIVE, Pfadlaenge, Name, Pfad
 
 
 def main():
     t = sys.argv[1] if len(sys.argv) == 2 else ""
     if t not in TARGETS:
         sys.exit("Ziel muss eines davon sein: " + ", ".join(TARGETS))
+    num = TARGETS[t]
     if t == "macos":
         ensure_macos()
-    r = subprocess.run([EFIBOOTMGR, "--bootnext", TARGETS[t]], capture_output=True, text=True)
-    if r.returncode != 0 or f"BootNext: {TARGETS[t]}" not in entries():
-        sys.exit("BootNext nicht gesetzt: " + (r.stderr or r.stdout)[:200])
-    print(f"BootNext: {TARGETS[t]} ({t})")
+    elif not os.path.exists(path(f"OCBt{num:04X}", OC)):
+        sys.exit(f"OpenCore kennt den Eintrag {num:04X} nicht")
+    remove_var("BootNext", GLOBAL)                            # Reste frueherer Versuche (Firmware-Namensraum) entfernen
+    remove_var("Boot0090", GLOBAL)
+    write_var("OCBtNext", OC, struct.pack("<H", num))
+    got = open(path("OCBtNext", OC), "rb").read()[4:6]
+    if got != struct.pack("<H", num):
+        sys.exit("OCBtNext nicht gesetzt")
+    print(f"OCBtNext: {num:04X} ({t})")
 
 
 if __name__ == "__main__":

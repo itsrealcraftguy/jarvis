@@ -350,6 +350,14 @@ def codex_limits(a: dict):
         try: p.kill()
         except Exception: pass
 _POWER = {"timer": None, "cmd": ""}
+def session_power(kind: str) -> bool:
+    """Neustart/Ausschalten ueber die KDE-Sitzung (wie im Startmenue): ohne Root, KDE bittet offene Programme vorher ums Speichern.
+    Ein Hintergrunddienst bekommt per systemctl sonst 'Access denied' (Polkit). systemctl bleibt nur als Ersatz."""
+    gui_env()
+    m = "org.kde.Shutdown.logoutAndReboot" if kind == "reboot" else "org.kde.Shutdown.logoutAndShutdown"
+    r = sh("qdbus6", "org.kde.Shutdown", "/Shutdown", m)
+    if r.returncode == 0: return True
+    return sh("systemctl", "reboot" if kind == "reboot" else "poweroff").returncode == 0
 def busy() -> list:
     """Was beim Ausschalten verloren gehen koennte: laufende Codex-Arbeit, Spiele, offene Editoren (echte Prozesse/Dateien)."""
     import glob
@@ -378,7 +386,7 @@ def power(a: dict):
         import threading
         if _POWER["timer"]: _POWER["timer"].cancel()
         delay = max(10, min(600, int(a.get("delay", 60))))
-        t = threading.Timer(delay, lambda: subprocess.Popen(["systemctl", "poweroff" if cmd == "shutdown" else "reboot"]))
+        t = threading.Timer(delay, lambda: session_power(cmd))
         t.daemon = True; t.start(); _POWER.update(timer=t, cmd=cmd)
         try: sh("notify-send", "-u", "critical", "Jarvis", ("Herunterfahren" if cmd == "shutdown" else "Neustart") + f" in {delay} Sekunden. „Abbrechen“ sagen oder schreiben stoppt es.")
         except Exception: pass
@@ -416,7 +424,7 @@ def boot_os(a: dict):
         return {"ok": False, "error": "sudo-Regel fehlt" if "password" in err.lower() or "passwort" in err.lower() else err[:200]}
     if a.get("reboot", True):
         import threading
-        threading.Timer(int(a.get("delay", 8)), lambda: subprocess.Popen(["systemctl", "reboot"])).start()
+        threading.Timer(int(a.get("delay", 8)), lambda: session_power("reboot")).start()
     return {"ok": True, "info": (r.stdout or "").strip()[:80]}
 
 ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]), "codex_resume": codex_resume, "codex_limits": codex_limits, "power": power, "netinfo": netinfo, "boot_os": boot_os, "boot_entries": boot_entries,
