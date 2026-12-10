@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jarvis · Geräte</title>
+<style>
+:root{--bg:#06090e;--fg:#e8f1f8;--dim:#8494a3;--ice:#bfe9ff;--ok:#7dffb0;--warn:#ffd27a;--off:#6b7785;--setup:#7fd6ff;--panel:rgba(14,22,32,.62);--line:rgba(200,230,255,.13);--glass:rgba(255,255,255,.045)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:radial-gradient(ellipse at 50% -10%,#14202e 0%,#06090e 60%) fixed,var(--bg);color:var(--fg);font-family:"JetBrains Mono","IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;min-height:100%}
+body{padding:max(16px,env(safe-area-inset-top)) 16px 48px}
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:1200px;margin:0 auto 14px}
+h1{font-size:12px;letter-spacing:.42em;font-weight:500;text-shadow:0 0 14px rgba(160,220,255,.5)}h1::before{content:"[ ";color:var(--dim)}h1::after{content:" ]";color:var(--dim)}
+.sp{flex:1}.muted{color:var(--dim)}
+a.btn{font:inherit;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--fg);background:var(--glass);border:1px solid var(--line);border-radius:10px;padding:7px 11px;text-decoration:none}
+a.btn:hover{border-color:var(--ice)}
+main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px;max-width:1200px;margin:0 auto}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 15px;backdrop-filter:blur(18px) saturate(1.2);-webkit-backdrop-filter:blur(18px) saturate(1.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 10px 30px rgba(0,0,0,.25);min-width:0}
+h2{font-size:10.5px;letter-spacing:.34em;text-transform:uppercase;color:var(--ice);font-weight:500;margin-bottom:10px;display:flex;gap:8px}
+h2 small{margin-left:auto;color:var(--dim);letter-spacing:.06em;text-transform:none}
+#rw{position:relative;aspect-ratio:1/1;width:100%;max-width:560px;margin:0 auto}
+#rc{width:100%;height:100%;display:block}
+.legend{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:8px;font-size:11px;color:var(--dim)}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:0}
+.dev{display:flex;gap:10px;padding:9px 10px;border-radius:12px;border:1px solid transparent;transition:background .2s,border-color .2s;cursor:default}
+.dev.hi{background:rgba(160,220,255,.07);border-color:var(--ice)}
+.dot{width:9px;height:9px;border-radius:50%;margin-top:4px;flex-shrink:0}
+.dev .n{font-weight:600}.dev .d{color:var(--dim);font-size:12px;margin-top:2px;overflow-wrap:anywhere}
+.bars{display:grid;grid-template-columns:auto 1fr auto;gap:3px 8px;margin-top:6px;font-size:11px;color:var(--dim);align-items:center}
+.bar{height:4px;background:rgba(255,255,255,.07);border-radius:2px;overflow:hidden}.bar b{display:block;height:100%;background:linear-gradient(90deg,#7fd0ff,#e6f6ff)}
+.bar b.w{background:linear-gradient(90deg,#ffb86b,#ffd27a)}
+#login{max-width:420px;margin:12vh auto 0;display:none}
+input{font:inherit;width:100%;background:var(--glass);border:1px solid var(--line);color:var(--fg);padding:8px 10px;border-radius:10px;outline:none;margin-top:8px}
+button{font:inherit;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--fg);background:var(--glass);border:1px solid var(--line);border-radius:10px;padding:7px 11px;cursor:pointer;margin-top:8px}
+</style></head><body>
+<header><h1>GERÄTE</h1><span class="muted" id="sum"></span><div class="sp"></div><a class="btn" href="/control">Kontrollzentrum</a><a class="btn" href="/memory">Gedächtnis</a></header>
+<div id="login"><div class="card"><h2>Zugang</h2><p class="muted">Gleicher Schlüssel wie fürs Kontrollzentrum.</p><input id="key" type="password" autocomplete="off" placeholder="Schlüssel"><button onclick="saveKey()">Öffnen</button></div></div>
+<main id="app" style="display:none">
+  <section class="card"><h2>Radar <small id="upd"></small></h2><div id="rw"><canvas id="rc"></canvas></div>
+    <div class="legend"><span><i style="background:var(--ok)"></i>läuft</span><span><i style="background:var(--warn)"></i>Hinweis</span><span><i style="background:var(--off)"></i>aus</span><span><i style="background:var(--setup)"></i>einzurichten</span></div></section>
+  <section class="card"><h2>Status <small>echte Werte</small></h2><div id="list"></div></section>
+</main>
+<script>
+const $=s=>document.querySelector(s);let K="",D=[],hover="",t0=performance.now();
+try{K=localStorage.getItem("dashKey")||""}catch(e){}
+function saveKey(){K=$("#key").value.trim();try{localStorage.setItem("dashKey",K)}catch(e){}load()}
+const COL={ok:"#7dffb0",warn:"#ffd27a",off:"#6b7785",setup:"#7fd6ff"};
+const RING={server:0,pc:1,display:1,client:1,phone:2,phone_line:2,messenger:2,ai:1.5,watch:2};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ago=s=>{if(!s)return"";const m=Math.round((Date.now()/1000-s)/60);return m<1?"gerade eben":m<90?`vor ${m} Min`:`vor ${Math.round(m/60)} Std`};
+const LAB={cpu_pct:"CPU",cpu_load:"Last",ram_pct:"RAM",disk_pct:"Platte",gpu_pct:"GPU",vram_pct:"VRAM",battery:"Akku"};
+async function load(){const r=await fetch("/api/devices",{headers:{"X-Dash-Key":K}});
+  if(r.status===401){$("#login").style.display="block";$("#app").style.display="none";return}
+  const d=await r.json();D=d.devices;$("#login").style.display="none";$("#app").style.display="";
+  $("#upd").textContent="aktualisiert "+new Date(d.t*1000).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+  const n={ok:0,warn:0,off:0,setup:0};D.forEach(x=>n[x.status]++);$("#sum").textContent=`${n.ok} laufen · ${n.warn} Hinweise · ${n.off} aus`;
+  $("#list").innerHTML=D.map(x=>{const m=Object.entries(x.metrics||{}).filter(([k,v])=>LAB[k]&&typeof v==="number");
+    return `<div class="dev" data-id="${esc(x.id)}"><span class="dot" style="background:${COL[x.status]};box-shadow:0 0 8px ${COL[x.status]}"></span><div style="flex:1;min-width:0"><div class="n">${esc(x.name)}</div><div class="d">${esc(x.detail)}${x.seen&&x.status!=="ok"?" · "+ago(x.seen):""}</div>${m.length?`<div class="bars">${m.map(([k,v])=>`<span>${LAB[k]}</span><span class="bar"><b class="${(k==="battery"?v<20:v>85)?"w":""}" style="width:${Math.max(2,Math.min(100,v))}%"></b></span><span>${v} %</span>`).join("")}</div>`:""}</div></div>`}).join("");
+  document.querySelectorAll(".dev").forEach(e=>{e.onmouseenter=()=>{hover=e.dataset.id};e.onmouseleave=()=>{hover=""}})}
+const C=$("#rc"),X=C.getContext("2d");
+function pos(i,x,W){const r=(RING[x.kind]??2)/2.2*W*.40+W*.04;const same=D.filter(y=>(RING[y.kind]??2)===(RING[x.kind]??2));const k=same.indexOf(x);const a=-Math.PI/2+(k/same.length)*Math.PI*2+(RING[x.kind]??2)*.7;return[W/2+Math.cos(a)*r,W/2+Math.sin(a)*r,a]}
+function draw(now){const dpr=devicePixelRatio||1,W=C.clientWidth;if(C.width!==W*dpr){C.width=W*dpr;C.height=W*dpr}X.setTransform(dpr,0,0,dpr,0,0);X.clearRect(0,0,W,W);
+  const cx=W/2;X.strokeStyle="rgba(191,233,255,.12)";X.lineWidth=1;for(let i=1;i<=4;i++){X.beginPath();X.arc(cx,cx,W*.48*i/4,0,7);X.stroke()}
+  X.beginPath();X.moveTo(cx,W*.02);X.lineTo(cx,W*.98);X.moveTo(W*.02,cx);X.lineTo(W*.98,cx);X.stroke();
+  const sw=((now-t0)/4000%1)*Math.PI*2-Math.PI/2;const g=X.createConicGradient?X.createConicGradient(sw-0.9,cx,cx):null;
+  if(g){g.addColorStop(0,"rgba(127,214,255,0)");g.addColorStop(.143,"rgba(127,214,255,.22)");g.addColorStop(.1431,"rgba(127,214,255,0)");X.fillStyle=g;X.beginPath();X.arc(cx,cx,W*.48,0,7);X.fill()}
+  X.fillStyle="#e8f1f8";X.beginPath();X.arc(cx,cx,3,0,7);X.fill();
+  D.forEach((x,i)=>{const[px,py,a]=pos(i,x,W);let d=((sw-a)%(Math.PI*2)+Math.PI*2)%(Math.PI*2);const flash=x.status==="off"?0:Math.max(0,1-d/1.4);const c=COL[x.status];
+    X.save();X.shadowColor=c;X.shadowBlur=8+flash*18+(hover===x.id?14:0);X.fillStyle=c;X.globalAlpha=x.status==="off"?.55:.75+flash*.25;X.beginPath();X.arc(px,py,(hover===x.id?7:5)+flash*2,0,7);X.fill();X.restore();
+    if(x.status==="setup"){X.strokeStyle=c;X.setLineDash([3,3]);X.beginPath();X.arc(px,py,10,0,7);X.stroke();X.setLineDash([])}
+    X.fillStyle=hover===x.id?"#fff":"rgba(232,241,248,.75)";X.font="11px ui-monospace,monospace";const tw=X.measureText(x.name).width;
+    let left=px<cx;if(left&&px-10-tw<2)left=false;if(!left&&px+10+tw>W-2)left=true;X.textAlign=left?"right":"left";X.fillText(x.name,px+(left?-10:10),py+4)});
+  requestAnimationFrame(draw)}
+C.addEventListener("mousemove",e=>{const r=C.getBoundingClientRect(),W=C.clientWidth;let best="",bd=14;D.forEach((x,i)=>{const[px,py]=pos(i,x,W);const d=Math.hypot(px-(e.clientX-r.left),py-(e.clientY-r.top));if(d<bd){bd=d;best=x.id}});hover=best;document.querySelectorAll(".dev").forEach(el=>el.classList.toggle("hi",el.dataset.id===hover))});
+$("#key").addEventListener("keydown",e=>{if(e.key==="Enter")saveKey()});
+if(K)load();else $("#login").style.display="block";setInterval(()=>{if(K&&!document.hidden)load()},10000);requestAnimationFrame(draw);
+</script><script src="/hud/lib/modeswitch.js"></script></body></html>

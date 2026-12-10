@@ -1617,6 +1617,22 @@ async def api_control(request: Request):
     from jarvis.core import dash
     return await dash.collect(list(CLIENTS.keys()))
 
+@app.get("/radar")
+async def radar_page():
+    from fastapi.responses import FileResponse
+    from pathlib import Path
+    return FileResponse(Path(__file__).parent.parent / "hud" / "radar.html", headers={"Cache-Control": "no-store"})
+
+@app.get("/api/devices")
+async def api_devices(request: Request):
+    if not _dash_ok(request): raise HTTPException(401)
+    from jarvis.core import devices
+    pl = state.get("pc_last") or {}
+    if CLIENTS.get("pc") and time.time() - float(pl.get("ts", 0) or 0) > 60:        # PC-Werte frisch holen (max. 1x pro Minute)
+        res = await pc_call("sysinfo", {}, timeout=8)
+        if res.get("ok") and isinstance(res.get("result"), dict): state.put("pc_last", {"ts": time.time(), "i": res["result"]})
+    return {"devices": await asyncio.to_thread(devices.collect, dict(CLIENTS)), "t": time.time()}
+
 @app.get("/memory")
 async def memory_page():
     from fastapi.responses import FileResponse

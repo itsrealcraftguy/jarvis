@@ -87,7 +87,8 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Liquid-Glass-App + Panel | 🟢 | Android-App 1.5, `/app?mini=1` |
 | Command Center | 🟡 | `/control` (Systeme, Aufgaben, Listen, Protokoll) |
 | Red Alert | ✅ | Wächter (`ops/watchdog.py`) meldet kritische Probleme (Kern, Telefon, WhatsApp, Internet, Festplatte; 2× hintereinander) an `/api/redalert` → alle Oberflächen (`hud/lib/modeswitch.js`): roter pulsierender Rand, Kern rot, Glas-Banner mit Ursache, Dauer, Lösungsweg; Entwarnung automatisch. ChatGPT-Limit ist bewusst nicht kritisch |
-| Dynamic HUD, Floating Intelligence, Reactive Core, Cinematic Boot, Device Radar, File Portal, Predictive Interface, Device Handoff, Visual Problem Solver, Live Network Map, Interactive Artifacts, Timeline, Command Palette, Presentation Mode | ⚪ | Reactive Core teilweise (tanzender Glas-Tropfen in der App) |
+| Device Radar | ✅ | `/radar` (Link im Kontrollzentrum): Glas-Radar mit Sweep, alle Geräte/Dienste mit echtem Status (Server, PC mit CPU/RAM/GPU/VRAM, Handy über WLAN/OwnTracks-Akku, Echo, Telefon, beide WhatsApp, ChatGPT-Limit, OmniRoute, lokale Stimme, Uhr = einzurichten), alle 10 s, `/api/devices` (Dash-Schlüssel), `core/devices.py`. Im Browser geprüft |
+| Dynamic HUD, Floating Intelligence, Reactive Core, Cinematic Boot, File Portal, Predictive Interface, Device Handoff, Visual Problem Solver, Live Network Map, Interactive Artifacts, Timeline, Command Palette, Presentation Mode | ⚪ | Reactive Core teilweise (tanzender Glas-Tropfen in der App) |
 
 ### 7. Kommunikation und Persönlichkeit
 | Funktion | Status | Notiz |
@@ -206,4 +207,5 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: Mail Center gebaut (Vorschau läuft live; Ausführen wartet auf neue Google-Berechtigung).
 - 10.12.: PC-Steuerung ein/aus/neu/sperren gebaut, MAC gelernt.
 - 10.12.: Red Alert ✅.
-- Als Nächstes: Device Radar (Geräte mit Status/Akku/Auslastung), dann Universal Command Palette.
+- 10.12.: Device Radar ✅.
+- Als Nächstes: Universal Command Palette; Wear-OS-App; Web Access (temporäre Sitzungen).
