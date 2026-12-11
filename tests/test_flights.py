@@ -22,7 +22,7 @@ class FlightTest(unittest.TestCase):
     def test_lookup_and_describe(self):
         s = F.lookup("DLH400", client([{"flight": "DLH400  ", "alt_baro": 36000, "gs": 480, "track": 300, "baro_rate": 0, "t": "A359", "hex": "3c1234"}]))
         self.assertTrue(s["air"]); self.assertEqual(s["alt_m"], 10973); self.assertEqual(s["kmh"], 889)
-        txt = F.describe("LH 400", s); self.assertIn("10.973 m", txt); self.assertIn("Nordwesten", txt)
+        txt = F.describe("LH 400", s); self.assertIn("10.973 m Höhe, 889 km/h", txt); self.assertIn("Nordwesten", txt)
         g = F.lookup("DLH400", client([{"flight": "DLH400", "alt_baro": "ground", "gs": 5}]))
         self.assertFalse(g["air"])
         self.assertIsNone(F.lookup("DLH400", client([])))

@@ -57,7 +57,8 @@ def describe(label: str, s: dict | None) -> str:
     if not s["air"]: return f"Flug {label} steht am Boden ({s['type'] or 'Flugzeug'})." + (f" Karte: {MAP}{s['hex']}" if s.get("hex") else "")
     d = _DIR[int(((s["track"] or 0) + 22.5) % 360 // 45)] if s.get("track") is not None else ""
     trend = " im Steigflug" if s["vs"] > 500 else " im Sinkflug" if s["vs"] < -500 else ""
-    return (f"Flug {label} ist in der Luft{trend}: {s['alt_m']:,} m Höhe, {s['kmh']} km/h".replace(",", ".") +
+    alt = f"{s['alt_m']:,}".replace(",", ".")
+    return (f"Flug {label} ist in der Luft{trend}: {alt} m Höhe, {s['kmh']} km/h" +
             (f", Richtung {d}" if d else "") + (f" ({s['type']})" if s["type"] else "") + f". Karte: {MAP}{s['hex']}")
 
 

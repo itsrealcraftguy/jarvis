@@ -125,7 +125,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 |---|---|---|
 | OwnTracks-Standort, Orte, Einkaufsliste am Markt | 🟢 | |
 | MVV-Verbindungen, Losgeh-Warnung | 🟢 | |
-| Flugüberwachung | ⚪ | |
+| Flugüberwachung | ✅ | `integrations/flights.py` über ADS-B (api.adsb.lol, frei, ohne Schlüssel, nur Rufzeichen wird gesendet): „Verfolge Flug LH 1234“ (bis 24 h, Job alle 3 Min nur wenn etwas verfolgt wird → 🛫 Start / 🛬 Landung per WhatsApp), „Wo ist Flug …?“ (Höhe, km/h, Richtung, Steig-/Sinkflug, Typ, Karte), „Welche Flüge verfolgst du?“, „Flug … nicht mehr verfolgen“. IATA→ICAO für ~55 Airlines; Rufzeichen direkt (DLH7YF) geht auch; Quelle antwortet manchmal nicht → 1 Wiederholung. Grenze: Airlines mit abweichendem Rufzeichen. Live geprüft |
 
 ### 11.–12. Multi-Agenten und Mission Control
 | Funktion | Status | Notiz |
@@ -220,6 +220,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: Mission Control ✅.
 - 10.12.: Web Access (Heimnetz) ✅.
 - 11.12.: Web Access von unterwegs ✅ (Tunnel nur bei Bedarf).
+- 11.12.: Flugüberwachung ✅.
 - 11.12.: Multi-Agenten (6 Spezial-Agenten, Teamleiter, Rechte, Mission-Control-Ansicht) 🟢; Uhr im Geräte-Radar echt.
 - 11.12.: Denk-Anzeige (Modell, Zeit, Tokens/s) ✅.
 - 11.12.: Anrufbeantworter für die Jarvis-Nummer (🟢; Testanruf mit Messwerten offen, Chef testet später).
