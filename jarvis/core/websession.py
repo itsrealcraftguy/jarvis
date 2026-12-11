@@ -50,6 +50,13 @@ def revoke_all() -> int:
     state.put("web_sessions", {}); state.put("web_code", {}); return n
 
 
+def in_use() -> bool:
+    """Gueltiger Code oder mindestens eine gueltige Sitzung."""
+    c = state.get("web_code") or {}
+    if c and time.time() < float(c.get("until", 0)): return True
+    return any(time.time() < float(x.get("until", 0)) for x in (state.get("web_sessions") or {}).values())
+
+
 def base_url() -> str:
     """Adresse fuer den Link: JARVIS_WEB_URL (z. B. spaeter ein Tunnel), sonst die eigene Heimnetz-Adresse."""
     import os

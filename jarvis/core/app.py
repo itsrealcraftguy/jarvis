@@ -308,6 +308,9 @@ async def warmup():
     from jarvis.integrations import life as _life
     scheduler.sched.add_job(_life.followup_job, "interval", minutes=5, id="followups", replace_existing=True, max_instances=1, coalesce=True)
     asyncio.create_task(_tls_server())
+    from jarvis.core import webtunnel as _wt
+    asyncio.create_task(_wt.serve())
+    scheduler.sched.add_job(_wt.idle_check, "interval", minutes=1, id="webtunnel", replace_existing=True, max_instances=1, coalesce=True)
     from jarvis.integrations import pricewatch as _pwm
     scheduler.sched.add_job(_pwm.check, "cron", hour="9,18", minute=7, id="pricewatch", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_leave_job, "interval", minutes=5, id="leave", replace_existing=True, max_instances=1, coalesce=True)
@@ -926,11 +929,14 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None,
         return f"Lernmodus an{': ' + subj if subj else ''}, {mins} Minuten. Handy weg, ich sag Bescheid, wenn Pause ist.{music}"
     if isinstance(r, tuple) and r[0] == "webaccess":
         from jarvis.core import websession
+        from jarvis.core import webtunnel
         if r[1] == "revoke":
-            n = websession.revoke_all(); return f"Erledigt, Chef. {n} Web-Sitzung(en) beendet, offene Codes ungültig." if n else "Es war keine Web-Sitzung offen, Chef. Offene Codes sind jetzt ungültig."
+            n = websession.revoke_all(); await webtunnel.stop(); return f"Erledigt, Chef. {n} Web-Sitzung(en) beendet, offene Codes ungültig." if n else "Es war keine Web-Sitzung offen, Chef. Offene Codes sind jetzt ungültig."
         if device not in ("whatsapp", "telegram"): return "Den Web-Code schicke ich nur per WhatsApp oder Telegram, Chef."
         code = websession.request_code()
-        return f"🌐 Ihr Web-Code: {code}\nGültig 5 Minuten, nur einmal. Öffnen Sie {websession.base_url()}/w und geben Sie ihn ein. Die Sitzung endet nach 2 Stunden oder wenn Sie den Tab schließen."
+        url = await webtunnel.start()
+        where = (f"Zu Hause: {websession.base_url()}/w\nUnterwegs: {url}/w" if url else f"{websession.base_url()}/w (nur im Heimnetz, der Tunnel nach außen ging gerade nicht auf)")
+        return f"🌐 Ihr Web-Code: {code}\nGültig 5 Minuten, nur einmal.\n{where}\nDie Sitzung endet nach 2 Stunden oder wenn Sie den Tab schließen. Danach schließe ich den Zugang von außen von selbst."
     if isinstance(r, tuple) and r[0] == "gctts_key":
         from jarvis.voice import gctts
         ok = await gctts.save_key(r[1])

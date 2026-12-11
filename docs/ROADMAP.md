@@ -159,7 +159,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Funktion | Status | Notiz |
 |---|---|---|
 | Web-App (`/app`) im LAN/VPN | 🟢 | Zugriff per Token |
-| Temporäre Sitzungen auf fremden Computern | 🟡 | ✅ `/w` (`core/websession.py`): „Web-Zugang“ per WhatsApp → 6-stelliger Einmal-Code (5 Min, 5 Fehlversuche), Sitzung max. 2 h nur im Tab, Hash-Speicherung, Meldung bei jeder Anmeldung, „Web-Sitzungen beenden“. Rechte: Chat, Bilder, Textdateien (bis 300 KB, als Daten markiert), Befehlssuche – kein Gedächtnis/Mission/Geräte. Ende-zu-Ende auf dem Server geprüft. **Offen:** Erreichbarkeit außerhalb des Heimnetzes (Tunnel, Entscheidung des Chefs); PDFs |
+| Temporäre Sitzungen auf fremden Computern | 🟡 | ✅ `/w` (`core/websession.py`): „Web-Zugang“ per WhatsApp → 6-stelliger Einmal-Code (5 Min, 5 Fehlversuche), Sitzung max. 2 h nur im Tab, Hash-Speicherung, Meldung bei jeder Anmeldung, „Web-Sitzungen beenden“. Rechte: Chat, Bilder, Textdateien (bis 300 KB, als Daten markiert), Befehlssuche – kein Gedächtnis/Mission/Geräte. Ende-zu-Ende auf dem Server geprüft. ✅ Von unterwegs (`core/webtunnel.py`): Cloudflare Quick Tunnel (cloudflared 2026.11.2 in `~/.local/bin`, Prüfsumme geprüft, ohne Konto) startet nur mit „Web-Zugang“, schließt sich von selbst (Job jede Minute), sobald kein Code/keine Sitzung gültig ist, und bei „Web-Sitzungen beenden“. Abgeschotteter Eingang 127.0.0.1:8099 mit nur /w, Anmelden, Abmelden, Chat, Befehlssuche; alles andere 404, Dash-Schlüssel 403, >3 MB 413. Echt von außen geprüft (11.12.). Router/Firewall unverändert. **Offen:** PDFs |
 | Wear-OS-App | ⚪ | |
 | Health | ⛔ | Samsung-Health-Daten nur über Health Connect am Handy; braucht Handy-App-Erweiterung |
 
@@ -213,4 +213,5 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: Command Palette ✅; Stimme: Google Chirp eingebaut (wartet auf Schlüssel/Karte), lokale GPU-Stimme gemessen und verworfen (4,4 GB VRAM dauerhaft oder 2 Min Ladezeit).
 - 10.12.: Mission Control ✅.
 - 10.12.: Web Access (Heimnetz) ✅.
-- Als Nächstes: Wear-OS-App; Web Access von außen (nach Entscheidung).
+- 11.12.: Web Access von unterwegs ✅ (Tunnel nur bei Bedarf).
+- Als Nächstes: Wear-OS-App.
