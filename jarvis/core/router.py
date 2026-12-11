@@ -124,6 +124,8 @@ def route(text: str, device: str = 'pc'):
             from jarvis.core.app import CLIENTS as _C
         except Exception: _C = {}
         return __import__("jarvis.core.accessmap", fromlist=["x"]).text(dict(_C))
+    _cp = __import__("jarvis.integrations.chatplans", fromlist=["x"]).handle(t, raw)
+    if _cp: return _cp
     _fl = __import__("jarvis.integrations.flights", fromlist=["x"]).handle(t)
     if _fl: return _fl
     _vm = __import__("jarvis.phone.voicemail", fromlist=["x"]).handle(t)

@@ -320,6 +320,7 @@ async def warmup():
     scheduler.sched.add_job(_wa_watch_job, "interval", minutes=5, id="wawatch", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_activity_job, "interval", minutes=2, id="activity", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_flights_job, "interval", minutes=3, id="flights", replace_existing=True, max_instances=1, coalesce=True)
+    scheduler.sched.add_job(_chatplans_job, "cron", hour="12,19", minute=30, id="chatplans", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_coding_limit_job, "interval", minutes=5, id="codinglimit", replace_existing=True, max_instances=1, coalesce=True)
     from jarvis.core import brain_graph, flows; brain_graph.warm(); flows.LOOP = asyncio.get_running_loop()
     def wg():
@@ -484,6 +485,13 @@ async def _music_log_job():
     if not CLIENTS.get("pc"): return
     from jarvis.integrations import musiclog
     await musiclog.job(pc_call)
+
+async def _chatplans_job():
+    """Freigegebene Chats lokal auf Verabredungen pruefen, Vorschlag an den Chef (nichts wird eingetragen)."""
+    if not state.get("chatplan_allow"): return
+    from jarvis.integrations import chatplans, whatsapp
+    found = chatplans.scan(await asyncio.to_thread(whatsapp.inbox, True))
+    if found: await asyncio.to_thread(notify.text, chatplans.notice(found))
 
 async def _flights_job():
     """Verfolgte Fluege: Start/Landung melden. Ohne verfolgte Fluege keine einzige Anfrage."""

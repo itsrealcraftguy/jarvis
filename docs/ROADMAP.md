@@ -107,7 +107,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 |---|---|---|
 | Proaktive Hinweise, Nachtschicht, Wochenrückblick | 🟢 | `proactive.py` |
 | Termine aus WhatsApp vorschlagen | 🟢 | `msgevents.py`, nur nach Ja |
-| Freigegebene Chats auf offene Pläne prüfen | ⚪ | braucht Freigabeliste pro Chat |
+| Freigegebene Chats auf offene Pläne prüfen | 🟢 | `integrations/chatplans.py`: nur ausdrücklich freigegebene Chats („Gib den Chat mit Max für Pläne frei“, „Welche Chats sind freigegeben?“, „Chat mit Max nicht mehr prüfen“). 12:30 + 19:30 lokal per Regeln (Zeitangabe + Plan-Wort, Absagen ausgenommen), keine KI, nichts verlässt den Server; jede Nachricht einmal; Vorschlag an den Chef, nichts wird selbst eingetragen. Quelle: WhatsApp-Bridge (48 h). Tests `test_chatplans.py`; echter Lauf offen (braucht Freigabe des Chefs) |
 | Reservierungen vorbereiten | 🟡 | `business_calls.py` (Betriebe anrufen, Codex) |
 | Fokus erkennen (Spiel/Coding) | ✅ | `pc_agent.activity` (nur /proc, ~4 ms): Steam/Proton-Spiel = echte Datei unter steamapps/common/<Spiel>, Minecraft (Java+net.minecraft), Coding (Editor/Codex aktiv). Job alle 2 Min → Spiel läuft = Fokus automatisch (rollend 6 Min), normale Meldungen gesammelt, danach „Ihre Runde X ist vorbei. Das kam in der Zwischenzeit: …“. Dringend kommt durch: Codex-Rückfragen, kritische Wächter-Meldungen, Anrufe. Manueller Fokus bleibt unangetastet |
 
@@ -220,6 +220,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: Mission Control ✅.
 - 10.12.: Web Access (Heimnetz) ✅.
 - 11.12.: Web Access von unterwegs ✅ (Tunnel nur bei Bedarf).
+- 11.12.: Freigegebene Chats auf Pläne prüfen 🟢.
 - 11.12.: Zugangs-Übersicht („Wer hat gerade Zugriff?“) + Command Center (Denken, Zugänge) 🟢.
 - 11.12.: Werkzeugaufrufe live im Gehirn, Ehrlichkeits-Prüfung („nie erledigt ohne Erfolg“) 🟢.
 - 11.12.: Flugüberwachung ✅.
