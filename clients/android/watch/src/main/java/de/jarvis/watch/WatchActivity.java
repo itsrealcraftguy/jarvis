@@ -41,6 +41,8 @@ public class WatchActivity extends Activity {
             {"Status", "Wie ist der Status von Server und PC?"},
             {"Licht an", "Mach das Licht in meinem Zimmer an"},
             {"Licht aus", "Mach das Licht in meinem Zimmer aus"},
+            {"Web-Code", "#web"},
+            {"Web aus", "#webaus"},
     };
     private static final int RATE = 16000, MAX_S = 12;
 
@@ -140,7 +142,9 @@ public class WatchActivity extends Activity {
         if (busy) return;
         stopPlayer();
         String cmd = ACTIONS[sel][1];
-        if (cmd == null) listen(); else send(null, cmd);
+        if (cmd == null) listen();
+        else if (cmd.startsWith("#web")) web("#webaus".equals(cmd));
+        else send(null, cmd);
     }
 
     private void listen() {
@@ -210,6 +214,31 @@ public class WatchActivity extends Activity {
             } catch (Exception e) {
                 ui.post(() -> { busy = false; core.setMode(CoreView.ERROR); showSel();
                     reply.setText("Jarvis nicht erreichbar. Im WLAN oder VPN?"); buzz(200); });
+            }
+        }).start();
+    }
+
+    /** Web-Zugang: Code gross auf der Uhr zeigen (fuer einen fremden Computer) bzw. alle Sitzungen beenden. */
+    private void web(boolean revoke) {
+        busy = true;
+        core.setMode(CoreView.THINK); showSel();
+        heard.setText(revoke ? "Web-Sitzungen beenden" : "Web-Zugang");
+        reply.setText("…");
+        new Thread(() -> {
+            try {
+                JSONObject b = new JSONObject(); b.put("action", revoke ? "revoke" : "code");
+                JSONObject r = Api.post("/api/watch/web", b);
+                ui.post(() -> {
+                    busy = false; core.setMode(CoreView.IDLE); buzz(60);
+                    if (revoke) { core.setLabel("Web aus"); reply.setText(r.optString("text")); return; }
+                    String code = r.optString("code");
+                    core.setLabel(code.length() == 6 ? code.substring(0, 3) + " " + code.substring(3) : code);
+                    String away = r.optString("away");
+                    reply.setText("Gültig 5 Minuten, nur einmal.\nZu Hause: " + r.optString("home") + (away.isEmpty() ? "" : "\nUnterwegs: " + away));
+                    ui.postDelayed(() -> { if (!busy && !recording) showSel(); }, r.optInt("valid_s", 300) * 1000L);
+                });
+            } catch (Exception e) {
+                ui.post(() -> { busy = false; core.setMode(CoreView.ERROR); showSel(); reply.setText("Jarvis nicht erreichbar."); buzz(200); });
             }
         }).start();
     }

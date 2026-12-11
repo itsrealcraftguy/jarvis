@@ -1820,6 +1820,22 @@ async def api_watch_feed(request: Request, after: int = -1, wait: int = 0):
         await asyncio.sleep(1.5)
     return {"items": items[-10:], "last": max([after] + [i["id"] for i in items])}
 
+@app.post("/api/watch/web")
+async def api_watch_web(request: Request):
+    """Uhr: Web-Code holen (Anzeige auf der Uhr) oder alle Web-Sitzungen beenden. Hinweis an den Chef ohne den Code."""
+    if not _dash_ok(request): raise HTTPException(401)
+    from jarvis.core import websession, webtunnel
+    body = await request.json()
+    if body.get("action") == "revoke":
+        n = websession.revoke_all(); await webtunnel.stop()
+        return {"ok": True, "text": f"{n} Web-Sitzung(en) beendet" if n else "Keine Sitzung offen. Codes ungültig."}
+    code = websession.request_code()
+    url = await webtunnel.start()
+    home = websession.base_url() + "/w"
+    try: await asyncio.to_thread(notify.text, "🌐 Ein Web-Code wurde gerade an der Uhr angezeigt (5 Min gültig). Waren Sie das nicht: „Web-Sitzungen beenden“.")
+    except Exception: pass
+    return {"ok": True, "code": code, "home": home, "away": (url + "/w") if url else "", "valid_s": websession.CODE_TTL}
+
 @app.get("/api/watch/tile")
 async def api_watch_tile(request: Request):
     """Uhr-Kachel: knapper Status (PC an?, Denkmodus, letzte Meldung)."""
