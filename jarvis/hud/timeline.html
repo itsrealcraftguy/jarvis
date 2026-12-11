@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jarvis · Zeitleiste</title>
+<style>
+:root{--bg:#06090e;--fg:#e8f1f8;--dim:#8494a3;--ice:#bfe9ff;--panel:rgba(14,22,32,.62);--line:rgba(200,230,255,.13);--glass:rgba(255,255,255,.045)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:radial-gradient(ellipse at 50% -10%,#14202e 0%,#06090e 60%) fixed,var(--bg);color:var(--fg);font:13px/1.5 "JetBrains Mono","IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:100%}
+body{padding:max(16px,env(safe-area-inset-top)) 16px 48px}
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:980px;margin:0 auto 12px}
+h1{font-size:12px;letter-spacing:.42em;font-weight:500;text-shadow:0 0 14px rgba(160,220,255,.5)}h1::before{content:"[ ";color:var(--dim)}h1::after{content:" ]";color:var(--dim)}
+.sp{flex:1}.muted{color:var(--dim)}
+a.btn,select{font:inherit;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--fg);background:var(--glass);border:1px solid var(--line);border-radius:10px;padding:6px 10px;text-decoration:none}
+.card{max-width:980px;margin:0 auto 12px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px;backdrop-filter:blur(18px) saturate(1.2);-webkit-backdrop-filter:blur(18px) saturate(1.2)}
+input{font:inherit;width:100%;background:var(--glass);border:1px solid var(--line);color:var(--fg);padding:8px 10px;border-radius:10px;outline:none}input:focus{border-color:var(--ice)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{font-size:11px;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:var(--glass);cursor:pointer;color:var(--dim)}
+.chip.on{color:var(--fg);border-color:var(--ice)}
+.chip i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px}
+.day{max-width:980px;margin:18px auto 6px;color:var(--ice);font-size:11px;letter-spacing:.3em;text-transform:uppercase}
+.tl{max-width:980px;margin:0 auto;position:relative;padding-left:22px}
+.tl::before{content:"";position:absolute;left:7px;top:0;bottom:0;width:1px;background:var(--line)}
+.ev{position:relative;padding:7px 10px;border-radius:12px;margin-bottom:2px;cursor:default}
+.ev:hover{background:rgba(255,255,255,.03)}
+.ev::before{content:"";position:absolute;left:-19px;top:13px;width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c)}
+.ev .h{display:flex;gap:10px;align-items:baseline}.ev .t{color:var(--dim);font-size:11px;flex-shrink:0;width:42px}
+.ev .x{flex:1;min-width:0;overflow-wrap:anywhere}.ev .s{color:var(--dim);font-size:11px;flex-shrink:0}
+.ev details{margin:4px 0 0 52px}.ev summary{color:var(--dim);font-size:11px;cursor:pointer}.ev pre{white-space:pre-wrap;font:inherit;color:#cfdbe6;margin-top:4px}
+mark{background:rgba(191,233,255,.25);color:var(--fg);border-radius:3px}
+#login{max-width:420px;margin:12vh auto 0;display:none}
+@media(max-width:560px){.ev .s{display:none}.ev details{margin-left:0}}
+</style></head><body>
+<header><h1>ZEITLEISTE</h1><span class="muted" id="sum"></span><div class="sp"></div>
+  <select id="days" aria-label="Zeitraum"><option value="1">Heute</option><option value="3">3 Tage</option><option value="7" selected>7 Tage</option><option value="30">30 Tage</option></select>
+  <a class="btn" href="/mission">Mission</a><a class="btn" href="/memory">Gedächtnis</a></header>
+<div id="login" class="card"><b>Zugang</b><p class="muted">Gleicher Schlüssel wie fürs Kontrollzentrum.</p><input id="key" type="password" autocomplete="off" placeholder="Schlüssel" style="margin-top:8px"></div>
+<div id="app" style="display:none">
+  <div class="card"><input id="q" type="search" placeholder="Durchsuchen …"><div class="chips" id="chips"></div></div>
+  <div id="list"></div>
+</div>
+<script>
+const $=s=>document.querySelector(s);let K="",E=[],off=new Set();try{K=localStorage.getItem("dashKey")||""}catch(e){}
+const KIND={"gespräch":["Gespräche","#7fd6ff"],"meldung":["Jarvis meldet","#b9a6ff"],"aktion":["Aktionen","#7dffb0"],"gedächtnis":["Gedächtnis","#ffd27a"],"auftrag":["Aufträge","#ff9fd2"],"codex":["Codex","#ff8a5b"]};
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function hl(s,q){s=esc(s);if(!q)return s;q.split(/\s+/).filter(w=>w.length>1).forEach(w=>{s=s.replace(new RegExp("("+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")","gi"),"<mark>$1</mark>")});return s}
+$("#key").addEventListener("keydown",e=>{if(e.key==="Enter"){K=$("#key").value.trim();try{localStorage.setItem("dashKey",K)}catch(_){}load()}});
+async function load(){const r=await fetch("/api/timeline?days="+$("#days").value,{headers:{"X-Dash-Key":K}});
+  if(r.status===401){$("#login").style.display="block";$("#app").style.display="none";return}
+  E=(await r.json()).events;$("#login").style.display="none";$("#app").style.display="";render()}
+function render(){const q=$("#q").value.trim().toLowerCase();
+  $("#chips").innerHTML=Object.entries(KIND).map(([k,[n,c]])=>`<span class="chip${off.has(k)?"":" on"}" data-k="${k}"><i style="background:${c}"></i>${n} ${E.filter(e=>e.kind===k).length}</span>`).join("");
+  document.querySelectorAll(".chip").forEach(c=>c.onclick=()=>{off.has(c.dataset.k)?off.delete(c.dataset.k):off.add(c.dataset.k);render()});
+  const V=E.filter(e=>!off.has(e.kind)&&(!q||(e.title+" "+e.detail).toLowerCase().includes(q)));$("#sum").textContent=`${V.length} von ${E.length} Ereignissen`;
+  let html="",day="";for(const e of V){const d=new Date(e.ts*1000),dk=d.toDateString();
+    if(dk!==day){if(day)html+="</div>";day=dk;const t=new Date();const lab=dk===t.toDateString()?"Heute":dk===new Date(t-864e5).toDateString()?"Gestern":d.toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"long"});html+=`<div class="day">${lab}</div><div class="tl">`}
+    const [,c]=KIND[e.kind]||["",""];html+=`<div class="ev" style="--c:${c}"><div class="h"><span class="t">${d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})}</span><span class="x">${hl(e.title,q)}</span><span class="s">${esc(e.source)}</span></div>${e.detail?`<details><summary>${e.kind==="gespräch"?"Antwort":"Details"}</summary><pre>${hl(e.detail,q)}</pre></details>`:""}</div>`}
+  $("#list").innerHTML=(html?html+"</div>":`<div class="card muted">Keine Ereignisse.</div>`)}
+$("#q").addEventListener("input",render);$("#days").onchange=load;
+if(K)load();else $("#login").style.display="block";
+</script><script src="/hud/lib/modeswitch.js"></script></body></html>

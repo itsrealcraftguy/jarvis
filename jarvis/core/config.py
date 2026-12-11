@@ -14,4 +14,8 @@ def load_env(path="/etc/jarvis/.env"):
             k, v = l.split("=", 1); os.environ.setdefault(k, v)
 load_env()
 CFG = yaml.safe_load(Path("/etc/jarvis/config.yaml").read_text())
-DATA = Path("/var/lib/jarvis"); DATA.mkdir(exist_ok=True)
+import sys as _sys, tempfile as _tmp
+if "unittest" in _sys.modules and os.environ.get("JARVIS_REAL_DATA") != "1":
+    DATA = Path(_tmp.mkdtemp(prefix="jarvis-test-"))        # Testlaeufe schreiben NIE in die echten Daten (Protokolle, Chatverlauf, Gedaechtnis)
+else:
+    DATA = Path("/var/lib/jarvis"); DATA.mkdir(exist_ok=True)

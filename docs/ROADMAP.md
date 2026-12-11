@@ -87,6 +87,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Liquid-Glass-App + Panel | 🟢 | Android-App 1.5, `/app?mini=1` |
 | Command Center | 🟡 | `/control` (Systeme, Aufgaben, Listen, Protokoll) |
 | Red Alert | ✅ | Wächter (`ops/watchdog.py`) meldet kritische Probleme (Kern, Telefon, WhatsApp, Internet, Festplatte; 2× hintereinander) an `/api/redalert` → alle Oberflächen (`hud/lib/modeswitch.js`): roter pulsierender Rand, Kern rot, Glas-Banner mit Ursache, Dauer, Lösungsweg; Entwarnung automatisch. ChatGPT-Limit ist bewusst nicht kritisch |
+| Interactive Timeline | ✅ | `/timeline` (`core/timeline.py`, `/api/timeline?days=`): Gespräche, Jarvis-Meldungen, Aktionen, Gedächtnis, Aufträge, Codex aus den echten Protokollen; Tage, Filter, Suche, Details. **Wichtig:** Testläufe schreiben seit 11.12. nicht mehr in echte Daten (`config.DATA` = Temp-Ordner, wenn unittest geladen ist; `JARVIS_REAL_DATA=1` hebt das auf). Ältere Test-Einträge stehen noch in Chatverlauf/Aktionsprotokoll |
 | Device Radar | ✅ | `/radar` (Link im Kontrollzentrum): Glas-Radar mit Sweep, alle Geräte/Dienste mit echtem Status (Server, PC mit CPU/RAM/GPU/VRAM, Handy über WLAN/OwnTracks-Akku, Echo, Telefon, beide WhatsApp, ChatGPT-Limit, OmniRoute, lokale Stimme, Uhr = einzurichten), alle 10 s, `/api/devices` (Dash-Schlüssel), `core/devices.py`. Im Browser geprüft |
 | Universal Command Palette | ✅ | Strg+K in allen Oberflächen (`hud/lib/modeswitch.js`): ~60 Befehle + Seiten aus `core/palette.py` (`/api/palette`), unscharfe Suche, Eingabe ergänzen („Timer …“), freier Text, Ja/Nein-Knöpfe bei Rückfragen, Ausführung über `/api/app/talk`. Test prüft: jeder Direkt-Befehl hat einen festen Router-Weg. Im Browser geprüft (Wetter) |
 | Dynamic HUD, Floating Intelligence, Reactive Core, Cinematic Boot, File Portal, Predictive Interface, Device Handoff, Visual Problem Solver, Live Network Map, Interactive Artifacts, Timeline, Presentation Mode | ⚪ | Reactive Core teilweise (tanzender Glas-Tropfen in der App) |
@@ -215,4 +216,5 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: Web Access (Heimnetz) ✅.
 - 11.12.: Web Access von unterwegs ✅ (Tunnel nur bei Bedarf).
 - 11.12.: Uhr-App verschoben (Uhr-Einrichtung hängt beim Chef ohne Android-Handy). Automatischer Spiel-Fokus ✅.
-- Als Nächstes: Interactive Timeline; Presentation Mode; Agenten.
+- 11.12.: Timeline ✅, Test-Isolation der Daten ✅.
+- Als Nächstes: Presentation Mode; Agenten (wenn ChatGPT wieder frei).

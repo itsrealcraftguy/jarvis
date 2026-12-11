@@ -43,7 +43,7 @@ C = [
     ("Heute Nacht erledigen …", "Jarvis", "heute nacht: ", True), ("Not-Aus", "Jarvis", "not-aus", False),
     ("Codex-Antwort …", "Coding", "codex: ", True),
 ]
-PAGES = [("Mission Control", "/mission"), ("Kontrollzentrum", "/control"), ("Gedächtnis", "/memory"), ("Geräte-Radar", "/radar"), ("Gehirn", "/brain"), ("HUD", "/hud"), ("App", "/app")]
+PAGES = [("Mission Control", "/mission"), ("Zeitleiste", "/timeline"), ("Kontrollzentrum", "/control"), ("Gedächtnis", "/memory"), ("Geräte-Radar", "/radar"), ("Gehirn", "/brain"), ("HUD", "/hud"), ("App", "/app")]
 
 
 def items() -> list[dict]:

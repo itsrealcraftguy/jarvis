@@ -1746,6 +1746,18 @@ async def api_web_logout(request: Request):
     from jarvis.core import websession
     websession.logout(request.headers.get("x-web-session", "")); return {"ok": True}
 
+@app.get("/timeline")
+async def timeline_page():
+    from fastapi.responses import FileResponse
+    from pathlib import Path
+    return FileResponse(Path(__file__).parent.parent / "hud" / "timeline.html", headers={"Cache-Control": "no-store"})
+
+@app.get("/api/timeline")
+async def api_timeline(request: Request, days: int = 7):
+    if not _dash_ok(request): raise HTTPException(401)
+    from jarvis.core import timeline
+    return {"events": await asyncio.to_thread(timeline.events, days)}
+
 @app.get("/mission")
 async def mission_page():
     from fastapi.responses import FileResponse
