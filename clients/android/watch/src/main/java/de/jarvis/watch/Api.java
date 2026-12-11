@@ -65,7 +65,7 @@ final class Api {
         // Hostname spielt keine Rolle: vertraut wird ausschliesslich dem gepinnten Zertifikat
         c.setHostnameVerifier((h, s) -> true);
         c.setConnectTimeout(8000);
-        c.setReadTimeout(60000);
+        c.setReadTimeout(75000);
         c.setRequestProperty("x-dash-key", BuildConfig.DASH_KEY);
         return c;
     }

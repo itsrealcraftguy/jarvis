@@ -84,7 +84,20 @@ public class WatchActivity extends Activity {
 
         showSel();
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, "android.permission.POST_NOTIFICATIONS"}, 1);
+        FeedService.start(this);
+        ui.postDelayed(() -> fromTile(getIntent()), 400);
+    }
+
+    @Override protected void onNewIntent(android.content.Intent i) { super.onNewIntent(i); fromTile(i); }
+
+    /** Kachel-Tasten: "listen" = sofort zuhoeren, "status" = Status abfragen. */
+    private void fromTile(android.content.Intent i) {
+        String a = i == null ? null : i.getStringExtra("action");
+        if (a == null || busy || recording) return;
+        i.removeExtra("action");
+        for (int k = 0; k < ACTIONS.length; k++)
+            if (("listen".equals(a) && ACTIONS[k][1] == null) || ("status".equals(a) && "Status".equals(ACTIONS[k][0]))) { sel = k; showSel(); runSelected(); return; }
     }
 
     private TextView text(int color, int sp) {

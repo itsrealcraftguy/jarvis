@@ -14,6 +14,9 @@ def text(msg: str, *, urgent: bool = False):
     from jarvis.core import focus
     if not urgent and focus.defer(msg):
         return True
+    try:
+        from jarvis.core import watchfeed; watchfeed.push(msg, urgent)      # Uhr bekommt dieselbe Meldung (vibriert)
+    except Exception: pass
     if _bot_on():
         from jarvis.integrations import whatsapp
         if whatsapp.bot_text(msg):

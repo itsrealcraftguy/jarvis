@@ -1753,6 +1753,29 @@ async def api_devices(request: Request):
         if res.get("ok") and isinstance(res.get("result"), dict): state.put("pc_last", {"ts": time.time(), "i": res["result"]})
     return {"devices": await asyncio.to_thread(devices.collect, dict(CLIENTS)), "t": time.time()}
 
+@app.get("/api/watch/feed")
+async def api_watch_feed(request: Request, after: int = -1, wait: int = 0):
+    """Uhr: Meldungen nach id `after` (Long-Poll bis `wait` s). after=-1 -> nur aktuelle id, nichts Altes nachliefern."""
+    if not _dash_ok(request): raise HTTPException(401)
+    from jarvis.core import watchfeed
+    if after < 0: return {"items": [], "last": watchfeed.last_id()}
+    end = time.time() + max(0, min(int(wait), 55))
+    while True:
+        items = await asyncio.to_thread(watchfeed.since, after)
+        if items or time.time() >= end: break
+        await asyncio.sleep(1.5)
+    return {"items": items[-10:], "last": max([after] + [i["id"] for i in items])}
+
+@app.get("/api/watch/tile")
+async def api_watch_tile(request: Request):
+    """Uhr-Kachel: knapper Status (PC an?, Denkmodus, letzte Meldung)."""
+    if not _dash_ok(request): raise HTTPException(401)
+    from jarvis.core import watchfeed
+    items = watchfeed.since(max(0, watchfeed.last_id() - 1))
+    last = items[-1] if items else None
+    return {"pc": bool(CLIENTS.get("pc")), "brain": state.get("brain_mode") or "cloud",
+            "last": (last or {}).get("text", "")[:90], "last_t": (last or {}).get("t", 0), "urgent": bool((last or {}).get("urgent"))}
+
 @app.get("/api/palette")
 async def api_palette(request: Request):
     if not (_dash_ok(request) or _web_ok(request)): raise HTTPException(401)
