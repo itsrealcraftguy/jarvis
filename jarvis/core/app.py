@@ -1776,6 +1776,7 @@ async def api_watch_feed(request: Request, after: int = -1, wait: int = 0):
     """Uhr: Meldungen nach id `after` (Long-Poll bis `wait` s). after=-1 -> nur aktuelle id, nichts Altes nachliefern."""
     if not _dash_ok(request): raise HTTPException(401)
     from jarvis.core import watchfeed
+    if time.time() - float(state.get("watch_seen") or 0) > 60: state.put("watch_seen", time.time())     # fuers Geraete-Radar
     if after < 0: return {"items": [], "last": watchfeed.last_id()}
     end = time.time() + max(0, min(int(wait), 55))
     while True:

@@ -66,15 +66,34 @@ def _blocked() -> list[dict]:
     return out
 
 
+def _agents() -> list[dict]:
+    try:
+        from jarvis.agents import team
+        from jarvis.agents.specialists import AGENTS
+    except Exception:
+        return []
+    out = []
+    for r in team.recent(8):
+        if r["status"] in ("fertig", "fehler", "abgebrochen") and time.time() - float(r.get("finished") or r["created"]) > 3 * 86400: continue
+        out.append({"id": r["id"], "task": r["task"][:200], "status": r["status"], "created": r["created"], "finished": r.get("finished"),
+                    "result": (r.get("result") or "")[:3000], "log": (r.get("log") or [])[-12:],
+                    "steps": [{"agent": s["agent"], "name": AGENTS[s["agent"]].name, "emoji": AGENTS[s["agent"]].emoji, "task": s["task"][:200],
+                               "status": s.get("status"), "result": (s.get("result") or "")[:1500]} for s in r.get("steps") or [] if s["agent"] in AGENTS]})
+    return out
+
+
 def overview() -> dict:
     mine, system = _jobs()
-    return {"tasks": _tasks(), "jobs": mine, "system": system, "waiting": _waiting(), "blocked": _blocked(), "t": time.time()}
+    return {"agents": _agents(), "tasks": _tasks(), "jobs": mine, "system": system, "waiting": _waiting(), "blocked": _blocked(), "t": time.time()}
 
 
 def act(body: dict) -> dict:
     from jarvis.core import tasks, scheduler
     kind, ref = body.get("action"), str(body.get("id", ""))
     if kind == "task_cancel": return {"ok": True, "msg": tasks.cancel(ref)}
+    if kind == "agent_cancel":
+        from jarvis.agents import team
+        return {"ok": True, "msg": team.cancel(int(ref)) if ref.isdigit() else "Unbekannter Auftrag."}
     if kind in ("task_pause", "task_resume"):
         L = tasks._all(); x = next((y for y in L if str(y["id"]) == ref), None)
         if not x: return {"ok": False, "msg": "Auftrag nicht gefunden."}

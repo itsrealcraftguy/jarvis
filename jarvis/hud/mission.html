@@ -22,7 +22,10 @@ h2 small{margin-left:auto;color:var(--dim);letter-spacing:.06em;text-transform:n
 .row .a{display:flex;gap:6px;flex-shrink:0}
 .pill{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 7px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
 .p-läuft{color:var(--ok);border-color:rgba(125,255,176,.5);box-shadow:0 0 8px rgba(125,255,176,.25)}.p-wartet{color:var(--ice)}.p-pausiert{color:var(--warn)}
-.p-fertig{color:var(--dim)}.p-fehler,.p-abgebrochen{color:var(--bad)}
+.p-fertig{color:var(--dim)}.p-plant{color:var(--warn)}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.step{font-size:11px;padding:3px 8px;border-radius:10px;border:1px solid var(--line);background:var(--glass)}
+.step.s-läuft{border-color:rgba(125,255,176,.5);box-shadow:0 0 10px rgba(125,255,176,.25);animation:pulse 1.4s ease-in-out infinite}.step.s-fehler{border-color:rgba(255,122,138,.5)}.step.s-fertig{opacity:.75}
+@keyframes pulse{50%{box-shadow:0 0 18px rgba(125,255,176,.45)}}.p-fehler,.p-abgebrochen{color:var(--bad)}
 .empty{color:var(--dim);padding:6px 4px}
 details summary{cursor:pointer;color:var(--dim);font-size:11px;margin-top:6px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(20px);opacity:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 14px;backdrop-filter:blur(16px);transition:all .3s;z-index:50}
@@ -36,6 +39,7 @@ input{font:inherit;width:100%;background:var(--glass);border:1px solid var(--lin
 <main id="app" style="display:none">
   <section class="card"><h2>Wartet auf Sie <small id="nw"></small></h2><div id="waiting"></div></section>
   <section class="card"><h2>Blockaden <small id="nb"></small></h2><div id="blocked"></div></section>
+  <section class="card wide"><h2>Agenten <small>„Agenten: …“ · „Welche Agenten?“</small></h2><div id="agents"></div></section>
   <section class="card wide"><h2>Aufträge <small>„Auftrag: …“ oder „Heute Nacht: …“</small></h2><div id="tasks"></div></section>
   <section class="card"><h2>Ihr Zeitplan <small>Timer · Wecker · Erinnerungen</small></h2><div id="jobs"></div></section>
   <section class="card"><h2>Hintergrund <small>was Jarvis von selbst tut</small></h2><div id="system"></div></section>
@@ -58,11 +62,19 @@ async function load(){let d;try{d=await api("/api/mission")}catch(e){return}$("#
   $("#nw").textContent=d.waiting.length;$("#nb").textContent=d.blocked.length;
   $("#waiting").innerHTML=d.waiting.length?d.waiting.map(w=>`<div class="row"><div class="t"><b>${esc(w.kind)}</b><div>${esc(w.text)}</div>${w.options&&w.options.length?`<div class="m">${w.options.map((o,i)=>String.fromCharCode(65+i)+") "+esc(o)).join(" · ")}</div>`:""}${w.hint?`<div class="m">${esc(w.hint)}</div>`:""}</div>${w.answer?`<div class="a"><button onclick="answer('ja')">Ja</button><button class="bad" onclick="answer('nein')">Nein</button></div>`:""}</div>`).join(""):`<div class="empty">Nichts offen.</div>`;
   $("#blocked").innerHTML=d.blocked.length?d.blocked.map(b=>`<div class="row"><div class="t"><b>${esc(b.name)}</b><div class="m">${esc(b.text)}</div></div></div>`).join(""):`<div class="empty">Keine Blockaden.</div>`;
+  $("#agents").innerHTML=(d.agents||[]).length?d.agents.map(r=>{const live=r.status==="läuft";
+    const steps=(r.steps||[]).map(s=>`<span class="step s-${esc(s.status)}" title="${esc(s.task)}">${esc(s.emoji)} ${esc(s.name)} · ${esc(s.status)}</span>`).join("");
+    const det=(r.steps||[]).filter(s=>s.result).map(s=>`<details><summary>${esc(s.emoji)} ${esc(s.name)}</summary><div class="m" style="white-space:pre-wrap">${esc(s.result)}</div></details>`).join("");
+    const lg=(r.log||[]).slice(-1)[0];
+    return `<div class="row"><span class="pill p-${esc(r.status)}">${esc(r.status)}</span><div class="t">#${r.id} ${esc(r.task)}<div class="m">${live&&lg?esc(lg.text)+" · ":""}${r.finished?"beendet "+ago(r.finished):"gestartet "+ago(r.created)}</div><div class="steps">${steps}</div>${r.result&&!live?`<details open><summary>Ergebnis</summary><div class="m" style="white-space:pre-wrap">${esc(r.result)}</div></details>`:""}${det}</div><div class="a">${live?`<button class="bad" onclick="act('agent_cancel','${r.id}')">Abbrechen</button>`:""}</div></div>`}).join(""):`<div class="empty">Noch kein Agenten-Auftrag. Beispiel: „Agenten: Was steht diese Woche an und gibt es wichtige Mails?“</div>`;
   $("#tasks").innerHTML=d.tasks.length?d.tasks.map(t=>{const a=[];if(t.status==="läuft"||t.status==="wartet")a.push(`<button class="bad" onclick="act('task_cancel','${t.id}')">Abbrechen</button>`);if(t.status==="wartet")a.push(`<button onclick="act('task_pause','${t.id}')">Pause</button>`);if(t.status==="pausiert")a.push(`<button onclick="act('task_resume','${t.id}')">Weiter</button>`);
     const when=t.status==="läuft"?`läuft seit ${Math.max(1,Math.round((Date.now()/1000-t.started)/60))} Min`:t.finished?`beendet ${ago(t.finished)}`:`erstellt ${ago(t.created)}`;
     return `<div class="row"><span class="pill p-${esc(t.status)}">${esc(t.status)}</span><div class="t">#${t.id} ${esc(t.text)}<div class="m">${esc(t.mode)} · ${when}</div>${t.result?`<details><summary>Ergebnis</summary><div class="m" style="white-space:pre-wrap">${esc(t.result)}</div></details>`:""}</div><div class="a">${a.join("")}</div></div>`}).join(""):`<div class="empty">Keine Aufträge der letzten drei Tage.</div>`;
   $("#jobs").innerHTML=d.jobs.length?d.jobs.map(j=>`<div class="row"><div class="t"><b>${esc(j.kind)}</b> ${esc(j.text)}<div class="m">${fmt(j.next)}</div></div><div class="a"><button class="bad" onclick="act('job_cancel','${esc(j.id)}')">Löschen</button></div></div>`).join(""):`<div class="empty">Nichts geplant.</div>`;
   $("#system").innerHTML=d.system.map(j=>`<div class="row"><div class="t">${esc(j.name)}<div class="m">nächster Lauf ${fmt(j.next)}</div></div></div>`).join("")||`<div class="empty">–</div>`}
 $("#key").addEventListener("keydown",e=>{if(e.key==="Enter")saveKey()});
-if(K)load();else $("#login").style.display="block";setInterval(()=>{if(K&&!document.hidden)load()},15000);
+if(K)load();else $("#login").style.display="block";
+(function agentLive(){try{const ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws/brain");
+  ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==="agent_step"&&K){clearTimeout(agentLive.t);agentLive.t=setTimeout(load,250)}else if(window.jarvisCoreSwitch)window.jarvisCoreSwitch(m)}catch(x){}};
+  ws.onclose=()=>setTimeout(agentLive,4000)}catch(e){}})();setInterval(()=>{if(K&&!document.hidden)load()},15000);
 </script><script src="/hud/lib/modeswitch.js"></script></body></html>

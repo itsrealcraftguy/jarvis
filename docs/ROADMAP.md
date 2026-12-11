@@ -35,7 +35,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | 3 | OmniRoute + Dual-Core (Cloud/Lokal) | 1 | 🔵 Backend fertig; Anbieter-Login durch Chef offen; Animation offen |
 | 4 | Persönlichkeit „Chef“/Sie, Telefon, Mail Center, Benachrichtigungen | 2 | ⚪ |
 | 5 | Coding Supervisor (Codex-Rückfragen, Limits) | 2 | 🟡 |
-| 6 | Multi-Agenten + Mission Control | 2, 3, 5 | ⚪ |
+| 6 | Multi-Agenten + Mission Control | 2, 3, 5 | 🟡 |
 | 7 | 3D-Gehirn, Liquid Glass, HUD-Systeme | 2, 6 (echte Daten) | 🟡 |
 | 8 | Computer Use, Vision | 3 | 🟡 |
 | 9 | Web Access, Geräte, Watch-App, Health | 2 | ⚪ |
@@ -55,7 +55,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Ungenaue Befehle verstehen | 🟡 | Tippfehler-Korrektur, unscharfe Terminsuche |
 | Langzeitaufträge / Hintergrund | 🟢 | `tasks.py`: Warteschlange, max. 2 parallel, Fortsetzen nach Neustart |
 | Nie „erledigt“ ohne Erfolg | 🟡 | Systemprompt-Regel; PC-Programme öffnen prüft echt; Rest nicht systematisch |
-| Spezialisierte Agenten | ⚪ | |
+| Spezialisierte Agenten | 🟢 | `jarvis/agents/`: Recherche, Gedächtnis, Mail, Kalender, System, Coding – siehe Stufe 11–12 |
 
 ### 3. OmniRoute und Dual-Core
 | Funktion | Status | Notiz |
@@ -73,7 +73,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | 3D-Gehirn, drehbar, Knoten anklickbar/suchbar | 🟢 | `/brain` (three.js), echte Daten aus `brain_graph.py` |
 | Echte Werkzeugaufrufe live | 🟡 | `flows.py` (Datenflüsse); Werkzeugaufrufe noch nicht durchgängig |
 | Memory Explorer (bearbeiten) | ✅ | `/memory` (Liquid Glass, Handy + PC): suchen mit Hervorhebung, Bereiche, ändern, löschen (mit Rückfrage, Schutz vor veralteter Ansicht), neu merken, Zeitleiste 90 Tage. API `/api/memory`, `/api/memory/action` mit Dash-Schlüssel. Link im Kontrollzentrum |
-| Agentenansichten | ⚪ | wartet auf Stufe 6 |
+| Agentenansichten | ✅ | Mission Control → „Agenten“: Plan, je Agent Status (läuft pulsiert), Teilergebnisse, Ergebnis, Abbrechen; live per `/ws/brain` „agent_step“ |
 
 ### 5. Gestensteuerung
 | Funktion | Status | Notiz |
@@ -130,7 +130,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 ### 11.–12. Multi-Agenten und Mission Control
 | Funktion | Status | Notiz |
 |---|---|---|
-| Agenten (Coding, Computer, Research, …) | ⚪ | |
+| Agenten (Coding, Computer, Research, …) | 🟢 | `agents/specialists.py` (6 Agenten, sammeln nur mit eigenen Rechten echte Daten, KI ohne Jarvis-Werkzeuge `ask_guest`), `agents/team.py` (Teamleiter: KI-Plan als JSON, sonst Stichwort-Plan; parallel; Zusammenfassung; Meldung per WhatsApp). Notbetrieb: Agenten ohne Websuche denken auf der PC-GPU. „Agenten: …“, „Mail-Agent: …“, „Welche Agenten?“, „Was machen die Agenten?“, „X-Agent an/aus“, „Brich Agenten-Auftrag 3 ab“. Live geprüft: System-Agent (PC-GPU). Teamlauf mit ChatGPT + Websuche: ab 15:11. Computer-Agent (PC steuern) bewusst nicht – nur über normale Befehle mit Ja |
 | Mission Control | ✅ | `/mission` (`core/mission.py`, `/api/mission`): Wartet auf Sie (Ja-Rückfragen mit Knöpfen, Codex-Fragen), Blockaden (ChatGPT-/Codex-Limit, Wächter), Aufträge (Abbrechen; Pausieren/Fortsetzen nur wartende – ehrlich), Ihr Zeitplan (Timer/Wecker/Erinnerungen löschen), Hintergrundprozesse mit nächstem Lauf. Abhängigkeiten zwischen Aufträgen: offen (gibt es noch nicht als Konzept) |
 
 ### 13. Arbeits-VM (Arch Linux)
@@ -195,7 +195,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Rollen Boss/Familie/Gast per Stimme | 🟢 | `access.py`, `voiceid.py` |
 | Not-Aus, Aktionsprotokoll | 🟢 | `actions.py` |
 | Rückfrage vor Senden/Löschen | 🟢 | `confirm.py` |
-| Zentraler Berechtigungsmanager pro Agent/Gerät | ⚪ | |
+| Zentraler Berechtigungsmanager pro Agent/Gerät | 🟡 | Agenten: `agents/permissions.py` (feste Fähigkeiten je Agent, Liste „nie über Agenten“, einzeln abschaltbar, Tests). Geräte: noch nicht zentral |
 
 ## Entscheidungen, die der Chef treffen muss
 1. ✅ OmniRoute installiert (10.12.). **Offen:** Chef meldet im Dashboard Anbieter an, legt einen API-Schlüssel an und schickt ihn Jarvis („OmniRoute-Schlüssel: …“).
@@ -220,6 +220,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: Mission Control ✅.
 - 10.12.: Web Access (Heimnetz) ✅.
 - 11.12.: Web Access von unterwegs ✅ (Tunnel nur bei Bedarf).
+- 11.12.: Multi-Agenten (6 Spezial-Agenten, Teamleiter, Rechte, Mission-Control-Ansicht) 🟢; Uhr im Geräte-Radar echt.
 - 11.12.: Denk-Anzeige (Modell, Zeit, Tokens/s) ✅.
 - 11.12.: Anrufbeantworter für die Jarvis-Nummer (🟢; Testanruf mit Messwerten offen, Chef testet später).
 - 11.12.: Telefon: Mailbox-Erkennung bei ausgehenden Anrufen ✅ (echter Anruf geprüft).
@@ -228,4 +229,4 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 11.12.: Uhr-App verschoben (Uhr-Einrichtung hängt beim Chef ohne Android-Handy). Automatischer Spiel-Fokus ✅.
 - 11.12.: Timeline ✅, Test-Isolation der Daten ✅.
 - 11.12.: Presentation Mode ✅, Test-Altlasten im Chatverlauf bereinigt (Sicherung: `/var/lib/jarvis/sicherung-vor-testbereinigung-20261211-0713`).
-- Als Nächstes: Agenten (wenn ChatGPT wieder frei, ab 11.12. 15:11).
+- Als Nächstes: Agenten-Teamlauf mit ChatGPT/Websuche live prüfen (ab 11.12. 15:11).

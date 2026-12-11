@@ -61,6 +61,8 @@ def route(text: str, device: str = 'pc'):
                 "Sprachtext-Prüfung am PC " + ("an." if enabled else "aus."))
     if cmd := focus.parse(stripped):
         return ("focus", *cmd)
+    _ag = __import__("jarvis.agents.team", fromlist=["x"]).handle(stripped, raw)        # Multi-Agenten
+    if _ag: return _ag
     from jarvis.integrations import project_inbox, school_changes
     if project := project_inbox.parse(raw):
         return ("project_inbox", *project)

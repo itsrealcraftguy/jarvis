@@ -90,5 +90,11 @@ def collect(clients: dict) -> list[dict]:
     except Exception: pass
     out.append({"id": "piper", "name": "Lokale Stimme", "kind": "ai", "status": "ok" if _svc("jarvis-piper") else "off", "seen": time.time(),
                 "detail": "bereit (Piper)" if _svc("jarvis-piper") else "aus", "metrics": {}})
-    out.append({"id": "watch", "name": "Galaxy Watch", "kind": "watch", "status": "setup", "seen": 0, "detail": "noch nicht eingerichtet (Uhr-App fehlt)", "metrics": {}})
+    ws = float(state.get("watch_seen") or 0)            # letzte Meldungs-Abfrage der Uhr-App (Long-Poll ~1/Min)
+    age = time.time() - ws if ws else None
+    if age is None: wst, wdet = "setup", "Uhr-App noch nie verbunden"
+    elif age < 180: wst, wdet = "ok", "verbunden · Meldungen + Red Alert aktiv"
+    elif age < 3600: wst, wdet = "warn", f"zuletzt vor {int(age // 60)} Min (Uhr schläft oder kein WLAN)"
+    else: wst, wdet = "off", "nicht verbunden (aus, kein WLAN oder Akku leer)"
+    out.append({"id": "watch", "name": "Galaxy Watch", "kind": "watch", "status": wst, "seen": ws, "detail": wdet, "metrics": {}})
     return out
