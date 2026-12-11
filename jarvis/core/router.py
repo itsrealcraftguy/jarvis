@@ -170,8 +170,8 @@ def route(text: str, device: str = 'pc'):
     if re.search(r"(räum\w*|sortier\w*|ordne?\w*)\s+(\w+\s+){0,2}?downloads?(?:-?ordner)?(\s+auf)?\b|downloads?(?:-?ordner)?\s+(aufräumen|sortieren|ordnen)", t): return ("downloads", "plan")
     from jarvis.integrations import pcpower as _pp
     _ask = __import__("jarvis.core.state", fromlist=["x"]).get("pc_wake_ask") or 0
-    if _ask and time.time() - float(_ask) < 300 and _pp.os_of(t) and len(t.split()) <= 6:
-        return ("pcpower", "wake_os", _pp.os_of(t))
+    if _ask and time.time() - float(_ask) < 300 and _pp.answer_os(t) and len(t.split()) <= 6:
+        return ("pcpower", "wake_os", _pp.answer_os(t))
     _pw = _pp.parse(t)
     if _pw == "wake": return ("pcpower", "wake", _pp.os_of(t))
     if _pw == "switch": return ("pcpower", "switch", _pp.os_of(t))

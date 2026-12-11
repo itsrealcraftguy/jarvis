@@ -34,9 +34,9 @@ def wake(mac: str | None = None) -> bool:
     return True
 
 
-SHUT = re.compile(r"(fahr\w*|schalt\w*|mach\w*)\s+(\w+\s+){0,3}?(pc|rechner|computer)\s+(runter|aus|herunter)|\b(pc|rechner|computer)\s+(ausschalten|herunterfahren|runterfahren)\b")
+SHUT = re.compile(r"(fahr\w*|schalt\w*|mach\w*)\s+(\w+\s+){0,3}?(pc|rechner|computer)\s+(runter|aus|herunter)|\b(pc|rechner|computer)\s+(\w+\s+)?(ausschalten|ausmachen|abschalten|herunterfahren|runterfahren)\b")
 REBOOT = re.compile(r"(start\w*)\s+(den |meinen |mein )?(pc|rechner|computer)\s+neu|\b(pc|rechner|computer)\s+neu ?starten\b")
-WAKE = re.compile(r"(schalt\w*|mach\w*|fahr\w*)\s+(\w+\s+){0,3}?(pc|rechner|computer)\s+(an|ein|hoch)\b|weck\w*\s+(den |meinen |mein )?(pc|rechner|computer)|\b(pc|rechner|computer)\s+(einschalten|anschalten|hochfahren|starten)\b")
+WAKE = re.compile(r"(schalt\w*|mach\w*|fahr\w*|schmei\w*|wirf|werf\w*)\s+(\w+\s+){0,3}?(pc|rechner|computer)\s+(an|ein|hoch)\b|weck\w*\s+(den |meinen |mein )?(pc|rechner|computer)|\b(pc|rechner|computer)\s+(\w+\s+)?(einschalten|anschalten|anmachen|hochfahren|starten|aufwecken|wecken|anschmeißen|anwerfen)\b")
 LOCK = re.compile(r"(sperr\w*|lock\w*)\s+(den |meinen |mein )?(pc|rechner|computer|bildschirm)|\b(pc|rechner|bildschirm)\s+sperren\b")
 CANCEL = re.compile(r"(herunterfahren|ausschalten|neustart|shutdown)\s+abbrechen|(pc|rechner)\s+doch nicht\s+(aus|runter|ausschalten|neu)")
 
@@ -58,6 +58,14 @@ def os_of(t: str):
     for key, rx in OS_PATTERNS:
         if rx.search(t): return key
     return None
+
+
+PHONE_ALIASES = [("arch", re.compile(r"^(arsch|ach|ark|ag)\b")), ("macos", re.compile(r"\b(mäc ?os|mäck|makos|mac o s)\b"))]
+
+
+def answer_os(t: str):
+    """Antwort auf "Welches System?" (auch typische Telefon-Verhoerer, nur in diesem Zusammenhang)."""
+    return os_of(t) or next((k for k, rx in PHONE_ALIASES if rx.search(t)), None)
 
 
 def parse(t: str):

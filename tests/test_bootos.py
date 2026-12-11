@@ -24,6 +24,8 @@ class BootOs(unittest.TestCase):
         from jarvis.core import router as r
         self.assertEqual(r.route("ey jarvis mach mal bitte meinen pc an und boote macos", "whatsapp"), ("pcpower", "wake", "macos"))
         self.assertEqual(r.route("mach meinen pc an", "whatsapp"), ("pcpower", "wake", None))
+        self.assertEqual(r.route("Kannst du bitte mal PC anmachen?", "phone"), ("pcpower", "wake", None))
+        self.assertEqual(r.route("schmeiß den rechner an", "phone"), ("pcpower", "wake", None))
         self.assertEqual(r.route("boote macos 27", "whatsapp"), ("pcpower", "switch", "macos"))
         self.assertEqual(r.route("boote windows xp", "whatsapp"), ("pcpower", "switch", "xp"))
         self.assertEqual(r.route("starte windows", "whatsapp"), ("pcpower", "switch", "windows"))
@@ -33,6 +35,8 @@ class BootOs(unittest.TestCase):
         from jarvis.integrations import pcpower
         with mock.patch.dict(A.CLIENTS, {}, clear=True), mock.patch.object(pcpower, "wake", return_value=True), mock.patch.object(A, "_watch_wake", mock.AsyncMock()):
             self.assertIn("Windows XP oder macOS", asyncio.run(A.pc_power("wake", None)))
+            self.assertEqual(r.route("Arsch.", "phone"), ("pcpower", "wake_os", "arch"))           # Telefon-Verhoerer
+            state.put("pc_wake_ask", __import__("time").time())
             follow = r.route("windows xp", "whatsapp"); self.assertEqual(follow, ("pcpower", "wake_os", "xp"))
             async def run(): return await A.pc_power(follow[1], follow[2])
             self.assertIn("in Windows XP um", asyncio.run(run()))
