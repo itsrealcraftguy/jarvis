@@ -62,7 +62,11 @@ public class FeedService extends Service {
             try {
                 JSONObject r = Api.get("/api/watch/feed?after=" + after + "&wait=" + (after < 0 ? 0 : 50));
                 JSONArray items = r.optJSONArray("items");
-                if (after >= 0 && items != null) for (int k = 0; k < items.length(); k++) show(items.getJSONObject(k));
+                if (after >= 0 && items != null && items.length() > 0) {
+                    boolean red = false;
+                    for (int k = 0; k < items.length(); k++) { JSONObject it = items.getJSONObject(k); show(it); red |= it.optBoolean("urgent"); }
+                    buzz(red);                               // pro Abruf hoechstens einmal vibrieren
+                }
                 after = r.optInt("last", after < 0 ? 0 : after);
             } catch (Exception e) {
                 sleep(30000);                                 // Server/WLAN weg: in Ruhe erneut versuchen
@@ -81,12 +85,21 @@ public class FeedService extends Service {
                 .setCategory(urgent ? Notification.CATEGORY_ALARM : Notification.CATEGORY_MESSAGE)
                 .setAutoCancel(true).setContentIntent(openApp()).build();
         getSystemService(NotificationManager.class).notify(100 + it.optInt("id") % 50, n);
+        try { TileService.getUpdater(this).requestUpdate(JarvisTile.class); } catch (Exception ignored) { }
+    }
+
+    private long lastBuzz = 0;
+
+    /** Red Alert: 3x lang, immer. Normale Meldung: kurz, hoechstens alle 30 s (sonst stoeren Serien). */
+    private void buzz(boolean red) {
+        long now = System.currentTimeMillis();
+        if (!red && now - lastBuzz < 30000) return;
+        lastBuzz = now;
         try {
             Vibrator v = getSystemService(Vibrator.class);
-            if (urgent) v.vibrate(VibrationEffect.createWaveform(new long[]{0, 700, 250, 700, 250, 700}, -1));
+            if (red) v.vibrate(VibrationEffect.createWaveform(new long[]{0, 700, 250, 700, 250, 700}, -1));
             else v.vibrate(VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE));
         } catch (Exception ignored) { }
-        try { TileService.getUpdater(this).requestUpdate(JarvisTile.class); } catch (Exception ignored) { }
     }
 
     private static void sleep(long ms) { try { Thread.sleep(ms); } catch (InterruptedException ignored) { } }

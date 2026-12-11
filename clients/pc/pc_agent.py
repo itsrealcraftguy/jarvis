@@ -107,12 +107,20 @@ def news(on: bool):
         subprocess.Popen(["firefox", "--no-remote", "-P", "jarvis-news", "--kiosk", NEWS_URL], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); return "ok"
     subprocess.run(["pkill", "-f", "jarvis-news"]); return "ok"
 _gest = None
-def gestures(on: bool):
+def gestures(on: bool, mode: str = "mouse"):
     global _gest
+    if on and _gest is not None and _gest.poll() is None and getattr(_gest, "mode", "mouse") != mode:
+        _gest.terminate(); _gest.wait(timeout=3); _gest = None   # Modus wechseln (Maus <-> Gehirn)
     if on and (_gest is None or _gest.poll() is not None):
-        _gest = subprocess.Popen([os.path.expanduser("~/jarvis-pc/gv/bin/python"), os.path.expanduser("~/jarvis-pc/app/gestures.py")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        env = dict(os.environ, JARVIS_GESTURE_MODE=mode)
+        _gest = subprocess.Popen([os.path.expanduser("~/jarvis-pc/gv/bin/python"), os.path.expanduser("~/jarvis-pc/app/gestures.py")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, env=env)
+        _gest.mode = mode
         return "an"
-    if not on and _gest is not None and _gest.poll() is None: _gest.terminate(); _gest = None
+    if not on and _gest is not None and _gest.poll() is None:
+        _gest.terminate()
+        try: _gest.wait(timeout=3)                     # aufraeumen, sonst bleibt ein Zombie-Prozess
+        except subprocess.TimeoutExpired: _gest.kill(); _gest.wait(timeout=3)
+        _gest = None
     return "an" if on else "aus"
 def workspaces(plan, dry=False):
     """plan = [[desktop, app], ...]: pro Desktop wechseln, App starten (neue Fenster landen auf dem aktuellen Desktop)."""
@@ -590,7 +598,7 @@ def latest_file(a: dict):
     size = os.path.getsize(best)
     if size > 15 * 1024 * 1024: return {"error": "zu groß", "name": os.path.basename(best), "size": size}
     return {"name": os.path.basename(best), "size": size, "b64": base64.b64encode(open(best, "rb").read()).decode()}
-ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]), "codex_resume": codex_resume, "codex_app_answer": codex_app_answer, "codex_limits": codex_limits, "power": power, "netinfo": netinfo, "boot_os": boot_os, "boot_entries": boot_entries, "activity": activity, "downloads": downloads, "clipboard": clipboard, "latest_file": latest_file,
+ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"]), a.get("mode", "mouse")), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]), "codex_resume": codex_resume, "codex_app_answer": codex_app_answer, "codex_limits": codex_limits, "power": power, "netinfo": netinfo, "boot_os": boot_os, "boot_entries": boot_entries, "activity": activity, "downloads": downloads, "clipboard": clipboard, "latest_file": latest_file,
            "open_url": lambda a: open_url(a["url"]), "screenshot": lambda a: screenshot(a.get("mode", "full")), "volume": lambda a: volume(a.get("pct"), a.get("delta"), a.get("mute")),
            "media": lambda a: media(a["cmd"]), "type": lambda a: type_text(a["text"]), "key": lambda a: key(a["combo"]), "shell_ro": lambda a: run_readonly(a["cmd"])}
 def do(action: str, args: dict):

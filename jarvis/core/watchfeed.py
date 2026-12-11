@@ -12,6 +12,12 @@ def _load() -> dict:
     except (OSError, ValueError): return {"seq": 0, "items": []}
 
 
+def is_alert(text: str, urgent: bool) -> bool:
+    """Red Alert (lang vibrieren) nur fuer echte Warnungen. 'urgent' allein heisst nur: am Fokus-Modus vorbei
+    (z. B. Codex-Rueckfragen, Termin in 30 Min) -> normale kurze Vibration."""
+    return bool(urgent) and str(text or "").lstrip().startswith(("⚠️", "🚨", "🔴", "❗", "🔥"))
+
+
 def push(text: str, urgent: bool = False, kind: str = "") -> int:
     text = re.sub(r"https?://\S+", "", str(text or "")).strip()[:400]
     if not text: return 0

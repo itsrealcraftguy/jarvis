@@ -284,6 +284,12 @@ let nextZap=0,nextBig=0;
 /* ---------- Lichtstroeme: echte Ereignisse von Jarvis ---------- */
 const KCOL={in:0x5fd0ff,out:0xffffff,think:0xff6fb8,learn:0xffd36f,tool:0x7dffb0}, KCSS={in:"#5fd0ff",out:"#ffe6f4",think:"#ff6fb8",learn:"#ffd36f",tool:"#7dffb0"}, KNAME={in:"rein",out:"raus",think:"denkt",learn:"gelernt",tool:"Werkzeug"};
 const FLOWS=[]; const TRAIL=28;
+function handGesture(m){ rotPause=performance.now()+6000;            // Hand-Steuerung vom PC (nur Bewegungswerte)
+  if(m.reset){fly_={t:0,from:controls.target.clone(),to:new THREE.Vector3(0,4,0),camFrom:camera.position.clone(),camTo:new THREE.Vector3(250,40,40)};return}
+  const off=camera.position.clone().sub(controls.target), sp=new THREE.Spherical().setFromVector3(off);
+  sp.theta-=m.dx*4.5; sp.phi=Math.min(Math.PI-.15,Math.max(.15,sp.phi-m.dy*3.5));
+  sp.radius=Math.min(controls.maxDistance,Math.max(controls.minDistance,sp.radius*(1+m.dz*2.2)));
+  camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sp)); }
 function nodeOrHub(id){ if(nodes.has(id)&&visible(id)) return nodes.get(id); const n=nodes.get(id); if(n) return nodes.get("r:"+n.d.region); const r=id.startsWith("y:")?"r:system":id; return nodes.get(r)||nodes.get("r:ich") }
 function flowPath(a,b){ const A=nodeOrHub(a),B=nodeOrHub(b),C=nodes.get("r:ich"); if(!A||!B) return null; const pts=[A.pos.clone()];
   const add=(P,Q)=>{const M=arc(P,Q);for(let i=1;i<=14;i++)pts.push(bez(P,M,Q,i/14,new THREE.Vector3()))};
@@ -353,7 +359,7 @@ function legend(){const L=$("#legend");L.innerHTML="";Object.entries(REG).forEac
 /* ---------- Live von Jarvis ---------- */
 function sayShow(t){const s=$("#say");scramble(s,t,700);s.classList.add("on");clearTimeout(sayShow.t);sayShow.t=setTimeout(()=>s.classList.remove("on"),6000)}
 function connectWS(){try{const ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws/brain");
-  ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}if(m.type==="flow"){addFeed(m);animateFlow(m);if(m.kind==="in")thinking=performance.now()+3000;return}if(m.type==="brain_dirty"){clearTimeout(load.d);load.d=setTimeout(()=>load(false),1500);return}if(m.type==="mode"&&m.mode==="thinking"){thinking=performance.now()+6000;sayShow("Chef: "+(m.say||"…"));bigDischarge()}else if(m.type==="speak"){thinking=performance.now()+2500;if(m.text)sayShow("Jarvis: "+m.text);bigDischarge();setTimeout(bigDischarge,250)}};
+  ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}if(m.type==="flow"){addFeed(m);animateFlow(m);if(m.kind==="in")thinking=performance.now()+3000;return}if(m.type==="brain_gesture"){handGesture(m);return}if(m.type==="brain_dirty"){clearTimeout(load.d);load.d=setTimeout(()=>load(false),1500);return}if(m.type==="mode"&&m.mode==="thinking"){thinking=performance.now()+6000;sayShow("Chef: "+(m.say||"…"));bigDischarge()}else if(m.type==="speak"){thinking=performance.now()+2500;if(m.text)sayShow("Jarvis: "+m.text);bigDischarge();setTimeout(bigDischarge,250)}};
   ws.onopen=()=>{$("#feed h2 b").style.background="#3dff9a";$("#feed h2 b").style.boxShadow="0 0 10px #3dff9a";$("#feed h2").title="live verbunden"};ws.onclose=()=>{$("#feed h2 b").style.background="#777";$("#feed h2 b").style.boxShadow="none";$("#feed h2").title="nicht verbunden – verbinde neu …";setTimeout(connectWS,3000)}}catch(e){}}
 
 /* ---------- Laden ---------- */

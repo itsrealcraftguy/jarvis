@@ -1,4 +1,6 @@
-"""Gestensteuerung per Webcam (nur nach 'Gestensteuerung an'): Hand=Maus, Pinch=Klick/Drag, offene Hand wischen=Desktop, Faust 1 s=Pause."""
+"""Gestensteuerung per Webcam (nur nach 'Gestensteuerung an'): Hand=Maus, Pinch=Klick/Drag, offene Hand wischen=Desktop, Faust 1 s=Pause.
+Modus 'brain' (JARVIS_GESTURE_MODE=brain, "Gehirn per Hand an"): offene Hand bewegen = 3D-Gehirn drehen, Pinch + hoch/runter = zoomen,
+Faust 1 s = Ansicht zuruecksetzen. Bilder bleiben auf dem PC; an Jarvis gehen nur Bewegungswerte (ca. 12x pro Sekunde)."""
 import math, os, subprocess, sys, time
 import cv2, numpy as np
 import mediapipe as mp
@@ -38,7 +40,49 @@ def screen_size():
 
 def desktop_step(d): subprocess.run([sys.executable.replace("gv/bin/python", "venv/bin/python"), os.path.expanduser("~/jarvis-pc/app/pc_agent.py"), "desktop_step", f'{{"delta":{d}}}'], capture_output=True)
 
+def brain_main():
+    """3D-Gehirn per Hand: sendet nur Deltas an den Kern (/api/brain/gesture), keine Bilder."""
+    import httpx
+    from urllib.parse import urlsplit, urlunsplit
+    ws = urlsplit(os.environ.get("JARVIS_WS", "ws://jarvis.local:8080/ws/voice"))
+    url = urlunsplit(("https" if ws.scheme == "wss" else "http", ws.netloc, "/api/brain/gesture", "", ""))
+    hdr = {"Authorization": "Bearer " + os.environ.get("JARVIS_TOKEN", "")}
+    det = mp.solutions.hands.Hands(static_image_mode=False, max_num_hands=1, model_complexity=0, min_detection_confidence=0.6, min_tracking_confidence=0.6)
+    cap = cv2.VideoCapture(CAM, cv2.CAP_V4L2); cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640); cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480); cap.set(cv2.CAP_PROP_FPS, 30)
+    if not cap.isOpened(): print("Kamera nicht verfuegbar", flush=True); return 2
+    fx, fy = OneEuro(mincut=2.0), OneEuro(mincut=2.0); last = None; acc = [0.0, 0.0, 0.0]; sent = 0.0; fist_t = None; reset = False
+    cl = httpx.Client(timeout=2, verify=False)
+    print("Gehirn-Gesten laufen", flush=True)
+    try:
+        while True:
+            ok, fr = cap.read()
+            if not ok: time.sleep(0.05); continue
+            t = time.time(); res = det.process(cv2.cvtColor(cv2.flip(fr, 1), cv2.COLOR_BGR2RGB))
+            if not res.multi_hand_landmarks: last = None; fist_t = None
+            else:
+                lm = res.multi_hand_landmarks[0].landmark; kind = classify(lm)
+                x, y = fx(lm[9].x, t), fy(lm[9].y, t)
+                if kind == "fist":
+                    fist_t = fist_t or t; last = None
+                    if t - fist_t > 1.0: reset = True; fist_t = t + 2
+                else:
+                    fist_t = None
+                    pinch = pinch_ratio(lm) < PINCH_ON
+                    if last is not None and last[2] == pinch:
+                        dx, dy = x - last[0], y - last[1]
+                        if pinch: acc[2] += dy                       # Pinch: hoch/runter = zoomen
+                        else: acc[0] += dx; acc[1] += dy             # offene Hand: drehen
+                    last = (x, y, pinch)
+            if t - sent > 0.08 and (reset or any(abs(a) > 0.002 for a in acc)):
+                try: cl.post(url, json={"dx": acc[0], "dy": acc[1], "dz": acc[2], "reset": reset}, headers=hdr)
+                except Exception: pass
+                acc = [0.0, 0.0, 0.0]; reset = False; sent = t
+    except KeyboardInterrupt: pass
+    finally:
+        cap.release(); print("Gehirn-Gesten beendet", flush=True)
+
 def main():
+    if os.environ.get("JARVIS_GESTURE_MODE") == "brain": return brain_main()
     W, H = screen_size()
     DRY = bool(os.environ.get("JARVIS_DRYRUN"))
     class _Dummy:

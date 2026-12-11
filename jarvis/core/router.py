@@ -61,6 +61,9 @@ def route(text: str, device: str = 'pc'):
                 "Sprachtext-Prüfung am PC " + ("an." if enabled else "aus."))
     if cmd := focus.parse(stripped):
         return ("focus", *cmd)
+    if re.search(r"(gehirn|hirn) (per|mit der|mit) hand\s*(an|ein|starten)?$|(steuer|dreh)\w* (das )?gehirn (per|mit der) hand", stripped):
+        return ("pc", "gestures", {"on": True, "mode": "brain"}, "Gehirn per Hand ist an, Chef: offene Hand bewegen dreht, Daumen und Zeigefinger zusammen und hoch/runter zoomt, Faust eine Sekunde setzt zurück. Öffnen Sie dazu /brain. Aus mit „Gehirn per Hand aus“.")
+    if re.search(r"(gehirn|hirn) (per|mit der|mit) hand\s+aus", stripped): return ("pc", "gestures", {"on": False}, "Gehirn per Hand ist aus, die Kamera ist zu.")
     _ag = __import__("jarvis.agents.team", fromlist=["x"]).handle(stripped, raw)        # Multi-Agenten
     if _ag: return _ag
     from jarvis.integrations import project_inbox, school_changes

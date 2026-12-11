@@ -2263,6 +2263,16 @@ async def api_redalert(body: dict, authorization: str = Header("")):
     await flows.send({"type": "red_alert", "items": items})
     return {"ok": True}
 
+@app.post("/api/brain/gesture")
+async def api_brain_gesture(body: dict, authorization: str = Header("")):
+    """Vom PC (gestures.py, Modus brain): Hand-Bewegungen -> 3D-Gehirn drehen/zoomen. Nur Zahlen, keine Bilder."""
+    tok = authorization.removeprefix("Bearer ")
+    if not (hmac.compare_digest(tok, os.environ.get("INTERNAL_TOKEN", "x")) or hmac.compare_digest(tok, os.environ.get("DEVICE_TOKEN_PC", "x"))): raise HTTPException(401)
+    from jarvis.core import flows
+    f = lambda k: max(-1.0, min(1.0, float(body.get(k) or 0)))
+    await flows.send({"type": "brain_gesture", "dx": f("dx"), "dy": f("dy"), "dz": f("dz"), "reset": bool(body.get("reset"))})
+    return {"ok": True}
+
 @app.post("/api/coding/event")
 async def api_coding_event(body: dict, authorization: str = Header("")):
     """Vom PC-Waechter (codewatch): Codex-Rueckfrage, Limit, Fertigmeldung. Meldet nur Neues, einmal."""

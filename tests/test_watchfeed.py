@@ -13,6 +13,11 @@ class WatchFeedTest(unittest.TestCase):
         self.assertNotIn("https", got[0]["text"])
         self.assertEqual(watchfeed.since(b), [])
 
+    def test_is_alert(self):
+        self.assertTrue(watchfeed.is_alert("⚠️ Kern antwortet nicht.", True))
+        self.assertFalse(watchfeed.is_alert("🧑‍💻 Chef, Codex hat eine Rückfrage", True))
+        self.assertFalse(watchfeed.is_alert("⚠️ irgendwas", False))
+
     def test_keep_limit_and_empty(self):
         self.assertEqual(watchfeed.push("   "), 0)
         for i in range(watchfeed.KEEP + 5): watchfeed.push(f"m{i}")

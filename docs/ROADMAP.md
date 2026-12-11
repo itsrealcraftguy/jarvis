@@ -33,12 +33,12 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | 1 | Bestandsaufnahme, Sicherung, Testfehler, Stabilität | – | ✅ |
 | 2 | Gedächtnis (Suchen/Bearbeiten/Zeitleiste), Aufgaben, Berechtigungen, ehrliche Erfolgsmeldungen | 1 | 🔵 |
 | 3 | OmniRoute + Dual-Core (Cloud/Lokal) | 1 | 🔵 Backend fertig; Anbieter-Login durch Chef offen; Animation offen |
-| 4 | Persönlichkeit „Chef“/Sie, Telefon, Mail Center, Benachrichtigungen | 2 | ⚪ |
+| 4 | Persönlichkeit „Chef“/Sie, Telefon, Mail Center, Benachrichtigungen | 2 | 🟡 |
 | 5 | Coding Supervisor (Codex-Rückfragen, Limits) | 2 | 🟡 |
 | 6 | Multi-Agenten + Mission Control | 2, 3, 5 | ✅ |
 | 7 | 3D-Gehirn, Liquid Glass, HUD-Systeme | 2, 6 (echte Daten) | 🟡 |
 | 8 | Computer Use, Vision | 3 | 🟡 |
-| 9 | Web Access, Geräte, Watch-App, Health | 2 | ⚪ |
+| 9 | Web Access, Geräte, Watch-App, Health | 2 | 🟡 |
 | 10 | Arbeits-VM (Arch) | RAM | ⛔ RAM |
 | 11 | eigenes Betriebssystem-Adapter, weitere Module | 9 | 🟡 |
 
@@ -79,7 +79,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Funktion | Status | Notiz |
 |---|---|---|
 | Webcam-Gesten (Maus, Klick, Wischen) | 🟢 | `clients/pc/gestures.py`, Kamera nur bei „Gestensteuerung an“ |
-| Gehirn drehen/zoomen per Hand | ⚪ | |
+| Gehirn drehen/zoomen per Hand | 🟢 | „Gehirn per Hand an/aus“ → `gestures.py` Modus `brain` (Webcam nur solange an, Bilder bleiben auf dem PC): offene Hand = drehen, Pinch + hoch/runter = zoomen, Faust 1 s = zurücksetzen; nur Bewegungswerte ~12/s an `/api/brain/gesture` → `/ws/brain` „brain_gesture“ → `brain.html` `handGesture`. Geprüft: Kamera startet/stoppt, künstliche Gesten drehen + zoomen. Echtes Hand-Gefühl: Chef testet |
 
 ### 6. Design und HUD-Systeme
 | Funktion | Status | Notiz |
@@ -235,6 +235,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 11.12.: Uhr-App verschoben (Uhr-Einrichtung hängt beim Chef ohne Android-Handy). Automatischer Spiel-Fokus ✅.
 - 11.12.: Timeline ✅, Test-Isolation der Daten ✅.
 - 11.12.: Presentation Mode ✅, Test-Altlasten im Chatverlauf bereinigt (Sicherung: `/var/lib/jarvis/sicherung-vor-testbereinigung-20261211-0713`).
+- 11.12.: Uhr vibrierte bei jeder Codex-Rückfrage im Red-Alert-Muster → Red Alert nur noch bei ⚠️/🚨-Warnungen (`watchfeed.is_alert`), Uhr vibriert pro Abruf max. 1×, kurz max. alle 30 s. Gehirn per Hand 🟢.
 - 11.12.: WhatsApp-Formatierung zentral (`core/waformat.py`: **fett**/Überschriften/Tabellen → WhatsApp) in `notify.text` + `bot_text`; Codex-Antworten bei offener Codex-App: ehrlich + Nachliefern.
 - 11.12. 15:15: ChatGPT wieder frei; Agenten-Teamlauf + Werkzeug-Impulse live geprüft ✅.
 - Als Nächstes: Anrufbeantworter-Testanruf (Messwerte), IMAP-Konto (Chef trägt ein), Gehirn per Hand (braucht Kamera-Zustimmung).
