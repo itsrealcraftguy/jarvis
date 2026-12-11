@@ -319,6 +319,7 @@ async def warmup():
     scheduler.sched.add_job(_pc_monitor_job, "interval", minutes=10, id="pcmon", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_wa_watch_job, "interval", minutes=5, id="wawatch", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_activity_job, "interval", minutes=2, id="activity", replace_existing=True, max_instances=1, coalesce=True)
+    scheduler.sched.add_job(_flights_job, "interval", minutes=3, id="flights", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_coding_limit_job, "interval", minutes=5, id="codinglimit", replace_existing=True, max_instances=1, coalesce=True)
     from jarvis.core import brain_graph, flows; brain_graph.warm(); flows.LOOP = asyncio.get_running_loop()
     def wg():
@@ -483,6 +484,13 @@ async def _music_log_job():
     if not CLIENTS.get("pc"): return
     from jarvis.integrations import musiclog
     await musiclog.job(pc_call)
+
+async def _flights_job():
+    """Verfolgte Fluege: Start/Landung melden. Ohne verfolgte Fluege keine einzige Anfrage."""
+    if not state.get("flights"): return
+    from jarvis.integrations import flights
+    for msg in await asyncio.to_thread(flights.check):
+        await asyncio.to_thread(notify.text, msg)
 
 async def _activity_job():
     """Alle 2 Min: Was macht der Chef am PC? Spiel laeuft -> Fokus automatisch (Meldungen gesammelt, Dringendes kommt durch)."""
