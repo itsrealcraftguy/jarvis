@@ -1746,6 +1746,18 @@ async def api_web_logout(request: Request):
     from jarvis.core import websession
     websession.logout(request.headers.get("x-web-session", "")); return {"ok": True}
 
+@app.get("/present")
+async def present_page():
+    from fastapi.responses import FileResponse
+    from pathlib import Path
+    return FileResponse(Path(__file__).parent.parent / "hud" / "present.html", headers={"Cache-Control": "no-store"})
+
+@app.get("/api/present")
+async def api_present():
+    """Nur Zahlen, keine privaten Inhalte (darf ohne Schluessel im Heimnetz gezeigt werden)."""
+    from jarvis.core import present
+    return await asyncio.to_thread(present.stats, dict(CLIENTS))
+
 @app.get("/timeline")
 async def timeline_page():
     from fastapi.responses import FileResponse

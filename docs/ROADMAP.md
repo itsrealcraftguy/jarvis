@@ -88,9 +88,10 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Command Center | 🟡 | `/control` (Systeme, Aufgaben, Listen, Protokoll) |
 | Red Alert | ✅ | Wächter (`ops/watchdog.py`) meldet kritische Probleme (Kern, Telefon, WhatsApp, Internet, Festplatte; 2× hintereinander) an `/api/redalert` → alle Oberflächen (`hud/lib/modeswitch.js`): roter pulsierender Rand, Kern rot, Glas-Banner mit Ursache, Dauer, Lösungsweg; Entwarnung automatisch. ChatGPT-Limit ist bewusst nicht kritisch |
 | Interactive Timeline | ✅ | `/timeline` (`core/timeline.py`, `/api/timeline?days=`): Gespräche, Jarvis-Meldungen, Aktionen, Gedächtnis, Aufträge, Codex aus den echten Protokollen; Tage, Filter, Suche, Details. **Wichtig:** Testläufe schreiben seit 11.12. nicht mehr in echte Daten (`config.DATA` = Temp-Ordner, wenn unittest geladen ist; `JARVIS_REAL_DATA=1` hebt das auf). Ältere Test-Einträge stehen noch in Chatverlauf/Aktionsprotokoll |
+| Presentation Mode | ✅ | `/present` (auch Strg+K): 8 Liquid-Glass-Folien (Geräte, Dual-Core mit als DEMO markierter Umschaltung, Gedächtnis, Telefon, Sicherheit, Live-Zahlen), Pfeiltasten/Auto/Vollbild. `/api/present` liefert nur Zahlen (Test sichert das ab) |
 | Device Radar | ✅ | `/radar` (Link im Kontrollzentrum): Glas-Radar mit Sweep, alle Geräte/Dienste mit echtem Status (Server, PC mit CPU/RAM/GPU/VRAM, Handy über WLAN/OwnTracks-Akku, Echo, Telefon, beide WhatsApp, ChatGPT-Limit, OmniRoute, lokale Stimme, Uhr = einzurichten), alle 10 s, `/api/devices` (Dash-Schlüssel), `core/devices.py`. Im Browser geprüft |
 | Universal Command Palette | ✅ | Strg+K in allen Oberflächen (`hud/lib/modeswitch.js`): ~60 Befehle + Seiten aus `core/palette.py` (`/api/palette`), unscharfe Suche, Eingabe ergänzen („Timer …“), freier Text, Ja/Nein-Knöpfe bei Rückfragen, Ausführung über `/api/app/talk`. Test prüft: jeder Direkt-Befehl hat einen festen Router-Weg. Im Browser geprüft (Wetter) |
-| Dynamic HUD, Floating Intelligence, Reactive Core, Cinematic Boot, File Portal, Predictive Interface, Device Handoff, Visual Problem Solver, Live Network Map, Interactive Artifacts, Timeline, Presentation Mode | ⚪ | Reactive Core teilweise (tanzender Glas-Tropfen in der App) |
+| Dynamic HUD, Floating Intelligence, Reactive Core, Cinematic Boot, File Portal, Predictive Interface, Device Handoff, Visual Problem Solver, Live Network Map, Interactive Artifacts, Timeline, Presentation Mode | ✅ | Reactive Core teilweise (tanzender Glas-Tropfen in der App) |
 
 ### 7. Kommunikation und Persönlichkeit
 | Funktion | Status | Notiz |
@@ -217,4 +218,5 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 11.12.: Web Access von unterwegs ✅ (Tunnel nur bei Bedarf).
 - 11.12.: Uhr-App verschoben (Uhr-Einrichtung hängt beim Chef ohne Android-Handy). Automatischer Spiel-Fokus ✅.
 - 11.12.: Timeline ✅, Test-Isolation der Daten ✅.
-- Als Nächstes: Presentation Mode; Agenten (wenn ChatGPT wieder frei).
+- 11.12.: Presentation Mode ✅, Test-Altlasten im Chatverlauf bereinigt (Sicherung: `/var/lib/jarvis/sicherung-vor-testbereinigung-20261211-0713`).
+- Als Nächstes: Agenten (wenn ChatGPT wieder frei, ab 11.12. 15:11).
