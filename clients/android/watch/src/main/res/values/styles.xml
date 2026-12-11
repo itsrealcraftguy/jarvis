@@ -1,0 +1,6 @@
+<resources>
+    <style name="WatchTheme" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorAccent">#4fc3ff</item>
+    </style>
+</resources>
