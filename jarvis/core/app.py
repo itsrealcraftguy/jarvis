@@ -939,6 +939,23 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None,
                 await _answer("spiel lofi beats zum lernen", "pc"); music = " Lofi läuft am PC."
             except Exception: pass
         return f"Lernmodus an{': ' + subj if subj else ''}, {mins} Minuten. Handy weg, ich sag Bescheid, wenn Pause ist.{music}"
+    if isinstance(r, tuple) and r[0] == "downloads":
+        from jarvis.core import confirm
+        if not CLIENTS.get("pc"): return "Ihr PC ist gerade nicht verbunden, Chef."
+        if r[1] == "undo":
+            res = await pc_call("downloads", {"cmd": "undo"}, timeout=60); x = res.get("result") or {}
+            if not res.get("ok"): return "Das Rückgängigmachen hat nicht geklappt, Chef."
+            return f"Zurückgestellt, Chef: {x.get('undone', 0)} Dateien wieder lose in Downloads." + (f" {x['missing']} waren inzwischen woanders." if x.get("missing") else "") if x.get("undone") or x.get("missing") else "Es gibt nichts zum Rückgängigmachen, Chef."
+        if r[1] == "apply":
+            res = await pc_call("downloads", {"cmd": "apply"}, timeout=120); x = res.get("result") or {}
+            if not res.get("ok"): return "Beim Einsortieren ging etwas schief, Chef. Es wurde nichts gelöscht."
+            return f"Erledigt, Chef: {x.get('moved', 0)} Dateien einsortiert. Rückgängig mit „Downloads rückgängig“."
+        res = await pc_call("downloads", {"cmd": "plan"}, timeout=20); x = res.get("result") or {}
+        if not res.get("ok"): return "Den Download-Ordner erreiche ich gerade nicht, Chef."
+        if not x.get("total"): return "Im Download-Ordner gibt es nichts einzusortieren, Chef." + (f" {x['stay']} Dateien lasse ich liegen (neu, unbekannt oder noch im Download)." if x.get("stay") else "")
+        parts = ", ".join(f"{n} × {k}" for k, n in sorted(x["counts"].items(), key=lambda kv: -kv[1]))
+        desc = f"Ich würde {x['total']} Dateien in Unterordner von Downloads einsortieren: {parts}." + (f" {x['stay']} bleiben liegen (neu, unbekannt oder noch im Download)." if x.get("stay") else "") + " Nichts wird gelöscht, alles lässt sich mit „Downloads rückgängig“ zurückstellen."
+        return confirm.request(desc, lambda: ("downloads", "apply"), ttl=300)
     if isinstance(r, tuple) and r[0] == "webaccess":
         from jarvis.core import websession
         from jarvis.core import webtunnel

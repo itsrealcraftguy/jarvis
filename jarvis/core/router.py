@@ -162,6 +162,8 @@ def route(text: str, device: str = 'pc'):
         hit = _pl.match(mp.group(1))
         if hit: return ("music", "play", {"query": hit[0], "uri": hit[1]}, "")
         if re.search(r"\bmeine\b", t): return f"Die Playlist „{mp.group(1)}“ kenne ich noch nicht, Chef. Schick mir in Spotify Teilen → Link kopieren, dann merk ich sie mir. " + (_pl.listing() if _pl._all() else "")
+    if re.search(r"downloads?(?:-?ordner)?\s+(rückgängig|zurück)", t): return ("downloads", "undo")
+    if re.search(r"(räum\w*|sortier\w*|ordne?\w*)\s+(\w+\s+){0,2}?downloads?(?:-?ordner)?(\s+auf)?\b|downloads?(?:-?ordner)?\s+(aufräumen|sortieren|ordnen)", t): return ("downloads", "plan")
     from jarvis.integrations import pcpower as _pp
     _ask = __import__("jarvis.core.state", fromlist=["x"]).get("pc_wake_ask") or 0
     if _ask and time.time() - float(_ask) < 300 and _pp.os_of(t) and len(t.split()) <= 6:

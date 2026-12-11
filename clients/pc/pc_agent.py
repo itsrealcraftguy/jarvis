@@ -447,7 +447,55 @@ def activity(a: dict = None):
     L = glob.glob(os.path.expanduser("~/.codex/sessions/*/*/*/rollout-*.jsonl"))
     if any(time.time() - os.path.getmtime(f) < 120 for f in L): coding = True
     return {"gaming": game, "coding": coding}
-ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]), "codex_resume": codex_resume, "codex_limits": codex_limits, "power": power, "netinfo": netinfo, "boot_os": boot_os, "boot_entries": boot_entries, "activity": activity,
+DL_CATS = {"Bilder": "jpg jpeg png gif webp heic bmp svg icns tif tiff avif", "Videos": "mp4 mkv webm mov avi m4v",
+           "Musik": "mp3 flac wav ogg m4a opus aac", "Dokumente": "pdf doc docx odt xls xlsx ods ppt pptx odp txt md csv rtf epub log",
+           "Archive": "zip 7z rar tar gz xz bz2 zst tgz", "Programme": "deb rpm appimage exe msi dmg pkg flatpakref run sh",
+           "Abbilder": "iso img", "Code": "py js ts json html css java c cpp h rs go kt"}
+DL_EXT = {e: c for c, es in DL_CATS.items() for e in es.split()}
+DL_UNDO = os.path.expanduser("~/.config/jarvis/downloads_undo.json")
+def _dl_dir():
+    r = sh("xdg-user-dir", "DOWNLOAD"); d = r.stdout.strip() if r.returncode == 0 else ""
+    return d if d and os.path.isdir(d) else os.path.expanduser("~/Downloads")
+def _dl_plan():
+    d = _dl_dir(); plan = []
+    for name in sorted(os.listdir(d)):
+        src = os.path.join(d, name)
+        if name.startswith(".") or not os.path.isfile(src) or os.path.islink(src): continue
+        if name.endswith((".part", ".crdownload", ".download", ".tmp")): continue                 # laeuft noch
+        if time.time() - os.path.getmtime(src) < 86400: continue                                  # juenger als 1 Tag: liegen lassen
+        cat = DL_EXT.get(name.rsplit(".", 1)[-1].lower()) if "." in name else None
+        if cat: plan.append((src, os.path.join(d, cat, name), cat))                               # Unbekanntes bleibt liegen
+    return d, plan
+def downloads(a: dict):
+    """Download-Ordner aufraeumen: 'plan' (nur zaehlen), 'apply' (verschieben in Unterordner, mit Rueckgaengig-Protokoll), 'undo'."""
+    import json, shutil, collections
+    cmd = a.get("cmd", "plan")
+    if cmd == "undo":
+        try: log = json.load(open(DL_UNDO))
+        except (OSError, ValueError): return {"undone": 0, "missing": 0}
+        back = miss = 0
+        for src, dst in reversed(log.get("moves", [])):
+            if os.path.exists(dst) and not os.path.exists(src): shutil.move(dst, src); back += 1
+            else: miss += 1
+        os.remove(DL_UNDO)
+        for cat in DL_CATS:                                                    # leer gewordene Kategorie-Ordner wieder weg
+            p_ = os.path.join(_dl_dir(), cat)
+            if os.path.isdir(p_) and not os.listdir(p_): os.rmdir(p_)
+        return {"undone": back, "missing": miss}
+    d, plan = _dl_plan()
+    counts = dict(collections.Counter(c for _, _, c in plan))
+    left = len([n for n in os.listdir(d) if os.path.isfile(os.path.join(d, n)) and not n.startswith(".")]) - len(plan)
+    if cmd == "plan": return {"dir": os.path.basename(d), "counts": counts, "total": len(plan), "stay": left}
+    moves = []
+    for src, dst, _ in plan:
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        base, ext = os.path.splitext(dst); k = 2
+        while os.path.exists(dst): dst = f"{base} ({k}){ext}"; k += 1                             # nie ueberschreiben
+        shutil.move(src, dst); moves.append((src, dst))
+    os.makedirs(os.path.dirname(DL_UNDO), exist_ok=True)
+    json.dump({"t": time.time(), "moves": moves}, open(DL_UNDO, "w"))
+    return {"moved": len(moves), "counts": counts, "stay": left}
+ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]), "codex_resume": codex_resume, "codex_limits": codex_limits, "power": power, "netinfo": netinfo, "boot_os": boot_os, "boot_entries": boot_entries, "activity": activity, "downloads": downloads,
            "open_url": lambda a: open_url(a["url"]), "screenshot": lambda a: screenshot(a.get("mode", "full")), "volume": lambda a: volume(a.get("pct"), a.get("delta"), a.get("mute")),
            "media": lambda a: media(a["cmd"]), "type": lambda a: type_text(a["text"]), "key": lambda a: key(a["combo"]), "shell_ro": lambda a: run_readonly(a["cmd"])}
 def do(action: str, args: dict):
