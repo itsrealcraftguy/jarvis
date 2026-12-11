@@ -85,7 +85,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Funktion | Status | Notiz |
 |---|---|---|
 | Liquid-Glass-App + Panel | 🟢 | Android-App 1.5, `/app?mini=1` |
-| Command Center | 🟡 | `/control` (Systeme, Aufgaben, Listen, Protokoll) |
+| Command Center | 🟢 | `/control` (Systeme, Chef, Heute, Listen, Aufträge, Beobachtungen, Erinnerungen, Orte, PC, Zuhause, Stimme, **Denken** (Ø Zeit/1. Satz/Tokens je KI), **Zugänge** (alle Wege, aktiv/inaktiv), Protokoll, Gedächtnis, Not-Aus) + Links zu Mission, Zeitleiste, Geräte, Gedächtnis, Gehirn, Präsentation |
 | Red Alert | ✅ | Wächter (`ops/watchdog.py`) meldet kritische Probleme (Kern, Telefon, WhatsApp, Internet, Festplatte; 2× hintereinander) an `/api/redalert` → alle Oberflächen (`hud/lib/modeswitch.js`): roter pulsierender Rand, Kern rot, Glas-Banner mit Ursache, Dauer, Lösungsweg; Entwarnung automatisch. ChatGPT-Limit ist bewusst nicht kritisch |
 | Interactive Timeline | ✅ | `/timeline` (`core/timeline.py`, `/api/timeline?days=`): Gespräche, Jarvis-Meldungen, Aktionen, Gedächtnis, Aufträge, Codex aus den echten Protokollen; Tage, Filter, Suche, Details. **Wichtig:** Testläufe schreiben seit 11.12. nicht mehr in echte Daten (`config.DATA` = Temp-Ordner, wenn unittest geladen ist; `JARVIS_REAL_DATA=1` hebt das auf). Ältere Test-Einträge stehen noch in Chatverlauf/Aktionsprotokoll |
 | Presentation Mode | ✅ | `/present` (auch Strg+K): 8 Liquid-Glass-Folien (Geräte, Dual-Core mit als DEMO markierter Umschaltung, Gedächtnis, Telefon, Sicherheit, Live-Zahlen), Pfeiltasten/Auto/Vollbild. `/api/present` liefert nur Zahlen (Test sichert das ab) |
@@ -220,7 +220,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: Mission Control ✅.
 - 10.12.: Web Access (Heimnetz) ✅.
 - 11.12.: Web Access von unterwegs ✅ (Tunnel nur bei Bedarf).
-- 11.12.: Zugangs-Übersicht („Wer hat gerade Zugriff?“) 🟢.
+- 11.12.: Zugangs-Übersicht („Wer hat gerade Zugriff?“) + Command Center (Denken, Zugänge) 🟢.
 - 11.12.: Werkzeugaufrufe live im Gehirn, Ehrlichkeits-Prüfung („nie erledigt ohne Erfolg“) 🟢.
 - 11.12.: Flugüberwachung ✅.
 - 11.12.: Multi-Agenten (6 Spezial-Agenten, Teamleiter, Rechte, Mission-Control-Ansicht) 🟢; Uhr im Geräte-Radar echt.
