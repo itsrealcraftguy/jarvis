@@ -178,6 +178,61 @@
   pal.addEventListener("click", e => { if (e.target === pal) closePal(); });
   document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); pal.classList.contains("on") ? closePal() : openPal(); } });
   window.jarvisPalette = openPal;
+
+  /* ---------- Cinematic Boot: einmal pro Sitzung, nur echte Pruefungen ---------- */
+  const bst = document.createElement("style"); bst.textContent = `
+  #jv-boot{position:fixed;inset:0;z-index:2147483200;background:radial-gradient(ellipse at 50% 45%,#0d1a28 0%,#03060a 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;
+    color:#cfe9fb;font:13px/1.6 ui-monospace,"JetBrains Mono",Menlo,monospace;transition:opacity .8s ease,filter .8s ease;cursor:pointer}
+  #jv-boot.out{opacity:0;filter:blur(8px);pointer-events:none}
+  #jv-boot .core{position:relative;width:150px;height:150px}
+  #jv-boot .core i{position:absolute;inset:0;border-radius:50%;border:1px solid rgba(127,214,255,.5);animation:jvring 2.4s cubic-bezier(.2,.8,.2,1) infinite}
+  #jv-boot .core i:nth-child(2){animation-delay:.4s}#jv-boot .core i:nth-child(3){animation-delay:.8s}
+  #jv-boot .core b{position:absolute;inset:52px;border-radius:50%;background:radial-gradient(circle,#fff 0%,#9fdcff 40%,rgba(127,214,255,0) 72%);box-shadow:0 0 40px rgba(127,214,255,.8);animation:jvpulse 1.6s ease-in-out infinite}
+  @keyframes jvring{0%{transform:scale(.35);opacity:0}30%{opacity:1}100%{transform:scale(1.35);opacity:0}}
+  @keyframes jvpulse{50%{transform:scale(1.15)}}
+  #jv-boot .ttl{font:600 13px/1 ui-monospace,monospace;letter-spacing:.6em;color:#bfe9ff;text-shadow:0 0 16px rgba(127,214,255,.6)}
+  #jv-boot .log{width:min(520px,88vw);min-height:9.6em}
+  #jv-boot .log div{opacity:0;transform:translateY(4px);transition:opacity .3s,transform .3s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #jv-boot .log div.on{opacity:1;transform:none}
+  #jv-boot .log .ok{color:#7dffb0}#jv-boot .log .warn{color:#ffd27a}#jv-boot .log .bad{color:#ff8a9a}
+  #jv-boot .hi{font:300 clamp(22px,3.4vw,34px)/1.2 ui-sans-serif,system-ui;color:#fff;opacity:0;transition:opacity .6s}
+  #jv-boot .hi.on{opacity:1}
+  #jv-boot small{position:absolute;bottom:18px;opacity:.4}
+  @media (prefers-reduced-motion:reduce){#jv-boot .core i,#jv-boot .core b{animation:none}}`;
+  document.head.appendChild(bst);
+  async function jarvisBoot(force) {
+    try { if (!force && sessionStorage.getItem("jvBooted")) return; sessionStorage.setItem("jvBooted", "1"); } catch (e) {}
+    const el = document.createElement("div"); el.id = "jv-boot"; el.setAttribute("role", "status");
+    el.innerHTML = '<div class="core"><i></i><i></i><i></i><b></b></div><div class="ttl">J.A.R.V.I.S.</div><div class="log"></div><div class="hi"></div><small>Klick oder Taste zum Überspringen</small>';
+    document.body.appendChild(el);
+    let done = false; const end = () => { if (done) return; done = true; el.classList.add("out"); setTimeout(() => el.remove(), 900); removeEventListener("keydown", end); };
+    el.addEventListener("click", end); addEventListener("keydown", end);
+    const log = el.querySelector(".log");
+    const line = (txt, cls) => new Promise(r => { if (done) return r(); const d = document.createElement("div"); d.className = cls || ""; d.textContent = txt; log.appendChild(d);
+      requestAnimationFrame(() => d.classList.add("on")); setTimeout(r, 260); });
+    const t0 = performance.now(); let h = null, p = null;
+    try { h = await (await fetch("/health", { cache: "no-store" })).json(); } catch (e) {}
+    const ms = Math.round(performance.now() - t0);
+    try { p = await (await fetch("/api/present", { cache: "no-store" })).json(); } catch (e) {}
+    await line("› Systemstart …");
+    await line(h ? `✓ Kern online · Antwort in ${ms} ms` : "✗ Kern antwortet nicht", h ? "ok" : "bad");
+    if (h) {
+      await line(`✓ Verbundene Geräte: ${(h.clients || []).length}`, "ok");
+      await line(h.brain_mode === "local" ? "✓ Denk-Kern: lokal (keine Cloud)" : (h.chatgpt_limited ? "! Denk-Kern: Cloud gesperrt → Notbetrieb" : "✓ Denk-Kern: Cloud bereit"), h.brain_mode !== "local" && h.chatgpt_limited ? "warn" : "ok");
+      const ra = h.red_alert || [];
+      await line(ra.length ? `✗ Warnungen: ${ra.map(x => x.name).join(", ")}` : "✓ Keine Warnungen", ra.length ? "bad" : "ok");
+    }
+    if (p) await line(`✓ Gedächtnis: ${p.memory} Einträge · ${p.tests} automatische Tests`, "ok");
+    if (done) return;
+    const hr = new Date().getHours(), hi = el.querySelector(".hi");
+    hi.textContent = (hr < 5 ? "Noch wach, Chef?" : hr < 11 ? "Guten Morgen, Chef." : hr < 17 ? "Guten Tag, Chef." : hr < 22 ? "Guten Abend, Chef." : "Späte Schicht, Chef.");
+    hi.classList.add("on"); setTimeout(end, 1500);
+  }
+  window.jarvisBoot = jarvisBoot;
+  if (document.documentElement.hasAttribute("data-boot")) {
+    const go = () => jarvisBoot(new URLSearchParams(location.search).has("boot"));
+    document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", go) : go();
+  }
   const _handle = handle;
   window.jarvisCoreSwitch = m => { if (m.type === "red_alert") redAlert(m.items); else _handle(m); };            // fuer Seiten, die schon eine eigene /ws/brain-Verbindung haben
   (function connect() {

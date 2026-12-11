@@ -284,4 +284,4 @@ async function send(body){
   catch(e){st("Fehler: "+e.message);miniState("");miniDone(5000)}finally{busy=false;T.classList.remove("busy")}}
 $("#send").onclick=()=>{const t=$("#txt").value.trim();if(t){$("#txt").value="";send({text:t})}};
 $("#txt").addEventListener("keydown",e=>{if(e.key==="Enter")$("#send").onclick()});
-</script><script src="/hud/lib/modeswitch.js"></script></body></html>
+</script><script>if(!/[?&]mini=1/.test(location.search))document.documentElement.setAttribute("data-boot","")</script><script src="/hud/lib/modeswitch.js"></script></body></html>
