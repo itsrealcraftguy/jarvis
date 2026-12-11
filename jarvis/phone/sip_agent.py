@@ -173,8 +173,7 @@ class Call(pj.Call):
             if mi.type == pj.PJMEDIA_TYPE_AUDIO and mi.status == pj.PJSUA_CALL_MEDIA_ACTIVE:
                 if self.port is None: self.port = Port()
                 am = pj.AudioMedia.typecastFromMedia(self.getMedia(i))
-                if getattr(self, "guard", False): self.port.startTransmit(am)
-                else: am.startTransmit(self.port); self.port.startTransmit(am)
+                am.startTransmit(self.port); self.port.startTransmit(am)
     def hang(self):
         try: p = pj.CallOpParam(); self.hangup(p)
         except Exception: pass
@@ -363,14 +362,56 @@ class Call(pj.Call):
         msg = (f"📞 Bestätigungsanruf mitgehört. Code: {code[:3]}-{code[3:]}" if code else "📞 Bestätigungsanruf mitgehört, aber keinen sicheren Code erkannt.") + (f"\nGehört: „{txt[:220]}“" if txt else "")
         try: notify.text(msg)
         except Exception: pass
+    def _record_message(self, max_s: float = 90, end_quiet_s: float = 3.0, start_s: float = 7.0):
+        """Anrufbeantworter: Nachricht nach dem Ton aufnehmen (Energie-VAD), Ende nach Stille. -> (pcm, Sekunden Sprache)."""
+        while not self.port.rx.empty():
+            try: self.port.rx.get_nowait()
+            except queue.Empty: break
+        floor = 150.0; buf = []; voiced = 0; silent = 0; started = False; t0 = time.time()
+        while self.active and time.time() - t0 < max_s:
+            try: fr = self.port.rx.get(timeout=0.5)
+            except queue.Empty: continue
+            a = np.frombuffer(fr, dtype=np.int16); e = float(np.sqrt(np.mean(a.astype(np.float32) ** 2))) if len(a) else 0
+            if e > max(floor * 3.0, 450): voiced += 1; silent = 0; started = True
+            else:
+                silent += 1
+                if not started: floor = 0.98 * floor + 0.02 * e
+            if started: buf.append(fr)
+            if not started and time.time() - t0 > start_s: break
+            if started and silent >= end_quiet_s * 50: break
+        return b"".join(buf), voiced * 0.02
     def guard_speak(self):
-        """JARVIS Call Guard: fremde/unbekannte Nummer. Kein Zuhoeren, keine Aufnahme, kein STT, kein ChatGPT."""
+        """JARVIS Call Guard: fremde/unbekannte Nummer. Kein ChatGPT. Ist der Anrufbeantworter an (und kein Dauer-Anrufer),
+        darf der Anrufer nach dem Ton eine Nachricht hinterlassen: lokal abgeschrieben, nur der Text geht an den Chef."""
+        from jarvis.phone import voicemail as VM
+        self.vm_entry = None
         try:
             time.sleep(0.8)
-            self.port.speak(filler_pcm(GUARD_TEXT))
-            t0 = time.time()
-            while self.port.speaking() and time.time() - t0 < 20: time.sleep(0.05)
-            time.sleep(0.6)
+            key = re.sub(r"\D", "", getattr(self, "caller", "") or "anon")[-9:] or "anon"
+            from jarvis.core import state as _stv
+            prev = (_stv.get("guard_seen", {}) or {}).get(key) or {}
+            pester = time.time() - prev.get("t", 0) < 3600 and prev.get("n", 0) >= 2
+            if VM.enabled() and not pester:
+                self.port.speak(filler_pcm(VM.ANSAGE)); self.wait_speech_done()
+                self.port.speak(VM.beep_pcm()); self.wait_speech_done()
+                pcm, sec = self._record_message()
+                text = ""
+                if sec >= 0.6:
+                    try:
+                        from jarvis.voice import stt as STT
+                        text = STT.transcribe_phone(pcm).strip()
+                    except Exception as e: log.warning("Anrufbeantworter-STT: %s", type(e).__name__)
+                pcm = b""                                               # Audio wird nicht gespeichert
+                if self.active:
+                    self.port.speak(filler_pcm(VM.DANKE)); self.wait_speech_done(); time.sleep(0.3)
+                if sec >= 0.6:
+                    self.vm_entry = VM.save(getattr(self, "caller", ""), text, sec)
+                    log.info("Anrufbeantworter: %.1f s Nachricht gespeichert", sec)
+            else:
+                self.port.speak(filler_pcm(GUARD_TEXT))
+                t0 = time.time()
+                while self.port.speaking() and time.time() - t0 < 20: time.sleep(0.05)
+                time.sleep(0.6)
         except Exception as e: log.warning("Call Guard: %s", e)
         finally:
             self.hang()
@@ -386,7 +427,8 @@ class Call(pj.Call):
             e = seen.get(key) or {"t": now, "n": 0}; e["n"] += 1; first = now - e["t"] > 900 or e["n"] == 1
             if first: e = {"t": now, "n": 1}
             seen[key] = e; _st2.put("guard_seen", seen)
-            if first: txt = f"🛡️ Call Guard: {who} hat um {time.strftime('%H:%M')} angerufen. Ich habe nur kurz gesagt, dass ich ausschließlich mit Ihnen spreche, und aufgelegt.{hint}"
+            if getattr(self, "vm_entry", None): txt = VM.notice(self.vm_entry) + (hint if first else "")
+            elif first: txt = f"🛡️ Call Guard: {who} hat um {time.strftime('%H:%M')} angerufen. Ich habe nur kurz gesagt, dass ich ausschließlich mit Ihnen spreche, und aufgelegt.{hint}"
             elif e["n"] == 3: txt = f"🛡️ Call Guard: {who} ruft immer wieder an (schon 3× seit {time.strftime('%H:%M', time.localtime(e['t']))}). Ich lege jedes Mal auf und melde mich erst wieder, wenn es länger ruhig war. Schreiben Sie „sperr die Nummer“, dann nehme ich gar nicht mehr ab."
             else: txt = ""
             if txt: threading.Thread(target=lambda: notify.text(txt), daemon=True).start()
