@@ -30,6 +30,14 @@ def enabled() -> bool:
     return state.get("voicemail_on", True) is not False
 
 
+def take_test() -> bool:
+    """Einmaliger Testmodus: der naechste Anruf des Chefs geht auf den Anrufbeantworter."""
+    from jarvis.core import state
+    if time.time() < float(state.get("voicemail_test_until", 0) or 0):
+        state.put("voicemail_test_until", 0); return True
+    return False
+
+
 def set_enabled(on: bool):
     from jarvis.core import state
     state.put("voicemail_on", bool(on))
@@ -69,6 +77,11 @@ def handle(t: str):
     """Sprachbefehle: Anrufbeantworter an/aus, abhoeren, loeschen. -> Antworttext oder None."""
     if not re.search(r"anrufbeantworter|\bab\b.*\bnachrichten\b.*\btelefon|jarvis[- ]?mailbox", t):
         return None
+    if re.search(r"\b(test\w*|probier\w*|ausprobier\w*)\b", t):
+        from jarvis.core import state
+        state.put("voicemail_test_until", time.time() + 300)
+        return ("Testmodus an, Chef: Rufen Sie mich in den nächsten 5 Minuten an, dann behandle ich Sie einmal wie einen "
+                "fremden Anrufer und Sie landen auf dem Anrufbeantworter. Danach ist alles wieder normal.")
     if re.search(r"\b(aus|ausschalten|abschalten|deaktivier\w*)\b", t) and not re.search(r"\bwas\b|\bwer\b", t):
         set_enabled(False)
         return "Anrufbeantworter ist aus, Chef. Fremde Anrufer bekommen wieder nur die kurze Absage vom Call Guard."

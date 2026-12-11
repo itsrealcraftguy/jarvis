@@ -117,7 +117,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Ein-/ausgehend, Call Guard, Gast-Freigabe, Aufnahme mit Zustimmung | 🟢 | `sip_agent.py` |
 | Interaktive Anrufe bei Betrieben | 🟡 | Codex, 7.12.; 1 Test schlägt fehl |
 | Mailbox erkennen, auf Piepton warten | ✅ | `phone/mailbox.py`: nach dem Abheben erst zuhören (`Call.screen`): Stille/kurzes „Hallo?“ = Mensch; lange Ansage mit Mailbox-Sätzen (DE/EN) oder Piepton = Mailbox. Piepton-Erkennung per FFT (reiner Ton 300–3000 Hz, ≥120 ms), sonst 2,5 s Stille nach der Ansage. Anruf beim Chef: „Hier ist Jarvis. …“ aufsprechen + auflegen (auch wenn die Mailbox erst im Gespräch erkannt wird); Nachricht an Kontakt: aufsprechen; Betrieb: nichts hinterlassen, auflegen, melden. Tests `test_mailbox.py` (synthetische Töne/Sprache). Echt geprüft 11.12. 14:10 (Vodafone-Mailbox: am Text erkannt, 8 s später Piepton erkannt, dann aufgesprochen). Erster Versuch zeigte: Freizeichen (425 Hz) aus der Klingelphase lag im Puffer und galt als Piep → Puffer beim Abheben leeren, 400–450 Hz ignorieren |
-| Anrufbeantworter der Jarvis-Nummer | 🟢 | `phone/voicemail.py`: Call Guard bietet fremden Anrufern nach dem Ton eine Nachricht an (max. 90 s, Ende nach 3 s Stille), lokal abgeschrieben (kein ChatGPT), **nur Text gespeichert/gemeldet, Audio verworfen**; Meldung „📼 Anrufbeantworter …“ per WhatsApp/Telegram + Uhr. Gesperrte Nummern: nie; Dauer-Anrufer (3. Anruf in 1 h): nur Absage. „Was ist auf dem Anrufbeantworter?“, „Anrufbeantworter an/aus“, „lösch den Anrufbeantworter“. Tests `test_voicemail.py`; Abfrage live geprüft, echter Anruf von fremder Nummer offen |
+| Anrufbeantworter der Jarvis-Nummer | 🟢 | `phone/voicemail.py`: Call Guard bietet fremden Anrufern nach dem Ton eine Nachricht an (max. 90 s, Ende nach 3 s Stille), lokal abgeschrieben (kein ChatGPT), **nur Text gespeichert/gemeldet, Audio verworfen**; Meldung „📼 Anrufbeantworter …“ per WhatsApp/Telegram + Uhr. Gesperrte Nummern: nie; Dauer-Anrufer (3. Anruf in 1 h): nur Absage. „Was ist auf dem Anrufbeantworter?“, „Anrufbeantworter an/aus“, „lösch den Anrufbeantworter“. Tests `test_voicemail.py`; Abfrage live geprüft. Testmodus: „Teste den Anrufbeantworter“ → nächster eigener Anruf (5 Min) einmal wie fremd. Echte Tests 11.12.: 1. Aufnahme ok, aber Hänger nach Auflegen (behoben: `wait_speech_done` bricht bei aufgelegt ab, Speichern vor dem Danke); 2. keine Sprache erkannt → Fenster 10 s + Messwerte im Protokoll (`Anrufbeantworter-Aufnahme: …`). **Nächster Testanruf offen** |
 | Doppelte Anrufmeldungen | 🟡 | |
 
 ### 10. Standort und Reisen
@@ -220,7 +220,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: Mission Control ✅.
 - 10.12.: Web Access (Heimnetz) ✅.
 - 11.12.: Web Access von unterwegs ✅ (Tunnel nur bei Bedarf).
-- 11.12.: Anrufbeantworter für die Jarvis-Nummer (🟢, echter Anruf offen).
+- 11.12.: Anrufbeantworter für die Jarvis-Nummer (🟢; Testanruf mit Messwerten offen, Chef testet später).
 - 11.12.: Telefon: Mailbox-Erkennung bei ausgehenden Anrufen ✅ (echter Anruf geprüft).
 - 11.12.: Uhr: Kachel + Red-Alert/Meldungen ✅.
 - 11.12.: Uhr-App gebaut (Modul `watch`), auf der Uhr installiert und geprüft. Telefon: „PC anmachen“ u. a. erkannt.

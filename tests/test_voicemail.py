@@ -28,6 +28,11 @@ class VoicemailTest(unittest.TestCase):
         self.assertEqual(vm.recent(), [])
         self.assertIsNone(vm.handle("mach das licht an"))
 
+    def test_test_mode_once(self):
+        self.assertFalse(vm.take_test())
+        self.assertIn("Testmodus", vm.handle("teste den anrufbeantworter"))
+        self.assertTrue(vm.take_test()); self.assertFalse(vm.take_test())
+
     def test_beep(self):
         b = vm.beep_pcm()
         self.assertEqual(len(b), int(vm.SR * 0.35) * 2)

@@ -362,16 +362,17 @@ class Call(pj.Call):
         msg = (f"📞 Bestätigungsanruf mitgehört. Code: {code[:3]}-{code[3:]}" if code else "📞 Bestätigungsanruf mitgehört, aber keinen sicheren Code erkannt.") + (f"\nGehört: „{txt[:220]}“" if txt else "")
         try: notify.text(msg)
         except Exception: pass
-    def _record_message(self, max_s: float = 90, end_quiet_s: float = 3.0, start_s: float = 7.0):
+    def _record_message(self, max_s: float = 90, end_quiet_s: float = 3.0, start_s: float = 10.0):
         """Anrufbeantworter: Nachricht nach dem Ton aufnehmen (Energie-VAD), Ende nach Stille. -> (pcm, Sekunden Sprache)."""
         while not self.port.rx.empty():
             try: self.port.rx.get_nowait()
             except queue.Empty: break
-        floor = 150.0; buf = []; voiced = 0; silent = 0; started = False; t0 = time.time()
+        floor = 150.0; buf = []; voiced = 0; silent = 0; started = False; t0 = time.time(); frames = 0; peak = 0.0
         while self.active and time.time() - t0 < max_s:
             try: fr = self.port.rx.get(timeout=0.5)
             except queue.Empty: continue
             a = np.frombuffer(fr, dtype=np.int16); e = float(np.sqrt(np.mean(a.astype(np.float32) ** 2))) if len(a) else 0
+            frames += 1; peak = max(peak, e)
             if e > max(floor * 3.0, 450): voiced += 1; silent = 0; started = True
             else:
                 silent += 1
@@ -379,6 +380,8 @@ class Call(pj.Call):
             if started: buf.append(fr)
             if not started and time.time() - t0 > start_s: break
             if started and silent >= end_quiet_s * 50: break
+        log.info("Anrufbeantworter-Aufnahme: %.1f s Sprache, %d Rahmen, lautester %.0f, Grundrauschen %.0f, aktiv=%s",
+                 voiced * 0.02, frames, peak, floor, self.active)
         return b"".join(buf), voiced * 0.02
     def guard_speak(self):
         """JARVIS Call Guard: fremde/unbekannte Nummer. Kein ChatGPT. Ist der Anrufbeantworter an (und kein Dauer-Anrufer),
@@ -390,7 +393,7 @@ class Call(pj.Call):
             key = re.sub(r"\D", "", getattr(self, "caller", "") or "anon")[-9:] or "anon"
             from jarvis.core import state as _stv
             prev = (_stv.get("guard_seen", {}) or {}).get(key) or {}
-            pester = time.time() - prev.get("t", 0) < 3600 and prev.get("n", 0) >= 2
+            pester = time.time() - prev.get("t", 0) < 3600 and prev.get("n", 0) >= 2 and not getattr(self, "vm_test", False)
             if VM.enabled() and not pester:
                 self.port.speak(filler_pcm(VM.ANSAGE)); self.wait_speech_done()
                 self.port.speak(VM.beep_pcm()); self.wait_speech_done()
@@ -402,11 +405,11 @@ class Call(pj.Call):
                         text = STT.transcribe_phone(pcm).strip()
                     except Exception as e: log.warning("Anrufbeantworter-STT: %s", type(e).__name__)
                 pcm = b""                                               # Audio wird nicht gespeichert
-                if self.active:
-                    self.port.speak(filler_pcm(VM.DANKE)); self.wait_speech_done(); time.sleep(0.3)
-                if sec >= 0.6:
+                if sec >= 0.6:                                          # zuerst sichern (Anrufer legt oft waehrend des Danke auf)
                     self.vm_entry = VM.save(getattr(self, "caller", ""), text, sec)
                     log.info("Anrufbeantworter: %.1f s Nachricht gespeichert", sec)
+                if self.active:
+                    self.port.speak(filler_pcm(VM.DANKE)); self.wait_speech_done(); time.sleep(0.3)
             else:
                 self.port.speak(filler_pcm(GUARD_TEXT))
                 t0 = time.time()
@@ -555,7 +558,7 @@ class Call(pj.Call):
     def wait_speech_done(self, barge=False):
         """Wartet bis Jarvis ausgesprochen hat. barge=True: Dazwischenreden (laut, 80 ms am Stueck) stoppt die Ausgabe; die Frames bleiben als Satzanfang erhalten."""
         self.barge = []; loud = 0; keep = []
-        while self.port.speaking():
+        while self.port.speaking() and self.active:              # aufgelegt -> Ausgabe laeuft nie leer, nicht ewig warten
             try: fr = self.port.rx.get(timeout=0.04)
             except queue.Empty: continue
             if not barge: continue
@@ -584,6 +587,10 @@ class Acc(pj.Account):
         if len(digits) >= 6 and digits[-9:] in passes and time.time() < float(passes[digits[-9:]]):   # einmal freigegeben -> eine Frage
             passes.pop(digits[-9:], None); _st.put("guard_pass", passes)
             log.info("Gast-Anruf (einmal freigegeben) von %s", caller); c.guest = True; c.caller = caller
+            op = pj.CallOpParam(); op.statusCode = 200; c.answer(op); return
+        from jarvis.phone import voicemail as _vm
+        if _vm.take_test():                                                # Chef testet den Anrufbeantworter (einmalig)
+            log.info("Anrufbeantworter-Test: behandle Anruf wie fremd"); c.guard = True; c.vm_test = True; c.caller = caller if len(digits) >= 6 else ""
             op = pj.CallOpParam(); op.statusCode = 200; c.answer(op); return
         if not ALLOW or len(digits) < 6 or not any(caller.endswith(a[-9:]) for a in ALLOW):       # fremd, unbekannt oder unterdrueckt
             log.warning("Call Guard: fremder Anruf von %s", caller); c.guard = True; c.caller = caller if len(digits) >= 6 else ""
