@@ -45,6 +45,8 @@ public class JarvisTile extends TileService {
         if (s == null) line = "nicht erreichbar";
         else {
             line = "PC " + (s.optBoolean("pc") ? "an" : "aus") + " · " + ("local".equals(s.optString("brain")) ? "Lokal" : "Cloud");
+            int vm = s.optInt("vm_new", 0);
+            if (vm > 0) line += " · 📼 " + vm;
             last = s.optString("last", "");
             urgent = s.optBoolean("urgent");
         }

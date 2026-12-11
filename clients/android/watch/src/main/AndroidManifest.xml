@@ -18,7 +18,7 @@
         <!-- Meldungen/Red Alert: haelt eine Long-Poll-Verbindung zum Server, vibriert -->
         <service android:name=".FeedService" android:exported="false"/>
         <receiver android:name=".BootReceiver" android:exported="true">
-            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
         </receiver>
         <!-- Kachel: Status + Sprechen mit einem Tipp -->
         <service android:name=".JarvisTile" android:exported="true" android:label="Jarvis"

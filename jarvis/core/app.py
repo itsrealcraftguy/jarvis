@@ -1821,7 +1821,10 @@ async def api_watch_tile(request: Request):
     from jarvis.core import watchfeed
     items = watchfeed.since(max(0, watchfeed.last_id() - 1))
     last = items[-1] if items else None
-    return {"pc": bool(CLIENTS.get("pc")), "brain": state.get("brain_mode") or "cloud",
+    try:
+        from jarvis.phone import voicemail as _vmx; vm_new = len([e for e in _vmx.recent(50) if e.get("new")])
+    except Exception: vm_new = 0
+    return {"vm_new": vm_new, "pc": bool(CLIENTS.get("pc")), "brain": state.get("brain_mode") or "cloud",
             "last": (last or {}).get("text", "")[:90], "last_t": (last or {}).get("t", 0), "urgent": bool((last or {}).get("urgent"))}
 
 @app.get("/api/palette")
