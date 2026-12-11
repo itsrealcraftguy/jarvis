@@ -35,7 +35,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | 3 | OmniRoute + Dual-Core (Cloud/Lokal) | 1 | 🔵 Backend fertig; Anbieter-Login durch Chef offen; Animation offen |
 | 4 | Persönlichkeit „Chef“/Sie, Telefon, Mail Center, Benachrichtigungen | 2 | ⚪ |
 | 5 | Coding Supervisor (Codex-Rückfragen, Limits) | 2 | 🟡 |
-| 6 | Multi-Agenten + Mission Control | 2, 3, 5 | 🟡 |
+| 6 | Multi-Agenten + Mission Control | 2, 3, 5 | ✅ |
 | 7 | 3D-Gehirn, Liquid Glass, HUD-Systeme | 2, 6 (echte Daten) | 🟡 |
 | 8 | Computer Use, Vision | 3 | 🟡 |
 | 9 | Web Access, Geräte, Watch-App, Health | 2 | ⚪ |
@@ -71,7 +71,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Funktion | Status | Notiz |
 |---|---|---|
 | 3D-Gehirn, drehbar, Knoten anklickbar/suchbar | 🟢 | `/brain` (three.js), echte Daten aus `brain_graph.py` |
-| Echte Werkzeugaufrufe live | 🟢 | `flows.py`; **neu:** jeder echte ChatGPT-Werkzeugaufruf (MCP + Websuche) als grüner Impuls „Werkzeug: …“ zur passenden Gehirn-Region (`codex_bridge.tool_flow`), Test `test_toolflow.py`; live mit ChatGPT noch zu sehen |
+| Echte Werkzeugaufrufe live | ✅ | `flows.py`; **neu:** jeder echte ChatGPT-Werkzeugaufruf (MCP + Websuche) als grüner Impuls „Werkzeug: …“ zur passenden Gehirn-Region (`codex_bridge.tool_flow`), Test `test_toolflow.py`; live geprüft (2× „Mails suchen“ → Mail-Region) |
 | Memory Explorer (bearbeiten) | ✅ | `/memory` (Liquid Glass, Handy + PC): suchen mit Hervorhebung, Bereiche, ändern, löschen (mit Rückfrage, Schutz vor veralteter Ansicht), neu merken, Zeitleiste 90 Tage. API `/api/memory`, `/api/memory/action` mit Dash-Schlüssel. Link im Kontrollzentrum |
 | Agentenansichten | ✅ | Mission Control → „Agenten“: Plan, je Agent Status (läuft pulsiert), Teilergebnisse, Ergebnis, Abbrechen; live per `/ws/brain` „agent_step“ |
 
@@ -130,7 +130,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 ### 11.–12. Multi-Agenten und Mission Control
 | Funktion | Status | Notiz |
 |---|---|---|
-| Agenten (Coding, Computer, Research, …) | 🟢 | `agents/specialists.py` (6 Agenten, sammeln nur mit eigenen Rechten echte Daten, KI ohne Jarvis-Werkzeuge `ask_guest`), `agents/team.py` (Teamleiter: KI-Plan als JSON, sonst Stichwort-Plan; parallel; Zusammenfassung; Meldung per WhatsApp). Notbetrieb: Agenten ohne Websuche denken auf der PC-GPU. „Agenten: …“, „Mail-Agent: …“, „Welche Agenten?“, „Was machen die Agenten?“, „X-Agent an/aus“, „Brich Agenten-Auftrag 3 ab“. Live geprüft: System-Agent (PC-GPU). Teamlauf mit ChatGPT + Websuche: ab 15:11. Computer-Agent (PC steuern) bewusst nicht – nur über normale Befehle mit Ja |
+| Agenten (Coding, Computer, Research, …) | ✅ | `agents/specialists.py` (6 Agenten, sammeln nur mit eigenen Rechten echte Daten, KI ohne Jarvis-Werkzeuge `ask_guest`), `agents/team.py` (Teamleiter: KI-Plan als JSON, sonst Stichwort-Plan; parallel; Zusammenfassung; Meldung per WhatsApp). Notbetrieb: Agenten ohne Websuche denken auf der PC-GPU. „Agenten: …“, „Mail-Agent: …“, „Welche Agenten?“, „Was machen die Agenten?“, „X-Agent an/aus“, „Brich Agenten-Auftrag 3 ab“. Live geprüft: System-Agent (PC-GPU) und Teamlauf mit ChatGPT (11.12. 15:15: Teamleiter → Mail- + Recherche-Agent parallel, Websuche, Zusammenfassung, Meldung). Ausgabe für WhatsApp ohne Tabellen (`wa_format`). Computer-Agent (PC steuern) bewusst nicht – nur über normale Befehle mit Ja |
 | Mission Control | ✅ | `/mission` (`core/mission.py`, `/api/mission`): Wartet auf Sie (Ja-Rückfragen mit Knöpfen, Codex-Fragen), Blockaden (ChatGPT-/Codex-Limit, Wächter), Aufträge (Abbrechen; Pausieren/Fortsetzen nur wartende – ehrlich), Ihr Zeitplan (Timer/Wecker/Erinnerungen löschen), Hintergrundprozesse mit nächstem Lauf. Abhängigkeiten zwischen Aufträgen: offen (gibt es noch nicht als Konzept) |
 
 ### 13. Arbeits-VM (Arch Linux)
@@ -235,4 +235,5 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 11.12.: Uhr-App verschoben (Uhr-Einrichtung hängt beim Chef ohne Android-Handy). Automatischer Spiel-Fokus ✅.
 - 11.12.: Timeline ✅, Test-Isolation der Daten ✅.
 - 11.12.: Presentation Mode ✅, Test-Altlasten im Chatverlauf bereinigt (Sicherung: `/var/lib/jarvis/sicherung-vor-testbereinigung-20261211-0713`).
-- Als Nächstes: Agenten-Teamlauf mit ChatGPT/Websuche live prüfen (ab 11.12. 15:11).
+- 11.12. 15:15: ChatGPT wieder frei; Agenten-Teamlauf + Werkzeug-Impulse live geprüft ✅.
+- Als Nächstes: Anrufbeantworter-Testanruf (Messwerte), IMAP-Konto (Chef trägt ein), Gehirn per Hand (braucht Kamera-Zustimmung).

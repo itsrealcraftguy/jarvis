@@ -12,12 +12,12 @@ _TASKS: dict = {}
 
 SYS_AGENT = ("Du bist {name} im Team von Jarvis, dem digitalen Butler des Chefs. Deine Aufgabe: {job}. "
              "Arbeite nur mit den Daten unten{web}. Erfinde nichts; fehlt etwas, sag es klar. Antworte auf Deutsch, sachlich, "
-             "höchstens 200 Wörter, ohne Einleitung. Du kannst nichts senden, löschen oder steuern – schlag es höchstens vor.")
+             "höchstens 200 Wörter, ohne Einleitung, keine Tabellen (kurze Spiegelstriche). Du kannst nichts senden, löschen oder steuern – schlag es höchstens vor.")
 SYS_PLAN = ("Du bist der Teamleiter von Jarvis. Verteile den Auftrag auf passende Agenten. Verfügbare Agenten:\n{agents}\n"
             "Antworte NUR mit JSON: {{\"steps\":[{{\"agent\":\"<key>\",\"task\":\"<konkrete Teilaufgabe>\"}}]}}. "
             "1 bis {max} Schritte, nur nötige Agenten, jeder Agent höchstens einmal.")
 SYS_SUM = ("Du bist Jarvis, der digitale Butler. Fasse die Ergebnisse deiner Agenten zu einer Antwort für den Chef zusammen "
-           "(Sie-Form, „Chef“). Erst 1-2 Sätze Fazit, dann das Wichtigste knapp. Widersprüche benennen. Nichts erfinden. Höchstens 250 Wörter.")
+           "(Sie-Form, „Chef“). Erst 1-2 Sätze Fazit, dann das Wichtigste knapp als Spiegelstriche, keine Tabellen. Widersprüche benennen. Nichts erfinden. Höchstens 250 Wörter.")
 
 KEYWORDS = [("mail", r"mail|posteingang|e-?mail|nachricht von"), ("calendar", r"termin|kalender|woche|morgen|frei\b|zeit für"),
             ("system", r"server|pc|dienst|system|warnung|läuft"), ("coding", r"codex|coding|programmier|projekt"),
@@ -166,10 +166,24 @@ async def _run(rid: int, task: str, only: str | None):
         _TASKS.pop(rid, None)
 
 
+def wa_format(md: str) -> str:
+    """Markdown -> WhatsApp: Ueberschriften/**fett** -> *fett*, Tabellen -> Zeilen, Links bleiben."""
+    out = []
+    for line in (md or "").splitlines():
+        if re.fullmatch(r"\s*\|?\s*:?-{2,}.*", line): continue                    # Tabellen-Trennlinie
+        if line.strip().startswith("|"):
+            cells = [c.strip() for c in line.strip().strip("|").split("|") if c.strip()]
+            line = "• " + " – ".join(cells)
+        line = re.sub(r"^#{1,6}\s+(.+)$", r"*\1*", line)
+        line = re.sub(r"\*\*(.+?)\*\*", r"*\1*", line)
+        out.append(line)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
+
+
 def _deliver(rid: int, task: str, final: str | None, err: str = ""):
     import threading
     from jarvis.core import notify
-    txt = (f"🤖 Agenten-Auftrag {rid} fertig, Chef: {task[:80]}\n\n{final[:3300]}" if final
+    txt = (f"🤖 Agenten-Auftrag {rid} fertig, Chef: {task[:80]}\n\n{wa_format(final)[:3300]}" if final
            else f"🤖 Agenten-Auftrag {rid} ist fehlgeschlagen: {err}")
     threading.Thread(target=notify.text, args=(txt,), daemon=True).start()
 

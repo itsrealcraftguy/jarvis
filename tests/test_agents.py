@@ -68,6 +68,10 @@ class RunTest(unittest.TestCase):
                 deliver.assert_called_once()
         asyncio.run(go())
 
+    def test_wa_format(self):
+        md = "### Mails\n| Absender | Betreff |\n|---|---|\n| **A** | Rechnung |\n- **wichtig**: ja"
+        self.assertEqual(team.wa_format(md), "*Mails*\n• Absender – Betreff\n• *A* – Rechnung\n- *wichtig*: ja")
+
     def test_handle_routing(self):
         self.assertIn("Mein Team", team.handle("welche agenten hast du", "Welche Agenten hast du"))
         self.assertIsNone(team.handle("mach das licht an", "Mach das Licht an"))
