@@ -158,7 +158,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Plattformunabhängiges Client-Protokoll | 🟡 | `clients/desktop/protocol.py` (Codex) |
 | Geräte: PC, Android, Echo, WhatsApp, Telegram, Telefon | 🟢 | |
 | Windows-Client | 🟡 | `install.ps1` |
-| Gemeinsame Zwischenablage, Handoff | ⚪ | |
+| Gemeinsame Zwischenablage, Handoff | 🟡 | ✅ „Schick mir die Zwischenablage“ (PC-Text → WhatsApp), „Kopier: …“ (Handy → PC-Zwischenablage, wl-clipboard), ✅ „Schick mir die neueste Datei“ (Downloads inkl. Unterordner, ≤15 MB, als WhatsApp-Dokument). Offen: Bilder in der Zwischenablage, Handoff laufender Gespräche (Gedächtnis ist schon geräteübergreifend) |
 
 ### 18.–20. Web Access, Watch, Health
 | Funktion | Status | Notiz |

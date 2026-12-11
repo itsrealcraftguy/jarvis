@@ -495,7 +495,34 @@ def downloads(a: dict):
     os.makedirs(os.path.dirname(DL_UNDO), exist_ok=True)
     json.dump({"t": time.time(), "moves": moves}, open(DL_UNDO, "w"))
     return {"moved": len(moves), "counts": counts, "stay": left}
-ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]), "codex_resume": codex_resume, "codex_limits": codex_limits, "power": power, "netinfo": netinfo, "boot_os": boot_os, "boot_entries": boot_entries, "activity": activity, "downloads": downloads,
+def clipboard(a: dict):
+    """Gemeinsame Zwischenablage: 'get' liest Text (max. 4000 Zeichen), 'set' legt Text ab (wl-clipboard)."""
+    gui_env()
+    if a.get("cmd") == "set":
+        t = str(a.get("text", ""))[:20000]
+        p = subprocess.Popen(["wl-copy"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        p.communicate(t.encode(), timeout=5)
+        return {"ok": p.returncode == 0, "chars": len(t)}
+    types = sh("wl-paste", "--list-types").stdout.split()
+    if not any(x.startswith("text/") or x in ("UTF8_STRING", "STRING", "TEXT") for x in types):
+        return {"text": "", "kind": "image" if any(x.startswith("image/") for x in types) else "leer"}
+    r = sh("wl-paste", "--no-newline", "--type", "text")
+    return {"text": r.stdout[:4000], "cut": len(r.stdout) > 4000, "kind": "text"}
+def latest_file(a: dict):
+    """Neueste fertige Datei im Download-Ordner (auch in den Kategorie-Unterordnern) als Base64, max. 15 MB."""
+    import base64
+    d = _dl_dir(); best = None
+    for root, dirs, files in os.walk(d):
+        dirs[:] = [x for x in dirs if not x.startswith(".")]
+        for n in files:
+            if n.startswith(".") or n.endswith((".part", ".crdownload", ".download", ".tmp")): continue
+            p_ = os.path.join(root, n)
+            if os.path.isfile(p_) and (best is None or os.path.getmtime(p_) > os.path.getmtime(best)): best = p_
+    if not best: return {"error": "leer"}
+    size = os.path.getsize(best)
+    if size > 15 * 1024 * 1024: return {"error": "zu groß", "name": os.path.basename(best), "size": size}
+    return {"name": os.path.basename(best), "size": size, "b64": base64.b64encode(open(best, "rb").read()).decode()}
+ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]), "codex_resume": codex_resume, "codex_limits": codex_limits, "power": power, "netinfo": netinfo, "boot_os": boot_os, "boot_entries": boot_entries, "activity": activity, "downloads": downloads, "clipboard": clipboard, "latest_file": latest_file,
            "open_url": lambda a: open_url(a["url"]), "screenshot": lambda a: screenshot(a.get("mode", "full")), "volume": lambda a: volume(a.get("pct"), a.get("delta"), a.get("mute")),
            "media": lambda a: media(a["cmd"]), "type": lambda a: type_text(a["text"]), "key": lambda a: key(a["combo"]), "shell_ro": lambda a: run_readonly(a["cmd"])}
 def do(action: str, args: dict):

@@ -939,6 +939,24 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None,
                 await _answer("spiel lofi beats zum lernen", "pc"); music = " Lofi läuft am PC."
             except Exception: pass
         return f"Lernmodus an{': ' + subj if subj else ''}, {mins} Minuten. Handy weg, ich sag Bescheid, wenn Pause ist.{music}"
+    if isinstance(r, tuple) and r[0] in ("clip", "pcfile"):
+        if not CLIENTS.get("pc"): return "Ihr PC ist gerade nicht verbunden, Chef."
+        from jarvis.integrations import whatsapp as _wa
+        if r[0] == "clip" and r[1] == "set":
+            res = await pc_call("clipboard", {"cmd": "set", "text": r[2]}, timeout=10)
+            return "Liegt in der Zwischenablage am PC, Chef." if (res.get("result") or {}).get("ok") else "Die Zwischenablage am PC hat nicht mitgespielt, Chef."
+        if r[0] == "clip":
+            res = await pc_call("clipboard", {"cmd": "get"}, timeout=10); x = res.get("result") or {}
+            if not x.get("text"): return "Die Zwischenablage am PC ist leer, Chef." if x.get("kind") != "image" else "In der Zwischenablage am PC liegt ein Bild, Chef. Texte kann ich schicken, Bilder noch nicht."
+            msg = "📋 Zwischenablage vom PC:\n" + x["text"] + ("\n… (gekürzt)" if x.get("cut") else "")
+            if device in ("whatsapp", "telegram"): return msg
+            await asyncio.to_thread(notify.text, msg, urgent=True); return "Hab ich Ihnen aufs Handy geschickt, Chef."
+        res = await pc_call("latest_file", {}, timeout=90); x = res.get("result") or {}
+        if x.get("error") == "zu groß": return f"Die neueste Datei („{x.get('name')}“, {x['size'] // 1048576} MB) ist zu groß für WhatsApp, Chef."
+        if not x.get("b64"): return "In Ihren Downloads finde ich gerade keine fertige Datei, Chef."
+        import base64
+        ok = await asyncio.to_thread(_wa.bot_document, base64.b64decode(x["b64"]), x["name"])
+        return f"Unterwegs: „{x['name']}“ ({max(1, x['size'] // 1024)} KB) kommt per WhatsApp, Chef." if ok else "WhatsApp hat die Datei nicht angenommen, Chef."
     if isinstance(r, tuple) and r[0] == "downloads":
         from jarvis.core import confirm
         if not CLIENTS.get("pc"): return "Ihr PC ist gerade nicht verbunden, Chef."

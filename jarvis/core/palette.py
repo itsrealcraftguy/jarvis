@@ -42,6 +42,8 @@ C = [
     ("Was machst du gerade?", "Jarvis", "was machst du gerade", False), ("Auftrag im Hintergrund …", "Jarvis", "auftrag: ", True),
     ("Heute Nacht erledigen …", "Jarvis", "heute nacht: ", True), ("Not-Aus", "Jarvis", "not-aus", False),
     ("Codex-Antwort …", "Coding", "codex: ", True),
+    ("Zwischenablage aufs Handy", "PC", "schick mir die zwischenablage", False), ("In PC-Zwischenablage …", "PC", "kopier: ", True),
+    ("Neueste Download-Datei schicken", "PC", "schick mir die neueste datei", False),
     ("Downloads aufräumen", "PC", "räum meine downloads auf", False), ("Downloads rückgängig", "PC", "downloads rückgängig", False),
 ]
 PAGES = [("Mission Control", "/mission"), ("Zeitleiste", "/timeline"), ("Präsentation", "/present"), ("Kontrollzentrum", "/control"), ("Gedächtnis", "/memory"), ("Geräte-Radar", "/radar"), ("Gehirn", "/brain"), ("HUD", "/hud"), ("App", "/app")]
