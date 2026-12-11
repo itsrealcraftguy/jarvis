@@ -173,7 +173,7 @@ class Call(pj.Call):
             if mi.type == pj.PJMEDIA_TYPE_AUDIO and mi.status == pj.PJSUA_CALL_MEDIA_ACTIVE:
                 if self.port is None: self.port = Port()
                 am = pj.AudioMedia.typecastFromMedia(self.getMedia(i))
-                if self.message_pcm is not None or getattr(self, "guard", False): self.port.startTransmit(am)
+                if getattr(self, "guard", False): self.port.startTransmit(am)
                 else: am.startTransmit(self.port); self.port.startTransmit(am)
     def hang(self):
         try: p = pj.CallOpParam(); self.hangup(p)
@@ -183,11 +183,61 @@ class Call(pj.Call):
             ep.libRegisterThread("ring-timeout")
             if self.isActive() and not self.ringing_done.is_set():
                 self.hang()
+    def screen(self, language: str = "de", max_wait: float = 2.4, cap_s: float = 7.0):
+        """Ausgehender Anruf: erst zuhoeren, bevor Jarvis spricht. -> ("mailbox"|"human", text).
+        Stille oder kurzes "Hallo?" = Mensch; lange Ansage mit Mailbox-Saetzen oder Piepton = Mailbox."""
+        from jarvis.phone import mailbox as MB
+        if self.port is None: return "human", ""
+        det = MB.BeepDetector(); floor = 150.0; buf = []; voiced = 0; silent = 0; started = False; beep = False; t0 = time.time()
+        while self.active:
+            try: fr = self.port.rx.get(timeout=0.3)
+            except queue.Empty:
+                if not started and time.time() - t0 > max_wait: break
+                continue
+            if det.feed(fr): beep = True; break
+            e = MB.rms(fr)
+            if e > max(floor * 3.0, 450): voiced += 1; silent = 0; started = True
+            else:
+                silent += 1
+                if not started: floor = 0.98 * floor + 0.02 * e
+            if started: buf.append(fr)
+            if not started and time.time() - t0 > max_wait: break
+            if started and silent >= 35 and voiced >= 5: break           # 0,7 s Pause = Satzende
+            if started and len(buf) >= 50 * cap_s: break
+        speech = voiced * 0.02; text = ""
+        if buf and speech >= 1.6 and not beep:                            # kurzes "Hallo?" nicht erst transkribieren
+            try:
+                from jarvis.voice import stt as STT
+                if language == "de": text = STT.transcribe_phone(b"".join(buf)).strip()
+                else:
+                    audio = np.frombuffer(b"".join(buf), dtype=np.int16).astype(np.float32) / 32768.0
+                    segs, _ = STT.model("small").transcribe(audio, language=language, beam_size=1, vad_filter=True, condition_on_previous_text=False)
+                    text = " ".join(x.text.strip() for x in segs)
+            except Exception as e: log.warning("Abheben-STT: %s", type(e).__name__)
+        kind = MB.classify(speech, text, beep)
+        log.info("Abheben geprueft: %s (%.1f s Sprache, Piepton=%s) %r", kind, speech, beep, text[:90])
+        return kind, text
+    def leave_voicemail(self, pcm: bytes):
+        """Mailbox erkannt: auf den Piepton (oder Stille nach der Ansage) warten, Nachricht aufsprechen, auflegen."""
+        from jarvis.phone import mailbox as MB
+        def nxt(t):
+            try: return self.port.rx.get(timeout=t)
+            except queue.Empty: return None
+        how = MB.wait_ready(nxt, lambda: self.active)
+        log.info("Mailbox: bereit zum Aufsprechen (%s)", how)
+        if not self.active: return
+        time.sleep(0.3); self.port.speak(pcm)
+        deadline = time.monotonic() + len(pcm) / (SR * 2) + 3
+        while self.active and self.port.speaking() and time.monotonic() < deadline: time.sleep(0.05)
+        time.sleep(0.5); self.hang()
     def play_phone_message(self):
         try:
             if self.port is None or not self.active:
                 return
-            time.sleep(0.8)
+            kind, _ = self.screen()
+            if kind == "mailbox":
+                self.leave_voicemail(self.message_pcm); return
+            while not self.port.rx.empty(): self.port.rx.get_nowait()
             self.port.speak(self.message_pcm)
             deadline = time.monotonic() + len(self.message_pcm) / (SR * 2) + 2
             while self.active and self.port.speaking() and time.monotonic() < deadline:
@@ -218,6 +268,10 @@ class Call(pj.Call):
 
         try:
             if self.port and self.active:
+                kind, said = self.screen(language=language)
+                if kind == "mailbox":
+                    self.business._report("Beim Betrieb lief nur eine Ansage bzw. Mailbox" + (f" („{said[:120]}“)" if said else "") + ". Ich habe nichts hinterlassen und aufgelegt.")
+                    return
                 self.port.listen = False
                 with self.port.rx.mutex:
                     self.port.rx.queue.clear()
@@ -415,7 +469,11 @@ class Call(pj.Call):
         try:
             t1 = time.time()                                  # erst sprechen, wenn der Audiopfad zum Anrufer steht (eingehende Pakete) + Puffer
             while self.port.rx.qsize() < 5 and time.time() - t1 < 3: time.sleep(0.05)
-            time.sleep(1.5 if not self.greeting else 1.8)
+            if self.greeting:                                  # ausgehend: erst hoeren, wer rangeht
+                kind, _ = self.screen()
+                if kind == "mailbox":
+                    self.leave_voicemail(say_pcm("Hier ist Jarvis. " + self.greeting)); return
+            else: time.sleep(1.5)
             while not self.port.rx.empty(): self.port.rx.get_nowait()
             self.port.speak(say_pcm(self.greeting or self.inbound_greeting())); self.wait_speech_done()
             if self.hangup_after: time.sleep(0.5); self.hang(); return
@@ -435,6 +493,10 @@ class Call(pj.Call):
                     pcm = b"".join(buf); buf = []; voiced = 0; silent = 0; started = False
                     text = stt(pcm); log.info("Anrufer sagt %r", text)
                     if not text.strip(): continue
+                    if self.greeting and time.time() - t0 < 40:
+                        from jarvis.phone import mailbox as MB
+                        if MB.is_mailbox(text):                # doch die Mailbox (z. B. kurze Begruessung, dann Ansage)
+                            log.info("Mailbox im Gespraech erkannt"); self.leave_voicemail(say_pcm("Hier ist Jarvis. " + self.greeting)); return
                     if re.search(r"(tschüss|auflegen|das war'?s|bis später|danke jarvis|ende)", text.lower()):
                         self.port.speak(say_pcm("Bis später, Chef.")); self.wait_speech_done(); time.sleep(0.4); self.hang(); return
                     q = quick_reply(text)

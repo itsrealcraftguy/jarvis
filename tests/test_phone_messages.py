@@ -97,9 +97,18 @@ class SipMessageTests(unittest.TestCase):
             self.assertEqual(self.sip._start_phone_message("papa", MESSAGE), "busy")
             dial.return_value.makeCall.assert_called_once()
 
+    def test_message_on_mailbox_waits_for_beep(self):
+        call = Mock(active=True, port=Mock(), ringing_done=Mock(), message_pcm=b"pcm")
+        call.screen.return_value = ("mailbox", "Sprechen Sie nach dem Signalton")
+        with patch.object(self.sip.time, "sleep"):
+            self.sip.Call.play_phone_message(call)
+        call.leave_voicemail.assert_called_once_with(b"pcm")
+        call.port.speak.assert_not_called()
+
     def test_message_reaches_port_and_hangs_up_without_owner_routing(self):
         call = Mock(active=True, port=Mock(), ringing_done=Mock(), message_pcm=b"pcm")
         call.port.speaking.return_value = False
+        call.screen.return_value = ("human", "Hallo?")
         with patch.object(self.sip, "CALLS", [call]), patch.object(self.sip.time, "sleep"):
             self.assertIsNone(self.sip._owner_call())
             self.sip.Call.play_phone_message(call)
