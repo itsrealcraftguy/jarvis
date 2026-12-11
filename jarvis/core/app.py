@@ -1278,8 +1278,15 @@ async def _owner_answer(text: str, device: str, on_sentence=None, on_tool=None, 
     except Exception: ed = None
     if ed:
         flows.emit(reg, src, ed, "out"); return ed
-    _t0 = time.time(); out = await _answer(text, device, on_sentence, on_tool, reply_to=reply_to); _t1 = time.time()
+    from jarvis.brain import codex_bridge as _cb
+    _tools = []; _tok = _cb.TOOLS.set(_tools)
+    try: _t0 = time.time(); out = await _answer(text, device, on_sentence, on_tool, reply_to=reply_to); _t1 = time.time()
+    finally: _cb.TOOLS.reset(_tok)
     used_chatgpt = proactive.stats().get("ai", 0) > c0
+    if out and used_chatgpt:                                   # nie "erledigt" ohne passenden Werkzeugaufruf
+        from jarvis.core import honesty
+        _h = honesty.check(out, _tools)
+        if _h: log.warning("Behauptung ohne Werkzeug (%s): %r", _tools, out[:120]); out += _h
     if out and not used_chatgpt and (reg in ("r:kalender", "r:schule") or NAT.get()) and not re.match(r"(Eingetragen|Erledigt|Gelöscht|Notiert|Timer|Alles klar|Soll ich)", out):
         out = await naturalize(text, out, device, on_sentence)
         log.info("Zeit %s: Fakten %.2fs, Formulieren %.2fs", device, _t1 - _t0, time.time() - _t1)

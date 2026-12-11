@@ -54,7 +54,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Widersprüche erkennen | ✅ | beim Merken: ≥60 % gleiche Wörter im selben Bereich, aber andere Angabe → alter Eintrag wird ersetzt und genannt (bleibt in git) |
 | Ungenaue Befehle verstehen | 🟡 | Tippfehler-Korrektur, unscharfe Terminsuche |
 | Langzeitaufträge / Hintergrund | 🟢 | `tasks.py`: Warteschlange, max. 2 parallel, Fortsetzen nach Neustart |
-| Nie „erledigt“ ohne Erfolg | 🟡 | Systemprompt-Regel; PC-Programme öffnen prüft echt; Rest nicht systematisch |
+| Nie „erledigt“ ohne Erfolg | 🟢 | Systemprompt-Regel; PC-Programme öffnen prüft echt; **neu:** `core/honesty.py` – behauptet eine ChatGPT-Antwort „Ich habe … eingetragen/gesendet/geöffnet/geschaltet/gelöscht“ ohne passenden Werkzeugaufruf in diesem Zug (`codex_bridge.TOOLS`), hängt Jarvis einen ehrlichen Hinweis an + Log-Warnung. Tests `test_honesty.py` |
 | Spezialisierte Agenten | 🟢 | `jarvis/agents/`: Recherche, Gedächtnis, Mail, Kalender, System, Coding – siehe Stufe 11–12 |
 
 ### 3. OmniRoute und Dual-Core
@@ -71,7 +71,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Funktion | Status | Notiz |
 |---|---|---|
 | 3D-Gehirn, drehbar, Knoten anklickbar/suchbar | 🟢 | `/brain` (three.js), echte Daten aus `brain_graph.py` |
-| Echte Werkzeugaufrufe live | 🟡 | `flows.py` (Datenflüsse); Werkzeugaufrufe noch nicht durchgängig |
+| Echte Werkzeugaufrufe live | 🟢 | `flows.py`; **neu:** jeder echte ChatGPT-Werkzeugaufruf (MCP + Websuche) als grüner Impuls „Werkzeug: …“ zur passenden Gehirn-Region (`codex_bridge.tool_flow`), Test `test_toolflow.py`; live mit ChatGPT noch zu sehen |
 | Memory Explorer (bearbeiten) | ✅ | `/memory` (Liquid Glass, Handy + PC): suchen mit Hervorhebung, Bereiche, ändern, löschen (mit Rückfrage, Schutz vor veralteter Ansicht), neu merken, Zeitleiste 90 Tage. API `/api/memory`, `/api/memory/action` mit Dash-Schlüssel. Link im Kontrollzentrum |
 | Agentenansichten | ✅ | Mission Control → „Agenten“: Plan, je Agent Status (läuft pulsiert), Teilergebnisse, Ergebnis, Abbrechen; live per `/ws/brain` „agent_step“ |
 
@@ -220,6 +220,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: Mission Control ✅.
 - 10.12.: Web Access (Heimnetz) ✅.
 - 11.12.: Web Access von unterwegs ✅ (Tunnel nur bei Bedarf).
+- 11.12.: Werkzeugaufrufe live im Gehirn, Ehrlichkeits-Prüfung („nie erledigt ohne Erfolg“) 🟢.
 - 11.12.: Flugüberwachung ✅.
 - 11.12.: Multi-Agenten (6 Spezial-Agenten, Teamleiter, Rechte, Mission-Control-Ansicht) 🟢; Uhr im Geräte-Radar echt.
 - 11.12.: Denk-Anzeige (Modell, Zeit, Tokens/s) ✅.

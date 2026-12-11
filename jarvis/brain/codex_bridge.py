@@ -1,5 +1,6 @@
 """ChatGPT per Codex App Server, mit dem ChatGPT-Login des Jarvis-Dienstes."""
 import asyncio
+import contextvars
 import json
 import os
 import re
@@ -308,11 +309,19 @@ async def _read_turn(server, on_sentence, on_tool):
                                  if not ABBREVIATION.search(pending[:m.end()])), None):
                 await on_sentence(pending[:match.end()].strip())
                 pending = pending[match.end():].lstrip()
-        elif method == "item/started" and item_type in ("mcpToolCall", "webSearch") and on_tool:
+        elif method == "item/started" and item_type in ("mcpToolCall", "webSearch"):
             try:
-                await on_tool(item.get("tool", "WebSearch"))
+                from jarvis.core import flows
+                dst, label = tool_flow(item); flows.emit("r:ich", dst, label, "tool")       # live im 3D-Gehirn
             except Exception:
                 pass
+            _used = TOOLS.get()
+            if _used is not None: _used.append(str(item.get("tool") or item_type))
+            if on_tool:
+                try:
+                    await on_tool(item.get("tool", "WebSearch"))
+                except Exception:
+                    pass
         elif method == "item/completed" and item_type == "agentMessage" and item.get("phase") in (None, "final_answer"):
             final = item["text"].strip()
             if on_sentence:
@@ -325,6 +334,28 @@ async def _read_turn(server, on_sentence, on_tool):
             if final:
                 return final
             raise RuntimeError("ChatGPT hat keine Antwort geliefert.")
+
+
+TOOLS = contextvars.ContextVar("jarvis_tools", default=None)      # Werkzeuge dieses Zugs (fuer core/honesty.py)
+TOOL_REGION = [("kalender", "r:kalender"), ("stundenplan", "r:schule"), ("proben", "r:schule"), ("hausaufgaben", "r:schule"),
+               ("gmail", "r:mails"), ("whatsapp", "y:WhatsApp"), ("pc_", "y:PC"), ("musik", "r:ich"), ("jarvis_befehl", "r:zuhause"),
+               ("websearch", "y:Web"), ("web_search", "y:Web")]
+TOOL_LABEL = {"kalender_termine": "Kalender lesen", "kalender_eintragen": "Termin eintragen", "stundenplan": "Stundenplan", "proben_und_tests": "Proben/Tests",
+              "hausaufgaben": "Hausaufgaben", "gmail_suchen": "Mails suchen", "gmail_lesen": "Mail lesen", "gmail_entwurf": "Mail-Entwurf",
+              "whatsapp_vorschlagen": "WhatsApp vorschlagen", "whatsapp_sprachnachricht_vorschlagen": "Sprachnachricht vorschlagen",
+              "jarvis_befehl": "Jarvis-Befehl", "pc_status": "PC-Status", "pc_bildschirm": "PC-Bildschirm ansehen", "pc_klicken": "PC klicken",
+              "pc_tippen": "PC tippen", "pc_taste": "PC-Taste", "pc_scrollen": "PC scrollen", "pc_oeffnen": "PC öffnen",
+              "musik_verlauf": "Musikverlauf", "musik_jetzt": "Läuft gerade", "WebSearch": "Websuche"}
+
+
+def tool_flow(item: dict) -> tuple[str, str]:
+    """Echter Werkzeugaufruf -> (Ziel im Gehirn, Beschriftung). Fuer die Live-Impulse auf /brain."""
+    name = str(item.get("tool") or ("WebSearch" if item.get("type") == "webSearch" else "?"))
+    low = name.lower()
+    dst = next((r for k, r in TOOL_REGION if k in low), "y:Werkzeug")
+    label = TOOL_LABEL.get(name, name)
+    q = (item.get("query") or (item.get("arguments") or {}).get("suche") if isinstance(item.get("arguments"), dict) else item.get("query")) or ""
+    return dst, ("Werkzeug: " + label + (f" „{str(q)[:60]}“" if q else ""))
 
 
 def _with_context(prompt, context):

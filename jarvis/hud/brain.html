@@ -282,7 +282,7 @@ let nextZap=0,nextBig=0;
 
 
 /* ---------- Lichtstroeme: echte Ereignisse von Jarvis ---------- */
-const KCOL={in:0x5fd0ff,out:0xffffff,think:0xff6fb8,learn:0xffd36f}, KCSS={in:"#5fd0ff",out:"#ffe6f4",think:"#ff6fb8",learn:"#ffd36f"}, KNAME={in:"rein",out:"raus",think:"denkt",learn:"gelernt"};
+const KCOL={in:0x5fd0ff,out:0xffffff,think:0xff6fb8,learn:0xffd36f,tool:0x7dffb0}, KCSS={in:"#5fd0ff",out:"#ffe6f4",think:"#ff6fb8",learn:"#ffd36f",tool:"#7dffb0"}, KNAME={in:"rein",out:"raus",think:"denkt",learn:"gelernt",tool:"Werkzeug"};
 const FLOWS=[]; const TRAIL=28;
 function nodeOrHub(id){ if(nodes.has(id)&&visible(id)) return nodes.get(id); const n=nodes.get(id); if(n) return nodes.get("r:"+n.d.region); const r=id.startsWith("y:")?"r:system":id; return nodes.get(r)||nodes.get("r:ich") }
 function flowPath(a,b){ const A=nodeOrHub(a),B=nodeOrHub(b),C=nodes.get("r:ich"); if(!A||!B) return null; const pts=[A.pos.clone()];
