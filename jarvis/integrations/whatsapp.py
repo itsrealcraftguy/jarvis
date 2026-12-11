@@ -261,6 +261,9 @@ def bot_image(jpg: bytes, caption: str = "", to: str | None = None) -> bool:
     except Exception: return False
 def bot_text(text: str, to: str | None = None) -> bool:
     try:
+        from jarvis.core.waformat import wa; text = wa(text)       # **fett**/Tabellen -> WhatsApp-Format
+    except Exception: pass
+    try:
         response = httpx.post(BOT + "/send", json={"to": to or owner(), "text": text}, headers=_h(), timeout=30)
     except httpx.HTTPError:
         return False

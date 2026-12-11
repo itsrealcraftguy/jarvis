@@ -326,6 +326,7 @@ async def warmup():
     scheduler.sched.add_job(_wa_watch_job, "interval", minutes=5, id="wawatch", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_activity_job, "interval", minutes=2, id="activity", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_flights_job, "interval", minutes=3, id="flights", replace_existing=True, max_instances=1, coalesce=True)
+    scheduler.sched.add_job(_codex_pending_job, "interval", minutes=2, id="codexpending", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_chatplans_job, "cron", hour="12,19", minute=30, id="chatplans", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_coding_limit_job, "interval", minutes=5, id="codinglimit", replace_existing=True, max_instances=1, coalesce=True)
     from jarvis.core import brain_graph, flows; brain_graph.warm(); flows.LOOP = asyncio.get_running_loop()
@@ -644,7 +645,35 @@ async def codex_answer(n, text: str) -> str:
         return f"Alles klar, Chef. Antwort übermittelt, Codex arbeitet im Projekt {q['project']} weiter."
     if isinstance(r, dict) and r.get("error") == "limit":
         return f"Codex hängt gerade im Nutzungslimit, Chef. Ihre Antwort für {q['project']} ist nicht durchgegangen. Ich melde mich, sobald es wieder geht."
-    return f"Die Antwort ist bei Codex ({q['project']}) nicht angekommen, Chef. Codex hat keinen neuen Arbeitsschritt begonnen."
+    if isinstance(r, dict) and r.get("error") == "app_open":           # Sitzung ist in der Codex-App offen -> merken, spaeter nachliefern
+        P = [p for p in (state.get("codex_pending") or []) if p.get("n") != q["n"]]
+        P.append({"n": q["n"], "session": q["session"], "cwd": q["cwd"], "text": answer, "project": q["project"], "t": time.time()})
+        state.put("codex_pending", P)
+        return (f"Die Codex-Sitzung {q['project']} ist gerade in der Codex-App auf Ihrem PC geöffnet, Chef – solange die App sie hält, "
+                f"darf ich nicht hineinschreiben. Antworten Sie dort direkt, oder schließen Sie die Sitzung bzw. die App: "
+                f"Ich versuche es eine Stunde lang alle 2 Minuten und liefere „{text[:60]}“ dann selbst nach.")
+    why = (r or {}).get("error", "") if isinstance(r, dict) else str(res.get("error", ""))[:80]
+    return f"Die Antwort ist bei Codex ({q['project']}) nicht angekommen, Chef" + (f" ({why})" if why else "") + ". Codex hat keinen neuen Arbeitsschritt begonnen."
+
+async def _codex_pending_job():
+    """Antworten an Codex, die wegen offener Codex-App nicht durchgingen: alle 2 Min erneut, hoechstens 1 Stunde."""
+    P = state.get("codex_pending") or []
+    if not P or not CLIENTS.get("pc"): return
+    from jarvis.integrations import coding
+    keep = []
+    for p in P:
+        if time.time() - float(p["t"]) > 3600:
+            await asyncio.to_thread(notify.text, f"⌛ Ihre Antwort an Codex ({p['project']}) konnte ich eine Stunde lang nicht zustellen – die Sitzung war in der Codex-App offen. Bitte dort antworten.")
+            continue
+        res = await pc_call("codex_resume", {"session": p["session"], "cwd": p["cwd"], "text": p["text"]}, timeout=70)
+        r = res.get("result") if res.get("ok") else {}
+        if isinstance(r, dict) and r.get("started"):
+            coding.mark(p["n"], "beantwortet")
+            await asyncio.to_thread(notify.text, f"✅ Ihre Antwort an Codex ({p['project']}) ist jetzt angekommen, Codex arbeitet weiter.")
+        elif isinstance(r, dict) and r.get("error") in ("app_open", "limit"): keep.append(p)
+        else:
+            await asyncio.to_thread(notify.text, f"Ihre Antwort an Codex ({p['project']}) ging nicht durch ({(r or {}).get('error', 'unbekannt') if isinstance(r, dict) else 'PC'}). Bitte in der App antworten.")
+    state.put("codex_pending", keep)
 
 async def _coding_limit_job():
     """Nach der echten Ruecksetzzeit: Status pruefen, erst dann 'Bitte weiterarbeiten', Fortsetzung pruefen, dann melden."""
@@ -663,7 +692,7 @@ async def _coding_limit_job():
         if not sess.get("session"): continue
         rr = await pc_call("codex_resume", {"session": sess["session"], "cwd": sess.get("cwd", ""), "text": "Bitte weiterarbeiten."}, timeout=70)
         x = rr.get("result") if rr.get("ok") else {}
-        (ok if isinstance(x, dict) and x.get("started") else bad).append(sess.get("project", "?"))
+        (ok if isinstance(x, dict) and x.get("started") else bad).append(sess.get("project", "?") + (" (in der Codex-App offen)" if isinstance(x, dict) and x.get("error") == "app_open" else ""))
     coding.limit_update(done=True)
     if ok or bad:
         msg = ("▶️ Das Codex-Limit ist vorbei, ChatGPT hat es bestätigt." + (f" Codex arbeitet wieder: {', '.join(ok)}." if ok else "")

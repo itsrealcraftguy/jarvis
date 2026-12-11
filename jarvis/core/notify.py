@@ -12,6 +12,9 @@ def _bot_on() -> bool:
     except Exception: return False
 def text(msg: str, *, urgent: bool = False):
     from jarvis.core import focus
+    try:
+        from jarvis.core.waformat import wa; msg = wa(msg)        # **fett**/Tabellen -> WhatsApp-Format
+    except Exception: pass
     if not urgent and focus.defer(msg):
         return True
     try:

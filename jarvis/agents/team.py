@@ -183,7 +183,7 @@ def wa_format(md: str) -> str:
 def _deliver(rid: int, task: str, final: str | None, err: str = ""):
     import threading
     from jarvis.core import notify
-    txt = (f"🤖 Agenten-Auftrag {rid} fertig, Chef: {task[:80]}\n\n{wa_format(final)[:3300]}" if final
+    txt = (f"🤖 Agenten-Auftrag {rid} fertig, Chef: {task[:80]}\n\n{final[:3300]}" if final
            else f"🤖 Agenten-Auftrag {rid} ist fehlgeschlagen: {err}")
     threading.Thread(target=notify.text, args=(txt,), daemon=True).start()
 

@@ -320,10 +320,18 @@ def codex_resume(a: dict):
     roll = _rollout(session); before = os.path.getsize(roll) if roll else 0
     log = os.path.expanduser(f"~/.cache/jarvis/codex-resume-{session[:8]}.log"); os.makedirs(os.path.dirname(log), exist_ok=True)
     cmd = [CODEX_BIN, "exec", "resume", "--skip-git-repo-check", "-c", 'sandbox_mode="workspace-write"', "-c", 'approval_policy="never"', session, text]
+    log_before = os.path.getsize(log) if os.path.exists(log) else 0
     with open(log, "ab") as fh:
-        subprocess.Popen(cmd, cwd=cwd, env=_codex_env(), stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
+        proc = subprocess.Popen(cmd, cwd=cwd, env=_codex_env(), stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT, start_new_session=True)
     for _ in range(45):                               # bis zu 45 s auf einen neuen Turn in der Sitzungsdatei warten
         time.sleep(1)
+        if proc.poll() is not None and proc.returncode != 0:          # sofort gescheitert: Grund aus dem Log
+            try:
+                with open(log, encoding="utf-8", errors="replace") as fh: fh.seek(log_before); out = fh.read()
+            except OSError: out = ""
+            if "active writer" in out: return {"started": False, "error": "app_open"}     # Sitzung ist in der Codex-App offen
+            if "usage" in out.lower() and "limit" in out.lower(): return {"started": False, "error": "limit"}
+            return {"started": False, "error": "codex_fehler", "log": out[-300:]}
         roll = roll or _rollout(session)
         if roll and os.path.getsize(roll) > before:
             with open(roll, encoding="utf-8", errors="replace") as fh:
