@@ -48,7 +48,7 @@ class CoreView extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
-        float w = getWidth(), h = getHeight(), cx = w / 2f, cy = h / 2f, R = Math.min(w, h) * 0.30f;
+        float w = getWidth(), h = getHeight(), cx = w / 2f, cy = h / 2f, R = Math.min(w, h) * 0.24f;
         float t = (System.currentTimeMillis() - t0) / 1000f;
         shown += (level - shown) * 0.25f;
         float pulse;
@@ -70,7 +70,7 @@ class CoreView extends View {
         // drei Ringsegmente, die je nach Zustand unterschiedlich schnell kreisen
         float speed = mode == THINK ? 220 : mode == LISTEN ? 90 : mode == SPEAK ? 120 : 25;
         for (int i = 0; i < 3; i++) {
-            float rad = R * (1.35f + i * 0.17f);
+            float rad = R * (1.30f + i * 0.20f);
             r.set(cx - rad, cy - rad, cx + rad, cy + rad);
             ring.setColor(col); ring.setAlpha(220 - i * 60); ring.setStrokeWidth(4 - i);
             float start = (t * speed * (i % 2 == 0 ? 1 : -1) + i * 40) % 360;

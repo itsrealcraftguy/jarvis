@@ -65,11 +65,10 @@ public class WatchActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        int pad = dp(26);
-        col.setPadding(pad, dp(6), pad, dp(40));
+        col.setPadding(0, 0, 0, dp(40));
 
         core = new CoreView(this);
-        int size = getResources().getDisplayMetrics().widthPixels - dp(40);
+        int size = getResources().getDisplayMetrics().widthPixels;
         col.addView(core, new LinearLayout.LayoutParams(size, size));
         core.setOnClickListener(v -> runSelected());
         core.setOnLongClickListener(v -> { sel = 0; showSel(); runSelected(); return true; });
@@ -93,7 +92,7 @@ public class WatchActivity extends Activity {
         t.setTextColor(color);
         t.setTextSize(sp);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(0, dp(4), 0, 0);
+        t.setPadding(dp(30), dp(4), dp(30), 0);
         return t;
     }
 
@@ -102,8 +101,12 @@ public class WatchActivity extends Activity {
     private void showSel() { core.setLabel(busy || recording ? "" : ACTIONS[sel][0]); }
 
     /** Luenette (Galaxy Watch) bzw. Krone: Aktion weiterschalten. */
-    @Override public boolean onGenericMotionEvent(MotionEvent e) {
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {   // vor der ScrollView abfangen
         if (e.getAction() == MotionEvent.ACTION_SCROLL && e.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)) {
+            if (scroll.getScrollY() > 0) {                       // Antwort gerade gescrollt -> Luenette scrollt den Text
+                scroll.smoothScrollBy(0, Math.round(-e.getAxisValue(MotionEvent.AXIS_SCROLL) * dp(48)));
+                return true;
+            }
             rotAcc += -e.getAxisValue(MotionEvent.AXIS_SCROLL);
             if (Math.abs(rotAcc) >= 1f) {
                 int step = rotAcc > 0 ? 1 : -1;
@@ -116,7 +119,7 @@ public class WatchActivity extends Activity {
             }
             return true;
         }
-        return super.onGenericMotionEvent(e);
+        return super.dispatchGenericMotionEvent(e);
     }
 
     private void runSelected() {
