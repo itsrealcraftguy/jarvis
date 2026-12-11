@@ -91,7 +91,13 @@ async def mail_watch():
     from jarvis.integrations import google
     seen = set(state.get("mail_seen", []))
     try: ms = await asyncio.to_thread(lambda: google.unread_overview(10))
-    except Exception: return
+    except Exception: ms = []
+    try:                                                     # weitere Konten (IMAP, nur lesen)
+        from jarvis.integrations import imapmail
+        if imapmail.accounts():
+            ms = list(ms) + [{"from": f"{x['from']} ({x['account']})", "subject": x["subject"]} for x in await asyncio.to_thread(imapmail.all_unread, 10) if "error" not in x]
+    except Exception: pass
+    if not ms: return
     IMPORTANT = re.compile(r"dringend|wichtig|sicherheit|gesperrt|zahlung|mahnung|frist|abgelehnt|zugriff|verifizier|schule|elternbrief|elternabend|klassenlehrer|edupage|ausfall|vertretung", re.I)
     SCHOOL = re.compile(r"schule|elternbrief|klassenlehrer|edupage|ausfall|vertretung|dringend", re.I)
     first = not seen

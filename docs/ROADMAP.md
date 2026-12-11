@@ -174,7 +174,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 |---|---|---|
 | Gmail lesen/Entwurf/senden mit Ja | 🟢 | |
 | Wirklich sortieren (Labels, Archiv, Rückgängig) | 🟡 | `integrations/mailcenter.py`: lokale Regeln ohne KI (Wichtig, Schule, Rechnungen, Bestellungen, Konten, Newsletter, Verdacht), 30 Tage/bis 300 Mails, Vorschau → „Ja“ → Labels „Jarvis/…“ + Archiv (nur gelesene Newsletter >7 Tage), Rückgängig-Protokoll, Phishing-Heuristik (nie archivieren), Newsletter-Übersicht (Abmelden macht der Chef). Live-Vorschau geprüft (16 Mails, 4,5 s). **Blockiert:** Ausführen braucht `gmail.modify` → Chef: „Google neu anmelden“ am PC (Scope ist im Login ergänzt) |
-| Mehrere Konten, IMAP (GMX, Web.de, Outlook) | ⚪ | Zugangsdaten trägt der Chef selbst ein |
+| Mehrere Konten, IMAP (GMX, Web.de, Outlook) | 🟡 | `integrations/imapmail.py` (nur lesen: readonly + BODY.PEEK, nichts wird verändert), ~20 Anbieter-Server bekannt; eingebunden in Mail-Wächter (wichtige Mails) und Mail-Agent. **Konto eintragen macht der Chef selbst:** `sudo -u jarvis /opt/jarvis/.venv/bin/python -m jarvis.integrations.imapmail add` (Passwort verdeckt, Test-Anmeldung vor dem Speichern, `imap.json` 600); `list`/`test`/`remove`. Tests `test_imapmail.py`. Noch kein Konto eingetragen |
 
 ### 22.–30. Research, Vision, 3D, Gaming, Automatisierung, Night Shift, Server, Zuverlässigkeit, Time Machine
 | Funktion | Status | Notiz |
@@ -220,6 +220,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: Mission Control ✅.
 - 10.12.: Web Access (Heimnetz) ✅.
 - 11.12.: Web Access von unterwegs ✅ (Tunnel nur bei Bedarf).
+- 11.12.: IMAP-Konten (nur lesen) vorbereitet, wartet auf Eintrag durch den Chef.
 - 11.12.: Freigegebene Chats auf Pläne prüfen 🟢.
 - 11.12.: Zugangs-Übersicht („Wer hat gerade Zugriff?“) + Command Center (Denken, Zugänge) 🟢.
 - 11.12.: Werkzeugaufrufe live im Gehirn, Ehrlichkeits-Prüfung („nie erledigt ohne Erfolg“) 🟢.

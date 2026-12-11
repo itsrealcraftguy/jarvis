@@ -47,6 +47,12 @@ class Mail(Agent):
             h = {x["name"].lower(): x["value"] for x in (m.get("payload") or {}).get("headers", [])}
             unread = "UNREAD" in (m.get("labelIds") or [])
             rows.append(f"- {'[NEU] ' if unread else ''}{h.get('date', '')[:22]} | {h.get('from', '')[:60]} | {h.get('subject', '')[:100]} | {(m.get('snippet') or '')[:140]}")
+        try:
+            from jarvis.integrations import imapmail
+            for x in await asyncio.to_thread(imapmail.all_unread, 20):
+                rows.append(f"- [NEU, {x['account']}] {x.get('date', '')[:22]} | {x.get('from', '')[:60]} | {x.get('subject', '')[:100]}" if "error" not in x else f"- ({x['account']}: nicht erreichbar)")
+        except Exception:
+            pass
         return _cut("Posteingang, letzte 14 Tage (nur Überschriften und Vorschau):\n" + "\n".join(rows))
 
 
