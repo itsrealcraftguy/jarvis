@@ -106,7 +106,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Termine aus WhatsApp vorschlagen | 🟢 | `msgevents.py`, nur nach Ja |
 | Freigegebene Chats auf offene Pläne prüfen | ⚪ | braucht Freigabeliste pro Chat |
 | Reservierungen vorbereiten | 🟡 | `business_calls.py` (Betriebe anrufen, Codex) |
-| Fokus erkennen (Spiel/Coding) | 🟡 | `focus.py` (manuelle Pause) |
+| Fokus erkennen (Spiel/Coding) | ✅ | `pc_agent.activity` (nur /proc, ~4 ms): Steam/Proton-Spiel = echte Datei unter steamapps/common/<Spiel>, Minecraft (Java+net.minecraft), Coding (Editor/Codex aktiv). Job alle 2 Min → Spiel läuft = Fokus automatisch (rollend 6 Min), normale Meldungen gesammelt, danach „Ihre Runde X ist vorbei. Das kam in der Zwischenzeit: …“. Dringend kommt durch: Codex-Rückfragen, kritische Wächter-Meldungen, Anrufe. Manueller Fokus bleibt unangetastet |
 
 ### 9. Telefon
 | Funktion | Status | Notiz |
@@ -214,4 +214,5 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: Mission Control ✅.
 - 10.12.: Web Access (Heimnetz) ✅.
 - 11.12.: Web Access von unterwegs ✅ (Tunnel nur bei Bedarf).
-- Als Nächstes: Wear-OS-App.
+- 11.12.: Uhr-App verschoben (Uhr-Einrichtung hängt beim Chef ohne Android-Handy). Automatischer Spiel-Fokus ✅.
+- Als Nächstes: Interactive Timeline; Presentation Mode; Agenten.

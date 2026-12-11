@@ -22,6 +22,17 @@ def active():
     return state.get(KEY, {}).get("until", 0) > time.time()
 
 
+def auto(reason, minutes=6):
+    """Automatischer Fokus (z. B. Spiel laeuft): rollend verlaengern. Ein laengerer manueller Fokus bleibt unangetastet."""
+    now = time.time()
+    def change(value):
+        if value.get("until", 0) > now + minutes * 60 and not value.get("auto"):
+            return value                                            # manueller Fokus laeuft laenger -> nichts aendern
+        value["until"] = now + minutes * 60; value["auto"] = reason
+        return value
+    state.update(KEY, change, default={})
+
+
 def defer(text):
     if not active():
         return False
@@ -66,7 +77,7 @@ def restore(messages):
 
 def command(action, minutes):
     if action == "start":
-        state.update(KEY, lambda value: {**value, "until": time.time() + minutes * 60}, default={})
+        state.update(KEY, lambda value: {**value, "until": time.time() + minutes * 60, "auto": None}, default={})
         return f"Fokus für {minutes} Minuten an. Normale Meldungen sammle ich, dringende kommen durch."
     if action == "stop":
         digest = summary(take(stop=True))
@@ -83,7 +94,9 @@ def deliver():
     if not messages:
         return
     try:
-        if notify.text("Fokus beendet.\n\n" + summary(messages), urgent=True):
+        why = (state.get(KEY, {}) or {}).get("auto")
+        head = f"{why} ist vorbei. Das kam in der Zwischenzeit:" if why else "Fokus beendet."
+        if notify.text(head + "\n\n" + summary(messages), urgent=True):
             return
     except Exception:
         pass

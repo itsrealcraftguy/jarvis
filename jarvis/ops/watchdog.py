@@ -109,7 +109,7 @@ def main():
             b["n"] += 1; b["err"] = err
             if b["n"] >= 2 and not st["alerted"].get(name):
                 st["alerted"][name] = now
-                try: notify.text(f"⚠️ {name} {err}.")
+                try: notify.text(f"⚠️ {name} {err}.", urgent=name in CRITICAL)
                 except Exception: pass
         elif b:
             if st["alerted"].get(name):

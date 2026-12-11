@@ -318,6 +318,7 @@ async def warmup():
     scheduler.sched.add_job(_music_log_job, "interval", minutes=2, id="musiclog", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_pc_monitor_job, "interval", minutes=10, id="pcmon", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_wa_watch_job, "interval", minutes=5, id="wawatch", replace_existing=True, max_instances=1, coalesce=True)
+    scheduler.sched.add_job(_activity_job, "interval", minutes=2, id="activity", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.sched.add_job(_coding_limit_job, "interval", minutes=5, id="codinglimit", replace_existing=True, max_instances=1, coalesce=True)
     from jarvis.core import brain_graph, flows; brain_graph.warm(); flows.LOOP = asyncio.get_running_loop()
     def wg():
@@ -479,6 +480,17 @@ async def _music_log_job():
     if not CLIENTS.get("pc"): return
     from jarvis.integrations import musiclog
     await musiclog.job(pc_call)
+
+async def _activity_job():
+    """Alle 2 Min: Was macht der Chef am PC? Spiel laeuft -> Fokus automatisch (Meldungen gesammelt, Dringendes kommt durch)."""
+    if not CLIENTS.get("pc"): return
+    res = await pc_call("activity", {}, timeout=8)
+    a = res.get("result") if res.get("ok") else None
+    if not isinstance(a, dict): return
+    state.put("pc_activity", {"gaming": a.get("gaming", ""), "coding": bool(a.get("coding")), "t": time.time()})
+    if a.get("gaming"):
+        from jarvis.core import focus
+        focus.auto(f"Ihre Runde {a['gaming']}")
 
 async def _wa_watch_job():
     """WhatsApp-Verbindungen pruefen: laenger als 15 Min weg -> einmal melden (faellt automatisch auf Telegram zurueck), wieder da -> melden."""
@@ -2060,11 +2072,12 @@ async def api_coding_event(body: dict, authorization: str = Header("")):
     if not (hmac.compare_digest(tok, os.environ.get("INTERNAL_TOKEN", "x")) or hmac.compare_digest(tok, os.environ.get("DEVICE_TOKEN_PC", "x"))): raise HTTPException(401)
     from jarvis.integrations import coding
     msg = coding.handle_event(body)
+    urgent = body.get("kind") == "question"                       # Codex-Rueckfragen kommen auch beim Zocken kurz durch
     if msg:
         try:
             from jarvis.core import flows; flows.emit("y:PC", "r:ich", "Codex: " + msg[:120], "in")
         except Exception: pass
-        await asyncio.to_thread(notify.text, msg)
+        await asyncio.to_thread(lambda: notify.text(msg, urgent=urgent))
     return {"ok": True, "notified": bool(msg)}
 
 @app.post("/api/announce")

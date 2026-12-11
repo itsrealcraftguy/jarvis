@@ -426,7 +426,28 @@ def boot_os(a: dict):
         threading.Timer(int(a.get("delay", 8)), lambda: session_power("reboot")).start()
     return {"ok": True, "info": (r.stdout or "").strip()[:80]}
 
-ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]), "codex_resume": codex_resume, "codex_limits": codex_limits, "power": power, "netinfo": netinfo, "boot_os": boot_os, "boot_entries": boot_entries,
+def activity(a: dict = None):
+    """Was macht der Chef gerade am PC? Nur echte Prozesse: ein Programm-Argument, das eine echte Datei in einem
+    Steam-Spielordner ist (steamapps/common/<Spiel>/…), Minecraft (Java mit net.minecraft), Coding (Editor laeuft oder
+    Codex hat in den letzten 2 Minuten gearbeitet). Leicht: liest nur /proc."""
+    import glob
+    SKIP = ("Proton", "Steamworks", "SteamLinuxRuntime", "Steam Linux Runtime")
+    game, coding = "", False
+    for d in glob.glob("/proc/[0-9]*/cmdline"):
+        try: argv = [x.decode(errors="replace") for x in open(d, "rb").read().split(b"\0") if x]
+        except OSError: continue
+        if not argv: continue
+        exe = os.path.basename(argv[0])
+        for arg in argv[:4]:
+            m = re.search(r"/steamapps/common/([^/]+)/", arg)
+            if m and not m.group(1).startswith(SKIP) and os.path.isfile(arg):
+                game = game or m.group(1); break
+        if not game and exe == "java" and any("net.minecraft" in x for x in argv): game = "Minecraft"
+        if exe in ("code", "codium", "kate", "idea", "pycharm", "nvim", "zed"): coding = True
+    L = glob.glob(os.path.expanduser("~/.codex/sessions/*/*/*/rollout-*.jsonl"))
+    if any(time.time() - os.path.getmtime(f) < 120 for f in L): coding = True
+    return {"gaming": game, "coding": coding}
+ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]), "codex_resume": codex_resume, "codex_limits": codex_limits, "power": power, "netinfo": netinfo, "boot_os": boot_os, "boot_entries": boot_entries, "activity": activity,
            "open_url": lambda a: open_url(a["url"]), "screenshot": lambda a: screenshot(a.get("mode", "full")), "volume": lambda a: volume(a.get("pct"), a.get("delta"), a.get("mute")),
            "media": lambda a: media(a["cmd"]), "type": lambda a: type_text(a["text"]), "key": lambda a: key(a["combo"]), "shell_ro": lambda a: run_readonly(a["cmd"])}
 def do(action: str, args: dict):
