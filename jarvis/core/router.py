@@ -119,6 +119,11 @@ def route(text: str, device: str = 'pc'):
         return f"Die Stimme von {m.group(1).capitalize()} ist vergessen." if _vi.forget(m.group(1)) else "Die Stimme kenne ich gar nicht."
     if re.search(r"(wie schnell (denkst|antwortest|bist) du|tokens? pro sekunde|antwortzeit|wie lange brauchst du (zum|für) (denken|antworten))", t):
         return __import__("jarvis.brain.metrics", fromlist=["x"]).text()
+    if re.search(r"(wer hat (gerade )?(zugriff|zugang)|welche (geräte|zugänge) haben (zugriff|zugang)|zugangs?[- ]?übersicht|zugriffs?[- ]?übersicht|berechtigungen (anzeigen|zeigen))", t):
+        try:
+            from jarvis.core.app import CLIENTS as _C
+        except Exception: _C = {}
+        return __import__("jarvis.core.accessmap", fromlist=["x"]).text(dict(_C))
     _fl = __import__("jarvis.integrations.flights", fromlist=["x"]).handle(t)
     if _fl: return _fl
     _vm = __import__("jarvis.phone.voicemail", fromlist=["x"]).handle(t)

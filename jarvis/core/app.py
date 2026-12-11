@@ -1780,6 +1780,12 @@ async def api_devices(request: Request):
         if res.get("ok") and isinstance(res.get("result"), dict): state.put("pc_last", {"ts": time.time(), "i": res["result"]})
     return {"devices": await asyncio.to_thread(devices.collect, dict(CLIENTS)), "t": time.time()}
 
+@app.get("/api/access")
+async def api_access(request: Request):
+    if not _dash_ok(request): raise HTTPException(401)
+    from jarvis.core import accessmap
+    return {"items": accessmap.collect(dict(CLIENTS))}
+
 @app.get("/api/brain/metrics")
 async def api_brain_metrics(request: Request):
     if not (_dash_ok(request) or _web_ok(request)): raise HTTPException(401)

@@ -195,7 +195,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Rollen Boss/Familie/Gast per Stimme | 🟢 | `access.py`, `voiceid.py` |
 | Not-Aus, Aktionsprotokoll | 🟢 | `actions.py` |
 | Rückfrage vor Senden/Löschen | 🟢 | `confirm.py` |
-| Zentraler Berechtigungsmanager pro Agent/Gerät | 🟡 | Agenten: `agents/permissions.py` (feste Fähigkeiten je Agent, Liste „nie über Agenten“, einzeln abschaltbar, Tests). Geräte: noch nicht zentral |
+| Zentraler Berechtigungsmanager pro Agent/Gerät | 🟢 | Agenten: `agents/permissions.py` (feste Fähigkeiten, „nie über Agenten“, einzeln abschaltbar). Geräte/Wege: `core/accessmap.py` – Übersicht aller Zugänge mit Rolle, Rechten und echtem Zustand (App, Uhr, Web-Sitzungen, Tunnel, Telefon eigene/freigegebene/fremde Nummern, Chats, PC-Agent, Echo, Agenten, Gastmodus), ohne Nummern/Schlüssel; „Wer hat gerade Zugriff?“, `/api/access`. Rechte zentral ändern: noch je Weg eigene Befehle |
 
 ## Entscheidungen, die der Chef treffen muss
 1. ✅ OmniRoute installiert (10.12.). **Offen:** Chef meldet im Dashboard Anbieter an, legt einen API-Schlüssel an und schickt ihn Jarvis („OmniRoute-Schlüssel: …“).
@@ -220,6 +220,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: Mission Control ✅.
 - 10.12.: Web Access (Heimnetz) ✅.
 - 11.12.: Web Access von unterwegs ✅ (Tunnel nur bei Bedarf).
+- 11.12.: Zugangs-Übersicht („Wer hat gerade Zugriff?“) 🟢.
 - 11.12.: Werkzeugaufrufe live im Gehirn, Ehrlichkeits-Prüfung („nie erledigt ohne Erfolg“) 🟢.
 - 11.12.: Flugüberwachung ✅.
 - 11.12.: Multi-Agenten (6 Spezial-Agenten, Teamleiter, Rechte, Mission-Control-Ansicht) 🟢; Uhr im Geräte-Radar echt.
