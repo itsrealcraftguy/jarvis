@@ -631,6 +631,10 @@ async def pc_power(cmd: str, os_=None) -> str:
         return "Das hat der PC nicht angenommen, Chef."
     return "Das kann ich am PC nicht, Chef."
 
+def _drop_pending(n):
+    P = state.get("codex_pending") or []
+    if any(p.get("n") == n for p in P): state.put("codex_pending", [p for p in P if p.get("n") != n])
+
 async def codex_answer(n, text: str) -> str:
     """Antwort des Chefs an die richtige Codex-Sitzung; Erfolg erst nach bestaetigtem neuen Arbeitsschritt."""
     from jarvis.integrations import coding
@@ -641,16 +645,23 @@ async def codex_answer(n, text: str) -> str:
     res = await pc_call("codex_resume", {"session": q["session"], "cwd": q["cwd"], "text": answer}, timeout=70)
     r = res.get("result") if res.get("ok") else {}
     if isinstance(r, dict) and r.get("started"):
-        coding.mark(q["n"], "beantwortet")
+        coding.mark(q["n"], "beantwortet"); _drop_pending(q["n"])
         return f"Alles klar, Chef. Antwort übermittelt, Codex arbeitet im Projekt {q['project']} weiter."
     if isinstance(r, dict) and r.get("error") == "limit":
         return f"Codex hängt gerade im Nutzungslimit, Chef. Ihre Antwort für {q['project']} ist nicht durchgegangen. Ich melde mich, sobald es wieder geht."
-    if isinstance(r, dict) and r.get("error") == "app_open":           # Sitzung ist in der Codex-App offen -> merken, spaeter nachliefern
+    if isinstance(r, dict) and r.get("error") == "app_open":           # Sitzung ist in der Codex-App offen -> dort eintippen
+        ra = await pc_call("codex_app_answer", {"session": q["session"], "text": answer}, timeout=80)
+        x = ra.get("result") if ra.get("ok") else {}
+        if isinstance(x, dict) and x.get("started"):
+            coding.mark(q["n"], "beantwortet"); _drop_pending(q["n"])
+            return f"Erledigt, Chef: Ich habe die Codex-App geöffnet, „{text[:60]}“ in die Sitzung {q['project']} geschrieben und abgeschickt – Codex arbeitet weiter."
+        log.info("Codex-App-Weg: %s", x or ra.get("error"))
+    if isinstance(r, dict) and r.get("error") == "app_open":           # auch App-Weg ging nicht -> merken, spaeter nachliefern
         P = [p for p in (state.get("codex_pending") or []) if p.get("n") != q["n"]]
         P.append({"n": q["n"], "session": q["session"], "cwd": q["cwd"], "text": answer, "project": q["project"], "t": time.time()})
         state.put("codex_pending", P)
         return (f"Die Codex-Sitzung {q['project']} ist gerade in der Codex-App auf Ihrem PC geöffnet, Chef – solange die App sie hält, "
-                f"darf ich nicht hineinschreiben. Antworten Sie dort direkt, oder schließen Sie die Sitzung bzw. die App: "
+                f"darf ich nicht hineinschreiben, und das Eintippen in der App hat auch nicht geklappt. Antworten Sie dort direkt, oder schließen Sie die Sitzung bzw. die App: "
                 f"Ich versuche es eine Stunde lang alle 2 Minuten und liefere „{text[:60]}“ dann selbst nach.")
     why = (r or {}).get("error", "") if isinstance(r, dict) else str(res.get("error", ""))[:80]
     return f"Die Antwort ist bei Codex ({q['project']}) nicht angekommen, Chef" + (f" ({why})" if why else "") + ". Codex hat keinen neuen Arbeitsschritt begonnen."
@@ -667,6 +678,9 @@ async def _codex_pending_job():
             continue
         res = await pc_call("codex_resume", {"session": p["session"], "cwd": p["cwd"], "text": p["text"]}, timeout=70)
         r = res.get("result") if res.get("ok") else {}
+        if isinstance(r, dict) and r.get("error") == "app_open":       # App haelt die Sitzung -> in der App eintippen
+            ra = await pc_call("codex_app_answer", {"session": p["session"], "text": p["text"]}, timeout=80)
+            if isinstance(ra.get("result"), dict) and ra["result"].get("started"): r = ra["result"]
         if isinstance(r, dict) and r.get("started"):
             coding.mark(p["n"], "beantwortet")
             await asyncio.to_thread(notify.text, f"✅ Ihre Antwort an Codex ({p['project']}) ist jetzt angekommen, Codex arbeitet weiter.")

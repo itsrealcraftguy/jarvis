@@ -61,9 +61,12 @@ def volume(pct=None, delta=None, mute=None):
     if delta: sh("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", f"{abs(delta)}%{'+' if delta>0 else '-'}")
     return sh("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@").stdout.strip()
 def media(cmd: str): return sh("playerctl", {"play": "play", "pause": "pause", "next": "next", "prev": "previous", "toggle": "play-pause"}[cmd]).stdout.strip() or cmd
+def clip_set(text: str):
+    """Zwischenablage setzen. wl-copy laeuft im Hintergrund weiter -> Ausgaben NICHT abfangen, sonst haengt der Aufruf."""
+    subprocess.run(["wl-copy"], input=text, text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
 def type_text(text: str):
     """Diktat: Text ueber Zwischenablage + Strg+V (robust fuer Umlaute)."""
-    sh("wl-copy", inp=text); time.sleep(0.05)
+    clip_set(text); time.sleep(0.15)
     sh("ydotool", "key", "29:1", "47:1", "47:0", "29:0"); return f"{len(text)} Zeichen getippt"
 def key(combo: str):
     codes = {"enter": 28, "tab": 15, "esc": 1, "backspace": 14, "ctrl": 29, "alt": 56, "shift": 42, "super": 125, "space": 57, "left": 105, "right": 106, "up": 103, "down": 108,
@@ -216,6 +219,27 @@ def cursor_pos():
         if m: return int(m.group(1)), int(m.group(2))
         time.sleep(0.1)
     return None
+def _kwin_print(expr: str, timeout: float = 1.5) -> str | None:
+    """Einen JS-Ausdruck in KWin auswerten (z. B. aktives Fenster) und das Ergebnis zurueckgeben."""
+    os.makedirs(os.path.dirname(_CP_JS), exist_ok=True); tag = f"JKW{os.getpid()}{int(time.time()*1000)%1000000}"
+    js = os.path.expanduser(f"~/.cache/jarvis-kw-{tag}.js")
+    open(js, "w").write(f'print("{tag} " + ({expr}));')
+    name = "jkw" + tag[3:]
+    sid = sh("qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.loadScript", js, name).stdout.strip()
+    sh("qdbus6", "org.kde.KWin", f"/Scripting/Script{sid}", "org.kde.kwin.Script.run"); time.sleep(0.15)
+    sh("qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", name)
+    try: os.remove(js)
+    except OSError: pass
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        m = re.search(tag + r" (.*)", sh("journalctl", "--user", "-n", "120", "-o", "cat", "--since", "-15s").stdout)
+        if m: return m.group(1).strip()
+        time.sleep(0.1)
+    return None
+def active_window() -> dict:
+    r = _kwin_print('workspace.activeWindow ? workspace.activeWindow.resourceClass + "\\t" + workspace.activeWindow.caption : "-\\t-"') or "-\t-"
+    c, _, cap = r.partition("\t")
+    return {"class": c, "caption": cap}
 def _flat_accel():
     try:
         for d in sh("qdbus6", "org.kde.KWin", "/org/kde/KWin/InputDevice", "org.kde.KWin.InputDeviceManager.ListPointers").stdout.split():
@@ -309,7 +333,7 @@ def _codex_env():
     return env
 def _rollout(session: str):
     import glob
-    L = glob.glob(os.path.expanduser(f"~/.codex/sessions/*/*/*/rollout-*{session}.jsonl"))
+    L = glob.glob(os.path.expanduser(f"~/.codex/sessions/*/*/*/rollout-*{session}*.jsonl"))   # Codex-App haengt teils eine 2. ID an
     return max(L, key=os.path.getmtime) if L else None
 def codex_resume(a: dict):
     """Antwort des Chefs an GENAU diese Codex-Sitzung geben (codex exec resume) und pruefen, ob Codex wirklich weiterarbeitet."""
@@ -342,6 +366,38 @@ def codex_resume(a: dict):
     try: tail = open(log, encoding="utf-8", errors="replace").read()[-300:]
     except OSError: pass
     return {"started": False, "error": "kein neuer Arbeitsschritt", "log": tail}
+def codex_app_answer(a: dict):
+    """Antwort ueber die Codex-App geben (wenn die App die Sitzung haelt): Sitzung per codex://threads/<id> oeffnen
+    (startet die App bei Bedarf), NUR wenn das Codex-Fenster wirklich vorne ist: einfuegen + Enter. Zwischenablage
+    wird wiederhergestellt. Erfolg erst, wenn in der Sitzungsdatei ein neuer Arbeitsschritt steht."""
+    session, text = str(a["session"]), str(a["text"])[:2000]
+    if not re.fullmatch(r"[0-9a-f-]{20,64}", session): return {"started": False, "error": "ungueltige Sitzung"}
+    gui_env()
+    roll = _rollout(session); before = os.path.getsize(roll) if roll else 0
+    subprocess.Popen(["xdg-open", f"codex://threads/{session}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    ok = False
+    for _ in range(40):                                # bis 20 s: App starten/nach vorne holen
+        time.sleep(0.5)
+        if active_window()["class"].lower() in ("chatgpt", "codex"): ok = True; break
+    if not ok: return {"started": False, "error": "fenster", "active": active_window()["class"]}
+    time.sleep(2.0)                                    # Sitzung laden, Eingabefeld bekommt den Fokus
+    if active_window()["class"].lower() not in ("chatgpt", "codex"): return {"started": False, "error": "fenster"}
+    try: old_clip = sh("wl-paste", "-n", "-t", "text").stdout      # nur Text sichern, bleibt lokal, wird gleich zurueckgelegt
+    except Exception: old_clip = ""
+    type_text(text); time.sleep(0.4)
+    if active_window()["class"].lower() not in ("chatgpt", "codex"):        # Fokus verloren -> nicht abschicken
+        return {"started": False, "error": "fenster"}
+    key("enter")
+    time.sleep(0.3)
+    if old_clip: clip_set(old_clip)
+    for _ in range(30):                                # bis 30 s auf den neuen Arbeitsschritt warten
+        time.sleep(1)
+        roll = roll or _rollout(session)
+        if roll and os.path.getsize(roll) > before:
+            with open(roll, encoding="utf-8", errors="replace") as fh:
+                fh.seek(before); new = fh.read()
+            if '"task_started"' in new or '"user_message"' in new: return {"started": True, "via": "app"}
+    return {"started": False, "error": "kein neuer Arbeitsschritt (Eingabefeld hatte evtl. keinen Fokus)"}
 def codex_limits(a: dict):
     """Echter Limit-Stand ueber Codex' App-Server (account/rateLimits/read)."""
     p = subprocess.Popen([CODEX_BIN, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=_codex_env(), text=True, start_new_session=True)
@@ -534,7 +590,7 @@ def latest_file(a: dict):
     size = os.path.getsize(best)
     if size > 15 * 1024 * 1024: return {"error": "zu groß", "name": os.path.basename(best), "size": size}
     return {"name": os.path.basename(best), "size": size, "b64": base64.b64encode(open(best, "rb").read()).decode()}
-ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]), "codex_resume": codex_resume, "codex_limits": codex_limits, "power": power, "netinfo": netinfo, "boot_os": boot_os, "boot_entries": boot_entries, "activity": activity, "downloads": downloads, "clipboard": clipboard, "latest_file": latest_file,
+ACTIONS = {"llm": llm, "sysinfo": lambda a: sysinfo(), "screen": lambda a: screen(a.get("monitor", 1)), "click": lambda a: click(a.get("monitor", 1), a["x"], a["y"], a.get("button", "left"), bool(a.get("double"))), "move": lambda a: move_to(*_abs(a.get("monitor", 1), a["x"], a["y"])), "scroll": lambda a: scroll(a["amount"]), "spotify": spotify, "news": lambda a: news(bool(a["on"])), "google_reauth": lambda a: google_reauth(), "voice_code": lambda a: voice_code(a["project"], a["task"]), "workspaces": lambda a: workspaces(a["plan"], a.get("dry", False)), "gestures": lambda a: gestures(bool(a["on"])), "desktop": lambda a: desktop_set(int(a["n"])), "desktop_step": lambda a: desktop_step(int(a["delta"])), "open_app": lambda a: open_app(a["name"]), "codex_resume": codex_resume, "codex_app_answer": codex_app_answer, "codex_limits": codex_limits, "power": power, "netinfo": netinfo, "boot_os": boot_os, "boot_entries": boot_entries, "activity": activity, "downloads": downloads, "clipboard": clipboard, "latest_file": latest_file,
            "open_url": lambda a: open_url(a["url"]), "screenshot": lambda a: screenshot(a.get("mode", "full")), "volume": lambda a: volume(a.get("pct"), a.get("delta"), a.get("mute")),
            "media": lambda a: media(a["cmd"]), "type": lambda a: type_text(a["text"]), "key": lambda a: key(a["combo"]), "shell_ro": lambda a: run_readonly(a["cmd"])}
 def do(action: str, args: dict):
