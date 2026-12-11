@@ -188,6 +188,9 @@ class Call(pj.Call):
         Stille oder kurzes "Hallo?" = Mensch; lange Ansage mit Mailbox-Saetzen oder Piepton = Mailbox."""
         from jarvis.phone import mailbox as MB
         if self.port is None: return "human", ""
+        while not self.port.rx.empty():                   # Freizeichen/Early Media von vor dem Abheben verwerfen
+            try: self.port.rx.get_nowait()
+            except queue.Empty: break
         det = MB.BeepDetector(); floor = 150.0; buf = []; voiced = 0; silent = 0; started = False; beep = False; t0 = time.time()
         while self.active:
             try: fr = self.port.rx.get(timeout=0.3)

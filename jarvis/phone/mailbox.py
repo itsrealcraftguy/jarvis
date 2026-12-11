@@ -57,7 +57,7 @@ class BeepDetector:
         p = np.abs(np.fft.rfft(x * self._win)) ** 2
         k = int(np.argmax(p[1:])) + 1
         f = k * SR / len(x)
-        if not 300 <= f <= 3000:
+        if not 300 <= f <= 3000 or 400 <= f <= 450:      # 425 Hz = Frei-/Besetztzeichen, kein Mailbox-Piep
             return None
         band = p[max(1, k - 2):k + 3].sum()
         return f if band / (p[1:].sum() + 1e-9) >= 0.7 else None

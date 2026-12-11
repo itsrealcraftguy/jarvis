@@ -116,7 +116,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 |---|---|---|
 | Ein-/ausgehend, Call Guard, Gast-Freigabe, Aufnahme mit Zustimmung | 🟢 | `sip_agent.py` |
 | Interaktive Anrufe bei Betrieben | 🟡 | Codex, 7.12.; 1 Test schlägt fehl |
-| Mailbox erkennen, auf Piepton warten | 🟢 | `phone/mailbox.py`: nach dem Abheben erst zuhören (`Call.screen`): Stille/kurzes „Hallo?“ = Mensch; lange Ansage mit Mailbox-Sätzen (DE/EN) oder Piepton = Mailbox. Piepton-Erkennung per FFT (reiner Ton 300–3000 Hz, ≥120 ms), sonst 2,5 s Stille nach der Ansage. Anruf beim Chef: „Hier ist Jarvis. …“ aufsprechen + auflegen (auch wenn die Mailbox erst im Gespräch erkannt wird); Nachricht an Kontakt: aufsprechen; Betrieb: nichts hinterlassen, auflegen, melden. Tests `test_mailbox.py` (synthetische Töne/Sprache). Echter Anruf auf eine Mailbox noch nicht geprüft (Anlass: 11.12. 12:17 hat Jarvis der Mailbox geantwortet) |
+| Mailbox erkennen, auf Piepton warten | ✅ | `phone/mailbox.py`: nach dem Abheben erst zuhören (`Call.screen`): Stille/kurzes „Hallo?“ = Mensch; lange Ansage mit Mailbox-Sätzen (DE/EN) oder Piepton = Mailbox. Piepton-Erkennung per FFT (reiner Ton 300–3000 Hz, ≥120 ms), sonst 2,5 s Stille nach der Ansage. Anruf beim Chef: „Hier ist Jarvis. …“ aufsprechen + auflegen (auch wenn die Mailbox erst im Gespräch erkannt wird); Nachricht an Kontakt: aufsprechen; Betrieb: nichts hinterlassen, auflegen, melden. Tests `test_mailbox.py` (synthetische Töne/Sprache). Echt geprüft 11.12. 14:10 (Vodafone-Mailbox: am Text erkannt, 8 s später Piepton erkannt, dann aufgesprochen). Erster Versuch zeigte: Freizeichen (425 Hz) aus der Klingelphase lag im Puffer und galt als Piep → Puffer beim Abheben leeren, 400–450 Hz ignorieren |
 | Doppelte Anrufmeldungen | 🟡 | |
 
 ### 10. Standort und Reisen
@@ -219,7 +219,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: Mission Control ✅.
 - 10.12.: Web Access (Heimnetz) ✅.
 - 11.12.: Web Access von unterwegs ✅ (Tunnel nur bei Bedarf).
-- 11.12.: Telefon: Mailbox-Erkennung bei ausgehenden Anrufen (🟢, echter Test offen).
+- 11.12.: Telefon: Mailbox-Erkennung bei ausgehenden Anrufen ✅ (echter Anruf geprüft).
 - 11.12.: Uhr: Kachel + Red-Alert/Meldungen ✅.
 - 11.12.: Uhr-App gebaut (Modul `watch`), auf der Uhr installiert und geprüft. Telefon: „PC anmachen“ u. a. erkannt.
 - 11.12.: Uhr-App verschoben (Uhr-Einrichtung hängt beim Chef ohne Android-Handy). Automatischer Spiel-Fokus ✅.

@@ -57,7 +57,7 @@ class BeepTest(unittest.TestCase):
         self.assertTrue(self.run_det(sig))
 
     def test_beep_other_freqs(self):
-        for f in (440, 850, 1400, 2100):
+        for f in (500, 850, 1400, 2100):
             self.assertTrue(self.run_det(np.concatenate([tone(f, 0.3), np.zeros(3200)])), f)
 
     def test_voice_and_short_click_no_beep(self):
@@ -65,6 +65,8 @@ class BeepTest(unittest.TestCase):
         self.assertFalse(self.run_det(np.concatenate([voice(2, f0=220, seed=3), np.zeros(4000)])))
         self.assertFalse(self.run_det(np.concatenate([tone(1000, 0.06), np.zeros(4000)])))   # 60 ms Klick
         self.assertFalse(self.run_det(np.random.default_rng(4).normal(0, 3000, mb.SR * 2)))
+        ring = np.concatenate([tone(425, 1.0), np.zeros(mb.SR * 4), tone(425, 1.0), np.zeros(mb.SR)])
+        self.assertFalse(self.run_det(ring))                                        # Freizeichen ist kein Piep
 
     def test_wait_ready(self):
         fs = frames(np.concatenate([voice(1.0), tone(1000, 0.3), np.zeros(1600)]))
