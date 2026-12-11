@@ -115,6 +115,8 @@ def route(text: str, device: str = 'pc'):
     if m:
         from jarvis.voice import voiceid as _vi
         return f"Die Stimme von {m.group(1).capitalize()} ist vergessen." if _vi.forget(m.group(1)) else "Die Stimme kenne ich gar nicht."
+    if re.search(r"(wie schnell (denkst|antwortest|bist) du|tokens? pro sekunde|antwortzeit|wie lange brauchst du (zum|für) (denken|antworten))", t):
+        return __import__("jarvis.brain.metrics", fromlist=["x"]).text()
     _vm = __import__("jarvis.phone.voicemail", fromlist=["x"]).handle(t)
     if _vm: return _vm
     mb = re.search(r"\b(ent)?(?:ge)?(?:sperr|block|blockier)\w*\b", t)

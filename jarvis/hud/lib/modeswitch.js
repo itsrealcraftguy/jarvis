@@ -116,7 +116,27 @@
       o.type = "square"; o.frequency.setValueAtTime(660, t); o.frequency.setValueAtTime(440, t + .18); g.gain.setValueAtTime(.05, t); g.gain.exponentialRampToValueAtTime(.0001, t + .4);
       o.connect(g); g.connect(A.destination); o.start(t); o.stop(t + .42); setTimeout(() => A.close(), 800); } catch (e) {}
   }
-  fetch("/health").then(r => r.json()).then(d => redAlert(d.red_alert)).catch(() => {});
+  // Denk-Anzeige: Modell, Zeit, Tokens/s der letzten echten Antwort (live per /ws/brain "brain_metric")
+  function metric(m) {
+    if (!m || document.documentElement.hasAttribute("data-nometrics")) return;
+    let el = document.getElementById("jv-met");
+    if (!el) {
+      el = document.createElement("div"); el.id = "jv-met";
+      el.style.cssText = "position:fixed;right:12px;bottom:10px;z-index:2147482000;font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;" +
+        "color:#7fd6ff;background:rgba(2,10,20,.55);border:1px solid rgba(127,214,255,.22);border-radius:999px;padding:3px 10px;" +
+        "backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);pointer-events:none;opacity:.8;transition:box-shadow .6s ease";
+      document.body.appendChild(el);
+    }
+    const de = x => String(x).replace(".", ",");
+    const local = m.backend === "pc" || m.backend === "vm";
+    el.style.color = local ? "#3dff9a" : "#7fd6ff";
+    el.textContent = "● " + m.name + (m.model ? " · " + m.model : "") + " · " + de(m.total_s) + " s" +
+      (m.first_s != null ? " (1. Satz " + de(m.first_s) + " s)" : "") + (m.tps ? " · " + (m.estimated ? "≈" : "") + Math.round(m.tps) + " tok/s" : "");
+    el.style.boxShadow = "0 0 18px " + (local ? "rgba(61,255,154,.5)" : "rgba(127,214,255,.5)");
+    setTimeout(() => { el.style.boxShadow = "none"; }, 900);
+  }
+  window.jarvisMetric = metric;
+  fetch("/health").then(r => r.json()).then(d => { redAlert(d.red_alert); metric(d.brain_last); }).catch(() => {});
 
   /* ---------- Universal Command Palette (Strg+K) ---------- */
   const pst = document.createElement("style"); pst.textContent = `
@@ -234,7 +254,7 @@
     document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", go) : go();
   }
   const _handle = handle;
-  window.jarvisCoreSwitch = m => { if (m.type === "red_alert") redAlert(m.items); else _handle(m); };            // fuer Seiten, die schon eine eigene /ws/brain-Verbindung haben
+  window.jarvisCoreSwitch = m => { if (m.type === "red_alert") redAlert(m.items); else if (m.type === "brain_metric") metric(m); else _handle(m); };            // fuer Seiten, die schon eine eigene /ws/brain-Verbindung haben
   (function connect() {
     try {
       const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/brain");

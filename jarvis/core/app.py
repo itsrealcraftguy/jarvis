@@ -339,7 +339,10 @@ def wav_of(pcm: bytes, rate=16000) -> str:
 
 @app.get("/health")
 def health():
-    return {"ok": True, "muted": state.muted(), "clients": list(CLIENTS), "chatgpt_limited": time.time() < codex_bridge.limited_until(), "chatgpt_configured": codex_bridge.configured(), "gemini": tts.gemini_available(), "brain_mode": state.get("brain_mode", "cloud"), "red_alert": state.get("red_alert") or []}
+    try:
+        from jarvis.brain import metrics as _bm; _bl = _bm.last()
+    except Exception: _bl = None
+    return {"brain_last": _bl, "ok": True, "muted": state.muted(), "clients": list(CLIENTS), "chatgpt_limited": time.time() < codex_bridge.limited_until(), "chatgpt_configured": codex_bridge.configured(), "gemini": tts.gemini_available(), "brain_mode": state.get("brain_mode", "cloud"), "red_alert": state.get("red_alert") or []}
 
 ECHO_Q: dict = {"items": [], "idx": 0}
 async def play_next(ws):
@@ -1179,8 +1182,17 @@ async def _answer(text: str, device: str = "pc", on_sentence=None, on_tool=None,
         if CLIENTS.get("pc"):            # Qwen3-8B auf der RTX 5070
             try:
                 from jarvis.brain import gemini_chat as _gc
-                res = await pc_call("llm", {"prompt": fb_prompt, "system": _gc._system(), "max_tokens": 320}, timeout=20)
-                pcl = (res.get("result") or "").strip() if res.get("ok") else ""
+                _t0 = time.monotonic()
+                res = await pc_call("llm", {"prompt": fb_prompt, "system": _gc._system(), "max_tokens": 320, "stats": True}, timeout=20)
+                _r = res.get("result") if res.get("ok") else ""
+                pcl = ((_r.get("text") if isinstance(_r, dict) else _r) or "").strip()       # neuer PC-Agent: dict mit echten Token-Werten
+                pcl = re.sub(r"^(Jarvis|Chef)\s*:\s*", "", pcl)                             # kleines Modell schreibt gern "Chef: ..." davor
+                if pcl:
+                    try:
+                        from jarvis.brain import metrics
+                        _st = _r if isinstance(_r, dict) else {}
+                        metrics.record("pc", "Qwen3-8B", time.monotonic() - _t0, first_s=_st.get("prompt_s"), tokens=_st.get("tokens"), tps=_st.get("tps"), chars=len(pcl))
+                    except Exception: pass
                 if not pcl: log.info("PC-Gehirn nicht verfuegbar: %s", str(res.get("error"))[:80])
                 if pcl:
                     HISTORY.setdefault("boss", []).append((time.time(), text, pcl))
@@ -1752,6 +1764,12 @@ async def api_devices(request: Request):
         res = await pc_call("sysinfo", {}, timeout=8)
         if res.get("ok") and isinstance(res.get("result"), dict): state.put("pc_last", {"ts": time.time(), "i": res["result"]})
     return {"devices": await asyncio.to_thread(devices.collect, dict(CLIENTS)), "t": time.time()}
+
+@app.get("/api/brain/metrics")
+async def api_brain_metrics(request: Request):
+    if not (_dash_ok(request) or _web_ok(request)): raise HTTPException(401)
+    from jarvis.brain import metrics
+    return metrics.summary()
 
 @app.get("/api/watch/feed")
 async def api_watch_feed(request: Request, after: int = -1, wait: int = 0):

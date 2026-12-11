@@ -75,6 +75,10 @@ async def ask(prompt: str, system: str = "", images=None, timeout: float = 45, m
         LAST.update(model=d.get("model", ""), provider=r.headers.get("X-OmniRoute-Decision", "")[:120],
                     ms=int((time.monotonic() - t0) * 1000), t=time.time())
         log.info("OmniRoute-Antwort (%s, %d ms)", LAST["model"], LAST["ms"])
+        try:
+            from jarvis.brain import metrics
+            metrics.record("omniroute", LAST["model"], LAST["ms"] / 1000, tokens=(d.get("usage") or {}).get("completion_tokens"), chars=len(txt))
+        except Exception: pass
         return txt.strip()
     except (httpx.HTTPError, ValueError) as e:
         log.warning("OmniRoute nicht erreichbar: %s", str(e)[:120])

@@ -294,9 +294,13 @@ def llm(a: dict):
     body = {"messages": [{"role": "system", "content": a.get("system", "")}, {"role": "user", "content": a["prompt"][-12000:] + " /no_think"}],
             "max_tokens": int(a.get("max_tokens", 600)), "temperature": 0.6, "chat_template_kwargs": {"enable_thinking": False}}
     req = urllib.request.Request(f"http://127.0.0.1:{LLM_PORT}/v1/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    out = json.loads(urllib.request.urlopen(req, timeout=90).read())["choices"][0]["message"]["content"]
+    j = json.loads(urllib.request.urlopen(req, timeout=90).read())
+    out = re.sub(r"<think>.*?</think>", "", j["choices"][0]["message"]["content"], flags=re.S).strip()
     _llm["last"] = time.time()
-    return re.sub(r"<think>.*?</think>", "", out, flags=re.S).strip()
+    if not a.get("stats"): return out
+    tm = j.get("timings") or {}                       # echte llama.cpp-Werte fuers HUD
+    return {"text": out, "tokens": (j.get("usage") or {}).get("completion_tokens") or tm.get("predicted_n"),
+            "tps": tm.get("predicted_per_second"), "prompt_s": (tm.get("prompt_ms") or 0) / 1000 or None}
 
 CODEX_BIN = shutil.which("codex") or "/usr/lib/chatgpt/resources/codex"
 def _codex_env():

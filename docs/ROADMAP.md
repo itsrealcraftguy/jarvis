@@ -65,7 +65,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 | Fallbacks | ✅ | Cloud-Modus: ChatGPT → OmniRoute `auto` (zentral in `codex_bridge.ask_stream/ask_guest`, ohne Werkzeuge) → Qwen3-8B (PC) → Qwen2.5-3B (VM). Tests `test_dualcore.py` |
 | Lokaler Modus, strikt ohne Cloud | 🟡 | ✅ „wechsel auf lokal/cloud“, „welcher Modus“ (`state.brain_mode`); KI: ChatGPT wirft sofort `local_mode`, OmniRoute gesperrt. ✅ Stimme: ElevenLabs/Gemini/Google/Edge gesperrt, stattdessen Piper (Dienst `jarvis-piper`, 127.0.0.1:5005, eigene venv wegen GPL-3.0, Stimme thorsten-high, erster Ton 0,79 s). Offen: Datenquellen (Google-Kalender/Gmail, Wetter) bleiben aktiv – bewusst, das sind Datenquellen, keine KI; Modellwahl durch den Chef |
 | Umschaltanimation, grünes Terminal | ✅ | `jarvis/hud/lib/modeswitch.js` in App, HUD, Gehirn, Kontrollzentrum: Glas verschwimmt, grünes Terminal mit ECHTEN Schritten vom Server (`app.core_switch` → /ws/brain `core_switch`), Zeichenregen, WebAudio-Ton, Gehirn/Orb per Farbdrehung blau→grün, Spruch. Im Browser geprüft (10.12.) |
-| Anzeige Modell/VRAM/Tokens pro s | 🟡 | Modell + VRAM + Temperatur beim Umschalten (echt via pc_agent sysinfo); Tokens/s + Latenz dauerhaft fehlt |
+| Anzeige Modell/VRAM/Tokens pro s | ✅ | Modell + VRAM + Temperatur beim Umschalten; **dauerhaft:** `brain/metrics.py` misst jede Antwort (ChatGPT: Zeit bis 1. Satz + gesamt, Tokens aus Textlänge geschätzt „≈“; OmniRoute: Usage; PC-GPU + VM: echte llama.cpp-Werte `timings`). Live-Anzeige unten rechts auf allen HUD-Seiten (`modeswitch.js`, Ereignis `brain_metric`, nicht im Präsentationsmodus), `/api/brain/metrics`, `/health.brain_last`, Sprache: „Wie schnell denkst du?“. Live geprüft: PC-GPU 82–86 tok/s |
 
 ### 4. Neuronales 3D-Gehirn
 | Funktion | Status | Notiz |
@@ -220,6 +220,7 @@ Wer weiterarbeitet: zuerst „Aktueller Arbeitsstand“ (unten) lesen, dann die 
 - 10.12.: Mission Control ✅.
 - 10.12.: Web Access (Heimnetz) ✅.
 - 11.12.: Web Access von unterwegs ✅ (Tunnel nur bei Bedarf).
+- 11.12.: Denk-Anzeige (Modell, Zeit, Tokens/s) ✅.
 - 11.12.: Anrufbeantworter für die Jarvis-Nummer (🟢; Testanruf mit Messwerten offen, Chef testet später).
 - 11.12.: Telefon: Mailbox-Erkennung bei ausgehenden Anrufen ✅ (echter Anruf geprüft).
 - 11.12.: Uhr: Kachel + Red-Alert/Meldungen ✅.

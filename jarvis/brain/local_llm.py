@@ -60,6 +60,7 @@ async def _idle_stop():
 async def ask(prompt: str, max_tokens: int = 320, *, system: str = SYSTEM) -> str | None:
     global _active_requests
     _active_requests += 1
+    t0 = time.monotonic()
     try:
         if not await _ensure():
             return None
@@ -68,7 +69,13 @@ async def ask(prompt: str, max_tokens: int = 320, *, system: str = SYSTEM) -> st
                                                                                    "max_tokens": max_tokens, "temperature": 0.6})
             r.raise_for_status()
         import re
-        return re.sub(r"^(Jarvis|Chef)\s*:\s*", "", r.json()["choices"][0]["message"]["content"].strip())
+        j = r.json(); out = j["choices"][0]["message"]["content"].strip(); tm = j.get("timings") or {}
+        try:
+            from jarvis.brain import metrics
+            metrics.record("vm", "Qwen2.5-3B", time.monotonic() - t0, first_s=(tm.get("prompt_ms") or 0) / 1000 or None,
+                           tokens=(j.get("usage") or {}).get("completion_tokens") or tm.get("predicted_n"), tps=tm.get("predicted_per_second"), chars=len(out))
+        except Exception: pass
+        return re.sub(r"^(Jarvis|Chef)\s*:\s*", "", out)
     except Exception as e:
         log.warning("Notfall-Modell: %s", str(e)[:100]); return None
     finally:

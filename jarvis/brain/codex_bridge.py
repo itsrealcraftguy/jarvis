@@ -239,6 +239,12 @@ async def _answer(prompt, *, system, owner_tools, effort, images, on_sentence, o
     global _retry_after
     if time.monotonic() < _retry_after:
         raise RuntimeError("chatgpt_unavailable")
+    t_start = time.monotonic(); first = []
+    if on_sentence:                                     # Zeit bis zum ersten gesprochenen Satz messen
+        _say = on_sentence
+        async def on_sentence(s, _say=_say):
+            if not first: first.append(time.monotonic() - t_start)
+            await _say(s)
     try:
         server = await _start(owner_tools, web_search)
     except OSError as error:
@@ -263,6 +269,10 @@ async def _answer(prompt, *, system, owner_tools, effort, images, on_sentence, o
                 if str(error) == "chatgpt_limit":
                     await _store_real_limit(server)
                 raise
+            try:
+                from jarvis.brain import metrics
+                metrics.record("chatgpt", thread_params["model"], time.monotonic() - t_start, first_s=first[0] if first else None, chars=len(out or ""))
+            except Exception: pass
             d = limit_info()
             if d and not d.get("cleared"):
                 _save_limit(cleared=True, until=0)          # echte Antwort bekommen -> Limit nachweislich vorbei
